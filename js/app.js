@@ -38,6 +38,8 @@
   const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto", palette: "apple" };
   const PREF_KEYS = Object.keys(PREF_DEFAULTS);
   const DEFAULTS = {
+    region: "cn",                                   // cn = 中国大陆；sg = 新加坡实习（不算税，新元按汇率折人民币）
+    sg_gross: 3000, fx_manual: "", end: "",
     gross: 30000, city: "shanghai", months: 13, perf: 2, split: false, bonus_mode: "auto",
     hf_ee: 7, hf_er: 7, supp: 0, special: 0,
     pay_day: 10, bonus_next_year: false, fixed_month: 12, perf_month: "", entry: "", prorate: true,
@@ -122,8 +124,105 @@
   const setHTML = (el, h) => { if (el && el.__h !== h) { el.innerHTML = h; el.__h = h; } };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+  // ─── 新元汇率 ──────────────────────────────────────────────────────────────
+  // 浏览器直接取每日汇率：先 ExchangeRate-API（每天更新），不行再试欧洲央行参考汇率（Frankfurter，工作日更新）。
+  // 存在本机，3 小时内不重复取；都连不上就用上次的，再不行用 FX_DEFAULT；档案里手填了汇率就以手填的为准。
+  const FX_KEY = "laicai.fx.sgdcny", FX_DEFAULT = 5.16;   // 2026-11-30 的汇率，只在从来没取到过时用
+  let fx = readJSON(FX_KEY);
+  if (!fx || !(fx.rate > 0)) fx = null;
+  let fxBusy = false;
+  const fxRate = (s) => (num(s.fx_manual) > 0 ? num(s.fx_manual) : fx ? fx.rate : FX_DEFAULT);
+  const fxSource = (s) => (num(s.fx_manual) > 0 ? "手填的汇率" : fx ? `${fx.source} · ${fx.date}` : "默认汇率（还没取到每日汇率）");
+  async function fetchJSON(url) {
+    const opt = { cache: "no-store" };
+    if (window.AbortSignal && AbortSignal.timeout) opt.signal = AbortSignal.timeout(8000);
+    const res = await fetch(url, opt);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res.json();
+  }
+  async function refreshFx(force) {
+    if (fxBusy || (!force && fx && Date.now() - fx.fetched < 3 * 3600e3)) return;
+    fxBusy = true;
+    const sources = [
+      async () => {
+        const j = await fetchJSON("https://open.er-api.com/v6/latest/SGD");
+        if (j.result !== "success" || !(j.rates && j.rates.CNY > 0)) throw new Error("bad");
+        return { rate: j.rates.CNY, date: new Date(j.time_last_update_unix * 1000).toISOString().slice(0, 10), source: "ExchangeRate-API" };
+      },
+      async () => {
+        const j = await fetchJSON("https://api.frankfurter.dev/v1/latest?base=SGD&symbols=CNY");
+        if (!(j.rates && j.rates.CNY > 0)) throw new Error("bad");
+        return { rate: j.rates.CNY, date: j.date, source: "欧洲央行参考汇率" };
+      },
+    ];
+    for (const get of sources) {
+      try {
+        fx = Object.assign(await get(), { fetched: Date.now() });
+        try { localStorage.setItem(FX_KEY, JSON.stringify(fx)); } catch (e) { /* 存不下就只用这一次 */ }
+        if (state.region === "sg") recompute();
+        break;
+      } catch (e) { /* 换下一个来源 */ }
+    }
+    fxBusy = false;
+  }
+
+  // ─── 新加坡实习：不算个税、不交 CPF，月薪（新元）按汇率折成人民币 ─────────────
+  // 输出和 Salary.compute 一样形状的结果（个税、五险一金都是 0），看板其余部分照常用
+  const SG_CFG = { name_cn: "新加坡", sg: true };
+  function sgResult(months, gross) {
+    const n = months.length, total = gross * n;
+    const si = { personal: 0, social: 0, deductible: 0, housing_ee: 0, housing_er: 0, housing_total: 0, si_base: 0, med_base: 0,
+      hf_base: 0, pension: 0, medical: 0, unemployment: 0, hf_ee: 0, hf_er: 0, supp_ee: 0, supp_er: 0 };
+    return {
+      inp: S.makeInputs({ gross, start_month: months[0] }), cfg: SG_CFG, si, n, ee: 0, er: 0,
+      monthly: months.map((m) => ({ month: m, lump: 0, payments: [], cum_taxable: 0, tax: 0, sep_tax: 0, salary_tax: 0, net: gross, rate: 0 })),
+      payments: [], withheld: 0, settle: 0, sep_tax: 0, salary_income: total, raw_salary: 0, salary_tax: 0,
+      extra_months: 0, fixed_extra: 0, perf_amt: 0, lump: 0, apart: false,
+      bonus_options: [], bonus: null, bonus_tax: 0, merged_bonus: 0, raw_comp: 0, comp_tax: 0,
+      has_stock: false, vest: 0, cost: 0, sale: 0, stock_income: 0, stock_options: [], stock: { name: "", total: 0, net: 0 },
+      stock_tax: 0, stock_net: 0, cash_gross: total, si_personal: 0, cash_net: total, hf_account: 0, total_tax: 0,
+      package: total, total_net: total, marginal: 0,
+    };
+  }
+  function buildSgModel(s, t) {
+    const sgd = num(s.sg_gross);
+    if (!(sgd > 0)) return { err: "请填实习月薪（新元）。" };
+    const rate = fxRate(s), gross = sgd * rate;
+    let hasEntry = false, ey = t.getFullYear() - 10, em = 1, endY = null, endM = null;
+    try {
+      if (String(s.entry || "").trim()) { [ey, em] = S.parseEntry(s.entry); hasEntry = true; }
+      if (String(s.end || "").trim()) [endY, endM] = S.parseEntry(s.end);
+    } catch (e) { return { err: e.message }; }
+    if (endY != null && (endY * 12 + endM < ey * 12 + em)) return { err: "实习结束不能早于实习开始。" };
+    const sch = schedule(s);
+    if (sch.total <= 0) return { err: "下班时间要晚于上班时间，且扣掉休息后还有工时。" };
+    if (!(s.workdays || []).length) return { err: "至少选一个工作日。" };
+    const inRange = (y, m) => (y > ey || (y === ey && m >= em)) && (endY == null || y < endY || (y === endY && m <= endM));
+    const cache = new Map();
+    const yearRes = (y) => {
+      if (!cache.has(y)) {
+        const months = [];
+        for (let m = 1; m <= 12; m++) if (inRange(y, m)) months.push(m);
+        const r = months.length ? sgResult(months, gross) : null;
+        cache.set(y, r ? { year: y, row: { in_policy: true, lapse_extra: 0, r }, r, sal: r } : null);
+      }
+      return cache.get(y);
+    };
+    const entryDate = hasEntry ? new Date(ey, em - 1, 1) : null;
+    const preview = !!entryDate && t < entryDate;
+    const ended = endY != null && t >= new Date(endY, endM, 1);
+    const totalMonths = hasEntry && endY != null ? endY * 12 + endM - (ey * 12 + em) + 1 : null;
+    return {
+      sg: { sgd, rate, endY, endM, ended, totalMonths, source: fxSource(s) },
+      cfg: SG_CFG, base: S.makeInputs({ gross, city: "sg" }), plan: S.makePlan({ entry_year: ey, entry_month: em }),
+      sch, payDay: clamp(Math.round(num(s.pay_day, 10)), 1, 31), hasEntry, ey, em, entryDate, preview,
+      year: preview ? ey : ended ? endY : t.getFullYear(), yearRes, rows: null, dayKey: t.toDateString(),
+    };
+  }
+
   // ─── 模型：把设置变成逐年计算结果 ──────────────────────────────────────────
   function buildModel(s, t) {
+    if (s.region === "sg") return buildSgModel(s, t);
     const cfg = S.CITIES[s.city] || S.CITIES.shanghai;
     const supp = cfg.supp_max > 0 ? num(s.supp) / 100 : 0;
     const base = S.makeInputs({
@@ -443,9 +542,12 @@
     const mode = state.mode;
     const pill = $("statusPill");
     if (pill.dataset.state !== snap.st) pill.dataset.state = snap.st;
-    setText($("statusText"), snap.label);
-    setHTML($("heroCountdown"), `${snap.cdLabel}<b>${dur(snap.cdSec)}</b>`);
-    setText($("heroLabel"), `今日已赚 · ${MODE_LABEL[mode]}${model.preview ? "（入职预演）" : ""}`);
+    const sgEnded = model.sg && model.sg.ended;
+    setText($("statusText"), sgEnded ? "实习已结束" : snap.label);
+    setHTML($("heroCountdown"), sgEnded ? "" : `${snap.cdLabel}<b>${dur(snap.cdSec)}</b>`);
+    setText($("heroLabel"), model.sg
+      ? `今日已赚 · 折人民币${model.preview ? "（实习预演）" : ""}`
+      : `今日已赚 · ${MODE_LABEL[mode]}${model.preview ? "（入职预演）" : ""}`);
     odo.set(fmt4(snap.today(mode)));
 
     const perSec = snap.perSec(mode);
@@ -453,7 +555,7 @@
     const meta = snap.wd
       ? `<span>每秒 <b>+¥${perSec.toFixed(4)}</b></span><span>时薪 <b>¥${fmt2(perSec * 3600)}</b></span><span>今日满勤 <b>¥${fmt2(dayFull)}</b></span>`
       : `<span>今天不计薪</span><span>工作日满勤 <b>¥${fmt2(dayFull)}</b></span><span>时薪 <b>¥${fmt2(perSec * 3600)}</b></span>`;
-    setHTML($("heroMeta"), meta);
+    setHTML($("heroMeta"), meta + (model.sg ? `<span>1 新元 = <b>¥${model.sg.rate.toFixed(4)}</b></span>` : ""));
 
     // 时间轴
     const sch = snap.sch, span = sch.en - sch.st;
@@ -491,7 +593,43 @@
   }
 
   // ─── 渲染：每秒 ────────────────────────────────────────────────────────────
+  function tileLabels(a, b) {
+    setText($("tTax").previousElementSibling, a);
+    setText($("tHf").previousElementSibling, b);
+    $("tTaxBar").parentElement.style.visibility = model.sg ? "hidden" : "";
+    $("tHfBar").parentElement.style.visibility = model.sg ? "hidden" : "";
+  }
+  // 新加坡实习：第三、四张卡片换成汇率和新元月薪
+  function renderSgTiles(snap) {
+    const g = model.sg, res = snap.res, r = res && res.r;
+    tileLabels("汇率", "月薪（新元）");
+    setHTML($("tTax"), `<small>¥</small>${g.rate.toFixed(4)}`);
+    setHTML($("tTaxSub"), `1 新元 · ${esc(g.source)}`);
+    setHTML($("tHf"), `<small>S$</small>${fmt0(g.sgd)}`);
+    setHTML($("tHfSub"), `≈ <b>${yuan(g.sgd * g.rate)}</b> / 月 · 不算个税、不交 CPF`);
+    const all = g.totalMonths ? `实习 ${g.totalMonths} 个月共 <b>${yuan(g.sgd * g.rate * g.totalMonths)}</b>` : "";
+    if (model.preview || g.ended || !snap.pt) {
+      const res0 = model.yearRes(model.year);
+      setHTML($("tMonth"), "—"); $("tMonthBar").style.width = "0";
+      setHTML($("tMonthSub"), model.preview ? "实习开始后开始累计" : g.ended ? `实习在 ${g.endY} 年 ${g.endM} 月结束` : "这个月不在实习期内");
+      setHTML($("tYear"), g.ended && res0 ? `<small>¥</small>${fmt0(res0.r.cash_net)}` : "—");
+      $("tYearBar").style.width = g.ended ? "100%" : "0";
+      setHTML($("tYearSub"), all || (res0 ? `${model.year} 年预计 <b>${yuan(res0.r.cash_net)}</b>` : ""));
+      return;
+    }
+    const mAmt = snap.monthAmount("net"), mEarned = snap.monthEarned("net");
+    setHTML($("tMonth"), `<small>¥</small>${fmt2(mEarned)}`);
+    $("tMonthBar").style.width = pct(mAmt ? mEarned / mAmt : 0);
+    setHTML($("tMonthSub"), `${snap.m} 月 <b>${yuan(mAmt)}</b> · 第 ${Math.min(snap.before + (snap.wd ? 1 : 0), snap.wdMonth)} / ${snap.wdMonth} 个工作日`);
+    const y = snap.ytd;
+    setHTML($("tYear"), `<small>¥</small>${fmt0(y.net)}`);
+    $("tYearBar").style.width = pct(r.cash_net ? y.net / r.cash_net : 0);
+    setHTML($("tYearSub"), all || `今年预计 <b>${yuan(r.cash_net)}</b>`);
+  }
+
   function renderTiles(snap) {
+    if (model.sg) return renderSgTiles(snap);
+    tileLabels("今年已缴个税", "公积金账户 · 今年");
     const mode = state.mode;
     const r = snap.res && snap.res.r;
     if (model.preview || !r) {
@@ -574,7 +712,7 @@
     } else {
       setText($("evBonusLabel"), "下一笔年终");
       setHTML($("evBonusMain"), "暂无");
-      setHTML($("evBonusSub"), num(state.months) > 12 || num(state.perf) > 0 ? "入职当年的那份要到次年才发" : "设置里填第 13 薪或绩效月数");
+      setHTML($("evBonusSub"), model.sg ? "实习没有第 13 薪和年终奖" : num(state.months) > 12 || num(state.perf) > 0 ? "入职当年的那份要到次年才发" : "设置里填第 13 薪或绩效月数");
     }
 
     // 周末 + 春节
@@ -629,16 +767,19 @@
     for (let m = 1; m <= 12; m++) data.push(part(res, m));
     const hasLump = data.some((d) => d && d.lumpNet > 0);
 
-    setText($("monthlyTitle"), `${y} 年逐月到手`);
+    const showTax = !model.sg;
+    setText($("monthlyTitle"), model.sg ? `${y} 年逐月到手 · 折人民币` : `${y} 年逐月到手`);
+    setText($("monthlySub"), model.sg ? `月薪 S$${fmt0(model.sg.sgd)}，按 1 新元 = ¥${model.sg.rate.toFixed(4)} 折算；实习不算个税、不交 CPF`
+      : "累计预扣法：税率一级级上台阶，所以年初到手多、年底到手少");
     setHTML($("monthlyLegend"),
       `<span><i style="background:var(--s-net)"></i>工资到手</span>` +
       (hasLump ? `<span><i style="background:var(--s-lump)"></i>一次性到手</span>` : "") +
       `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计</span>` +
-      `<span><i style="background:var(--s-tax)"></i>每月个税 · 全年 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b></span>`);
+      (showTax ? `<span><i style="background:var(--s-tax)"></i>每月个税 · 全年 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b></span>` : ""));
 
     const W = Math.max(280, box.clientWidth), H = box.clientHeight || 320;
     // 底下从上到下：月份、分隔线、每月个税（小柱 + 数字）
-    const ml = 40, mr = 4, mt = 22, mb = 76;
+    const ml = 40, mr = 4, mt = 22, mb = showTax ? 76 : 30;
     const iw = W - ml - mr, ih = H - mt - mb;
     const max = Math.max(1, ...data.filter(Boolean).map((d) => d.net));
     const step = niceStep(max), top = Math.ceil(max / step) * step;
@@ -656,9 +797,12 @@
       g += `<line x1="${ml}" x2="${W - mr}" y1="${yy}" y2="${yy}"/>`;
       ax += `<text x="${ml - 8}" y="${yy + 4}" text-anchor="end">${tickLabel(v)}</text>`;
     }
-    g += `<line class="sep" x1="${ml}" x2="${W - mr}" y1="${y0 + 0.5}" y2="${y0 + 0.5}"/></g>`;
-    ax += `<text x="${ml - 8}" y="${narrow ? y0 + 24 : y0 + 41}" text-anchor="end">个税</text>` +
-      (narrow ? `<text x="${ml - 8}" y="${y0 + 41}" text-anchor="end">千元</text>` : "") + `</g>`;
+    if (showTax) {
+      g += `<line class="sep" x1="${ml}" x2="${W - mr}" y1="${y0 + 0.5}" y2="${y0 + 0.5}"/>`;
+      ax += `<text x="${ml - 8}" y="${narrow ? y0 + 24 : y0 + 41}" text-anchor="end">个税</text>` +
+        (narrow ? `<text x="${ml - 8}" y="${y0 + 41}" text-anchor="end">千元</text>` : "");
+    }
+    g += `</g>`; ax += `</g>`;
 
     let bars = "", xl = `<g class="axis x">`, labels = "", hits = "";
     const maxNet = Math.max(...data.filter(Boolean).map((d) => d.net));
@@ -675,9 +819,11 @@
         const yL = sy(d.salNet + d.lumpNet), hL = ySal - yL - 2;
         col += `<path fill="var(--s-lump)" d="${barPath(x, yL, bw, Math.max(0, hL), 4)}"/>`;
       }
-      const th = taxH(d.tax);
-      col += `<path fill="var(--s-tax)" d="${barPath(x, y0 + 25 - th, bw, th, 2)}"/>` +
-        `<text class="tax-val${isCur ? " now" : ""}" x="${cx}" y="${y0 + 41}" text-anchor="middle">${taxText(d.tax)}</text>`;
+      if (showTax) {
+        const th = taxH(d.tax);
+        col += `<path fill="var(--s-tax)" d="${barPath(x, y0 + 25 - th, bw, th, 2)}"/>` +
+          `<text class="tax-val${isCur ? " now" : ""}" x="${cx}" y="${y0 + 41}" text-anchor="middle">${taxText(d.tax)}</text>`;
+      }
       bars += `<g class="col${future ? " future" : ""}" data-m="${m}">${col}</g>`;
       if (isCur || (d.net === maxNet && hasL)) {
         labels += `<text class="label" x="${cx}" y="${sy(d.net) - 7}" text-anchor="middle">${tickLabel(Math.round(d.net))}</text>`;
@@ -716,10 +862,29 @@
     });
   }
 
+  function renderSgFlow(y, r) {
+    const g = model.sg;
+    setText($("flowTitle"), "收入构成");
+    setHTML($("flowSub"), `${y} 年 · 新加坡实习 · ${r.n} 个月`);
+    setHTML($("flowHero"), `月薪 S$${fmt0(g.sgd)} × ${g.rate.toFixed(4)}<b>${yuan(g.sgd * g.rate)} / 月</b>`);
+    setHTML($("flowBar"), `<i style="flex-grow:1;background:var(--s-net)"></i>`);
+    const rows = [
+      ["月薪（新元）", `S$${fmt0(g.sgd)}`], ["汇率", `1 新元 = ¥${g.rate.toFixed(4)}`],
+      [`${y} 年实习月数`, `${r.n} 个月`], [`${y} 年合计（人民币）`, yuan(r.cash_net)],
+    ];
+    if (g.totalMonths) rows.push([`整段实习 ${g.totalMonths} 个月`, yuan(g.sgd * g.rate * g.totalMonths)]);
+    setHTML($("flowList"), rows.map(([k, v], i) =>
+      `<li><span class="sw" style="background:${i === 3 ? "var(--s-net)" : "transparent"}"></span><span>${k}</span><span class="v">${v}</span><span class="p"></span></li>`).join(""));
+    setHTML($("flowExtra"), `<div class="xrow"><span>汇率来源：${esc(g.source)}。实际到账按换汇那天的汇率，会有出入。</span></div>` +
+      `<div class="xrow"><span>实习不算个税、不交 CPF，月薪就是到手。</span></div>`);
+  }
+
   function renderFlow() {
     const y = model.year, res = model.yearRes(y);
     if (!res) return;
     const r = res.r;
+    if (model.sg) return renderSgFlow(y, r);
+    setText($("flowTitle"), "钱去哪了");
     const items = [
       ["到手现金", r.cash_net, "var(--s-net)"],
       ["个税", r.salary_tax + r.bonus_tax, "var(--s-tax)"],
@@ -789,6 +954,20 @@
   function renderDetails() {
     const y = model.year, res = model.yearRes(y);
     if (!res) return;
+    setText($("detailsSub"), model.sg ? "要点 · 逐月到手" : "要点 · 五险一金 · 年终奖算法 · 股票");
+    if (model.sg) {
+      const g = model.sg, r = res.r;
+      let t = `<thead><tr><th>月份</th><th>月薪（新元）</th><th>汇率</th><th>到手（人民币）</th></tr></thead><tbody>`;
+      for (const x of r.monthly) t += `<tr><td>${x.month} 月</td><td>S$${fmt0(g.sgd)}</td><td>${g.rate.toFixed(4)}</td><td>${fmt0(x.net)}</td></tr>`;
+      t += `<tr class="total"><td>合计</td><td>S$${fmt0(g.sgd * r.n)}</td><td></td><td>${fmt0(r.cash_net)}</td></tr></tbody>`;
+      setHTML($("detailsBody"), `<section class="wide"><h3>要点 · ${y} 年</h3><ul class="notes">` +
+        `<li>新加坡实习：月薪 S$${fmt0(g.sgd)}，不算个税、不交 CPF，按 1 新元 = ¥${g.rate.toFixed(4)}（${esc(g.source)}）折成人民币。</li>` +
+        `<li>${y} 年在实习期内 ${r.n} 个月，合计 S$${fmt0(g.sgd * r.n)} ≈ ${yuan(r.cash_net)}。</li>` +
+        (g.totalMonths ? `<li>整段实习 ${g.totalMonths} 个月（${model.ey}-${pad(model.em)} 到 ${g.endY}-${pad(g.endM)}），合计 S$${fmt0(g.sgd * g.totalMonths)} ≈ ${yuan(g.sgd * g.rate * g.totalMonths)}。</li>` : "") +
+        `<li>汇率每天更新，所有人民币金额都按今天的汇率折算；想锁定一个汇率，在设置里手填。</li></ul></section>` +
+        `<section class="wide"><h3>逐月到手</h3><div class="table-wrap"><table class="data">${t}</table></div></section>`);
+      return;
+    }
     const r = res.r, inp = r.inp, si = r.si, n = r.n;
     const notes = [];
     const pieces = [`现金 ${wan(r.cash_net)}（月均 ${fmt0(r.cash_net / n)}）`, `公积金账户 ${wan(r.hf_account)}`];
@@ -877,7 +1056,12 @@
     const b = $("banner");
     if (model.preview) {
       const days = dayDiff(now(), model.entryDate);
-      b.innerHTML = `还没入职：距离 <b>${model.ey} 年 ${model.em} 月</b>入职还有 <b>${days}</b> 天。下面按入职后的薪资预演今天，累计数字入职后开始走。`;
+      b.innerHTML = model.sg
+        ? `实习还没开始：距离 <b>${model.ey} 年 ${model.em} 月</b>开始还有 <b>${days}</b> 天。下面按实习月薪预演今天，累计数字实习开始后才走。`
+        : `还没入职：距离 <b>${model.ey} 年 ${model.em} 月</b>入职还有 <b>${days}</b> 天。下面按入职后的薪资预演今天，累计数字入职后开始走。`;
+      b.hidden = false;
+    } else if (model.sg && model.sg.ended) {
+      b.innerHTML = `实习在 <b>${model.sg.endY} 年 ${model.sg.endM} 月</b>结束了，下面是那段实习的汇总。`;
       b.hidden = false;
     } else {
       b.hidden = true;
@@ -886,6 +1070,11 @@
 
   function renderFoot() {
     const c = model.cfg;
+    if (model.sg) {
+      $("foot").innerHTML = `新加坡实习：不算个税、不交 CPF，月薪（新元）按每日汇率折成人民币。汇率：${esc(model.sg.source)}；` +
+        `取不到时用上次的汇率。法定节假日没有内置，按「工作日」设置算。结果仅供参考，以实际到账为准。`;
+      return;
+    }
     const med = c.med_floor ? `，医疗基数 ${fmt0(c.med_floor)}–${fmt0(c.med_cap)}` : "";
     $("foot").innerHTML =
       `计税口径与 salary_calculator.py 一致（tests/parity.py 对拍）：工资按累计预扣法；年终奖 ${S.POLICY_END_YEAR} 年及以前按设置的计税方式（默认取税少的），股票单独计税；${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。<br>` +
@@ -1177,7 +1366,9 @@
       return `<button type="button" role="menuitemradio" aria-checked="${on}" data-id="${esc(p.id)}">` +
         `<span class="pm-check">${on ? ICON("check") : ""}</span>` +
         `<span class="pm-text"><span class="pm-name">${esc(p.name)}</span>` +
-        `<span class="pm-sub">${cfg.name_cn} · <span class="pm-money">月薪 ${fmt0(num(p.gross))}</span> · ${num(p.months, 12)} 薪${num(p.perf) ? ` + ${num(p.perf)} 个月年终` : ""}</span></span></button>`;
+        (p.region === "sg"
+          ? `<span class="pm-sub">新加坡实习 · <span class="pm-money">月薪 S$${fmt0(num(p.sg_gross))}</span></span></span></button>`
+          : `<span class="pm-sub">${cfg.name_cn} · <span class="pm-money">月薪 ${fmt0(num(p.gross))}</span> · ${num(p.months, 12)} 薪${num(p.perf) ? ` + ${num(p.perf)} 个月年终` : ""}</span></span></button>`);
     }).join("") +
       `<div class="pm-sep" role="separator"></div>` +
       `<button type="button" role="menuitem" data-act="new"><span class="pm-check">${ICON("plus")}</span><span class="pm-text"><span class="pm-name">新建档案</span></span></button>` +
@@ -1209,34 +1400,41 @@
   // ─── 设置面板 ──────────────────────────────────────────────────────────────
   const MONTH_OPTS = Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1} 月`]);
   const cityHasSupp = (s) => (S.CITIES[s.city] || {}).supp_max > 0;
-  const hasLumpSetting = (s) => num(s.months) > 12 || num(s.perf) > 0;
+  const isCN = (s) => s.region !== "sg", isSG = (s) => s.region === "sg";
+  const hasLumpSetting = (s) => isCN(s) && (num(s.months) > 12 || num(s.perf) > 0);
   const FIELDS = [
     { group: "档案", note: "每个档案一套薪资和发放规则，点左上角的档案名切换。档案只存在这台设备的浏览器里，换设备用下面的导出、导入。", items: [
       { key: "name", label: "档案名称", hint: "比如公司名，只有你自己看得到", type: "text" },
     ] },
-    { group: "薪资", note: `年终奖、股票的单独计税政策执行到 ${S.POLICY_END}。${S.POLICY_END_YEAR} 年及以前，年终奖按上面选的方式计税（自动 = 单独计税和并入综合所得里取税少的）；${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。`, items: [
-      { key: "gross", label: "税前月薪", type: "number", suffix: "元", min: 1 },
-      { key: "city", label: "城市", type: "segmented", options: Object.entries(S.CITIES).map(([k, c]) => [k, c.name_cn]) },
-      { key: "months", label: "一年几薪", hint: "比如 13 薪；超过 12 的部分作为年终一次性发", type: "number", suffix: "薪", min: 12 },
-      { key: "perf", label: "年终奖 / 绩效", hint: "相当于几个月月薪，没有填 0", type: "number", suffix: "个月", min: 0 },
-      { key: "split", label: "第 13 薪和年终奖分两笔发", hint: "分两笔时可以只让其中一笔单独计税", type: "toggle", show: (s) => num(s.months) > 12 && num(s.perf) > 0 },
+    { group: "薪资", note: (s) => isSG(s)
+      ? "新加坡实习：不算个税、不交 CPF。月薪按新元填，看板上全部按每日汇率折成人民币；汇率每 3 小时更新一次，也可以手填锁定。"
+      : `年终奖、股票的单独计税政策执行到 ${S.POLICY_END}。${S.POLICY_END_YEAR} 年及以前，年终奖按上面选的方式计税（自动 = 单独计税和并入综合所得里取税少的）；${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。`, items: [
+      { key: "region", label: "地区", type: "segmented", options: [["cn", "中国大陆"], ["sg", "新加坡实习"]] },
+      { key: "gross", label: "税前月薪", type: "number", suffix: "元", min: 1, show: isCN },
+      { key: "sg_gross", label: "月薪", hint: "实习不算个税、不交 CPF", type: "number", suffix: "新元", min: 1, show: isSG },
+      { key: "fx_manual", label: "汇率", hint: () => `1 新元 = ? 元；留空 = 自动（现在 ${fxRate({}).toFixed(4)}）`, type: "number", suffix: "元", min: 0, show: isSG },
+      { key: "city", label: "城市", type: "segmented", options: Object.entries(S.CITIES).map(([k, c]) => [k, c.name_cn]), show: isCN },
+      { key: "months", label: "一年几薪", hint: "比如 13 薪；超过 12 的部分作为年终一次性发", type: "number", suffix: "薪", min: 12, show: isCN },
+      { key: "perf", label: "年终奖 / 绩效", hint: "相当于几个月月薪，没有填 0", type: "number", suffix: "个月", min: 0, show: isCN },
+      { key: "split", label: "第 13 薪和年终奖分两笔发", hint: "分两笔时可以只让其中一笔单独计税", type: "toggle", show: (s) => isCN(s) && num(s.months) > 12 && num(s.perf) > 0 },
       { key: "bonus_mode", label: "年终奖计税", hint: `${S.POLICY_END_YEAR} 年及以前有效`, type: "segmented", options: [["auto", "自动"], ["separate", "单独"], ["merged", "并入"]], show: hasLumpSetting },
     ] },
     { group: "发放时间", items: [
       { key: "pay_day", label: "每月发薪日", type: "number", suffix: "日", min: 1, max: 31 },
       { key: "bonus_next_year", label: "年终什么时候发", hint: "次年年初发的，算进次年的收入和个税", type: "segmented", options: [["false", "当年年底"], ["true", "次年年初"]], show: hasLumpSetting },
-      { key: "fixed_month", label: "第 13 薪在几月发", type: "select", options: MONTH_OPTS, show: (s) => num(s.months) > 12 },
-      { key: "perf_month", label: "年终奖在几月发", type: "select", options: [["", "同第 13 薪"], ...MONTH_OPTS, ["cny", "次年春节前"]], show: (s) => num(s.perf) > 0 },
-      { key: "entry", label: "入职年月", hint: "留空 = 已在职满一年；填了会逐年推算", type: "month" },
+      { key: "fixed_month", label: "第 13 薪在几月发", type: "select", options: MONTH_OPTS, show: (s) => isCN(s) && num(s.months) > 12 },
+      { key: "perf_month", label: "年终奖在几月发", type: "select", options: [["", "同第 13 薪"], ...MONTH_OPTS, ["cny", "次年春节前"]], show: (s) => isCN(s) && num(s.perf) > 0 },
+      { key: "entry", label: (s) => (isSG(s) ? "实习开始" : "入职年月"), hint: (s) => (isSG(s) ? "留空 = 已经在实习" : "留空 = 已在职满一年；填了会逐年推算"), type: "month" },
+      { key: "end", label: "实习结束", hint: "最后一个月；留空 = 还没定", type: "month", show: isSG },
       { key: "prorate", label: "入职当年年终按在职月数折算", type: "toggle", show: (s) => !!s.entry && hasLumpSetting(s) },
     ] },
-    { group: "五险一金与扣除", items: [
+    { group: "五险一金与扣除", show: isCN, items: [
       { key: "hf_ee", label: "公积金个人比例", type: "number", suffix: "%", min: 5, max: 12, step: 1 },
       { key: "hf_er", label: "公积金公司比例", type: "number", suffix: "%", min: 5, max: 12, step: 1 },
       { key: "supp", label: "补充公积金", hint: "上海 0–5%，个人和公司相同", type: "number", suffix: "%", min: 0, max: 5, step: 1, show: cityHasSupp },
       { key: "special", label: "每月专项附加扣除", hint: "租房、赡养老人、子女教育、个人养老金等", type: "number", suffix: "元", min: 0, step: 500 },
     ] },
-    { group: "股权激励（没有就跳过）", items: [
+    { group: "股权激励（没有就跳过）", show: isCN, items: [
       { key: "stock", label: "每年归属（授予价值）", type: "number", suffix: "元", min: 0, step: 10000 },
       { key: "stock_multiple", label: "归属时股价倍数", hint: "个税按归属日市值算", type: "number", suffix: "倍", min: 0.01, step: 0.5, show: (s) => num(s.stock) > 0 },
       { key: "stock_cost", label: "出资", type: "number", suffix: "元", min: 0, step: 1000, show: (s) => num(s.stock) > 0 },
@@ -1262,13 +1460,15 @@
   ];
 
   let sheetBuilt = false;
+  const val = (x) => (typeof x === "function" ? x(state) : x);
+  const labelHTML = (f) => `${val(f.label)}${val(f.hint) ? `<small>${val(f.hint)}</small>` : ""}`;
   function buildSheet() {
     const body = $("sheetBody");
     let h = "";
-    for (const g of FIELDS) {
-      h += `<div class="group-title">${g.group}</div><div class="group">`;
+    FIELDS.forEach((g, gi) => {
+      h += `<div class="sheet-group" data-g="${gi}"><div class="group-title">${g.group}</div><div class="group">`;
       for (const f of g.items) {
-        h += `<div class="row${f.type === "palette" ? " stack" : ""}" data-key="${f.key}"><label class="row-label" for="f_${f.key}">${f.label}${f.hint ? `<small>${f.hint}</small>` : ""}</label><div class="row-ctl">`;
+        h += `<div class="row${f.type === "palette" ? " stack" : ""}" data-key="${f.key}"><label class="row-label" for="f_${f.key}">${labelHTML(f)}</label><div class="row-ctl">`;
         if (f.type === "number") {
           h += `<input id="f_${f.key}" type="number" inputmode="decimal" data-key="${f.key}"${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""} step="any">` +
             (f.suffix ? `<span class="suffix">${f.suffix}</span>` : "");
@@ -1294,17 +1494,23 @@
         }
         h += `</div></div>`;
       }
-      h += `</div>` + (g.note ? `<p class="group-note">${g.note}</p>` : "");
-    }
+      h += `</div>` + (g.note ? `<p class="group-note"></p>` : "") + `</div>`;
+    });
     body.innerHTML = h;
     sheetBuilt = true;
     syncSheet();
   }
 
   function syncSheet() {
+    FIELDS.forEach((g, gi) => {
+      const box = $("sheetBody").querySelector(`.sheet-group[data-g="${gi}"]`);
+      box.hidden = g.show ? !g.show(state) : false;
+      if (g.note) setText(box.querySelector(".group-note"), val(g.note));
+    });
     for (const g of FIELDS) for (const f of g.items) {
       const row = $("sheetBody").querySelector(`.row[data-key="${f.key}"]`);
       row.hidden = f.show ? !f.show(state) : false;
+      if (typeof f.label === "function" || typeof f.hint === "function") setHTML(row.querySelector(".row-label"), labelHTML(f));
       const v = state[f.key];
       const el = $("f_" + f.key);
       if (f.type === "toggle") el.checked = !!v;
@@ -1325,7 +1531,7 @@
       if (v) setState({ [key]: v.slice(0, 40) });
     }
     else if (f.type === "number") {
-      if (el.value === "" && !["stock_start", "stock_grants"].includes(key)) return;
+      if (el.value === "" && !["stock_start", "stock_grants", "fx_manual"].includes(key)) return;
       setState({ [key]: el.value === "" ? "" : Number(el.value) });
     } else if (f.type === "select") {
       setState({ [key]: ["fixed_month"].includes(key) ? Number(el.value) : el.value });
@@ -1421,6 +1627,8 @@
   renderProfiles();
   recompute();
   refreshFromServer();
+  refreshFx();
+  setInterval(refreshFx, 30 * 60 * 1000);
   if (!model) openSheet();
   setInterval(tick, 100);
   if (params.has("settings")) openSheet();

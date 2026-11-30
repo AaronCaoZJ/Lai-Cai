@@ -523,7 +523,7 @@ details[open] .chev { transform: rotate(-135deg); }
   text-align: right; width: 120px; padding: 6px 0; font-variant-numeric: tabular-nums;
 }
 .row-ctl input[type="month"] { width: 150px; }
-.row-ctl input[type="time"] { width: 92px; }
+.row-ctl input[type="time"] { width: 120px; }
 .row-ctl select { width: auto; max-width: 170px; cursor: pointer; -webkit-appearance: none; appearance: none; padding-right: 2px; }
 .row-ctl input:focus { outline: none; color: var(--accent); }
 .row-ctl input::-webkit-outer-spin-button, .row-ctl input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
