@@ -1478,11 +1478,19 @@
   // 再取对方的，在自己这边用同一套计算实时算出对方今天、本月、今年赚了多少，和自己的加在一起。
   // shareErr：自己的共享档案没传上去的原因。一直显示到下次传成功，不被「对方还没打开」盖掉
   let family = [], familyNote = "", familyKeyStr = "", shareErr = "", familyFetchedAt = 0, familyBusy = false;
+  // 核对用的数：某一年的全年到手现金（含年终奖税后）。新加坡档案用新元，和各自取到的汇率无关
+  function checkOf(M, y) {
+    const r = M.yearRes(y), v = r ? r.r.cash_net : 0;
+    return Math.round((M.sg ? v / M.sg.rate : v) * 100) / 100;
+  }
   async function uploadShare() {
     const s = session;
     if (!s || !s.familyKey) return;
     try {
-      const payload = await SYNC.encrypt(s.familyKey, { v: 1, user: s.user, profile: pick(activeProfile(), PROFILE_KEYS) });
+      const profile = pick(activeProfile(), PROFILE_KEYS);
+      const M = buildModel(Object.assign({}, DEFAULTS, profile), now());      // 和对方那边的算法一样：默认值 + 档案
+      const check = M.err ? null : { year: M.year, net: checkOf(M, M.year) };
+      const payload = await SYNC.encrypt(s.familyKey, { v: 1, user: s.user, profile, check });
       await SYNC.share(s, payload);
       if (session !== s) return;
       if (shareErr) { shareErr = ""; familyNote = familyNote.replace(/^.*共享没传上去[^\n]*\n?/, ""); renderFamily(true); }
@@ -1504,7 +1512,7 @@
       for (const x of r.shares || []) {
         try {
           const d = await SYNC.decrypt(s.familyKey, x.data, x.iv);
-          list.push({ user: x.user, profile: Object.assign({}, DEFAULTS, d.profile), updated: x.updated });
+          list.push({ user: x.user, profile: Object.assign({}, DEFAULTS, d.profile), updated: x.updated, check: d.check || null });
         } catch (e) {
           list.push({ user: x.user, error: "家庭口令和你的不一样，看不到" });
         }
@@ -1524,6 +1532,14 @@
       const m = buildModel(f.profile, t);
       f.M = m.err ? null : m;
       if (m.err) f.error = "对方的设置有误：" + m.err;
+      // 两边核对：对方上传时自己算的全年到手 vs 这边用同一份档案算的
+      f.verified = null; f.mismatch = "";
+      if (f.M && f.check && Number.isFinite(f.check.year) && Number.isFinite(f.check.net)) {
+        const mine = checkOf(f.M, f.check.year);
+        const unit = f.M.sg ? "S$" : "¥";
+        if (Math.abs(mine - f.check.net) <= 1) f.verified = true;
+        else f.mismatch = `${f.user} 的数字两边算得不一样：${f.check.year} 年全年到手，对方算 ${unit}${fmt2(f.check.net)}，这边算 ${unit}${fmt2(mine)}。可能有一方还是旧版本，两边都刷新一下`;
+      }
     }
   }
   // 一个人此刻的数字：今天（按当前口径）、本月和今年（到手）
@@ -1545,7 +1561,7 @@
     if (!on || !model) return;
     const t = now();
     const people = [{ user: session.user, name: state.name, M: model, me: true }]
-      .concat(family.map((f) => ({ user: f.user, name: f.profile ? f.profile.name : "", M: f.M, error: f.error })));
+      .concat(family.map((f) => ({ user: f.user, name: f.profile ? f.profile.name : "", M: f.M, error: f.error, verified: f.verified })));
     const nums = people.map((p) => (p.M ? personNow(p.M, t) : null));
     const sum = (k) => nums.reduce((a, n) => a + (n ? n[k] : 0), 0);
     const key = people.map((p) => p.user + (p.error || "")).join("|");
@@ -1555,14 +1571,15 @@
         const n = nums[i];
         return `<li data-i="${i}"><span class="fam-avatar" aria-hidden="true">${esc((p.user || "?").slice(0, 1).toUpperCase())}</span>` +
           `<span class="fam-who"><span class="fam-name">${esc(p.user)}${p.me ? "（我）" : ""}</span>` +
-          `<span class="fam-meta">${p.error ? esc(p.error) : `${esc(p.name || "")} · ${esc(n.label)}`}</span></span>` +
+          `<span class="fam-meta">${p.error ? esc(p.error) : `${esc(p.name || "")} · ${esc(n.label)}${p.verified ? ` · <span class="fam-ok" title="对方自己算的全年到手和这边算的一致">✓ 已核对</span>` : ""}`}</span></span>` +
           `<span class="fam-v"><b class="fam-today">${n ? "¥" + fmt2(n.today) : "—"}</b>` +
           `<small>${n ? `本月 ${yuan(n.month)} · 今年 ${yuan(n.year)}` : ""}</small></span></li>`;
       }).join(""));
       setText($("famLabel"), `${people.length > 1 ? `${people.length} 人` : "家庭"}今日合计 · ${MODE_LABEL[state.mode]}`);
       setHTML($("famSub"), `本月到手合计 <b>${yuan(sum("month"))}</b> · 今年到手合计 <b>${yuan(sum("year"))}</b>`);
-      $("famNote").hidden = !familyNote;
-      setText($("famNote"), familyNote);
+      const note = [familyNote].concat(family.map((f) => f.mismatch)).filter(Boolean).join("\n");
+      $("famNote").hidden = !note;
+      setText($("famNote"), note);
       setText($("sum-family"), `今日 ¥${fmt2(sum("today"))} · 本月 ${yuan(sum("month"))} · 今年 ${yuan(sum("year"))}`);
     } else {
       $("famPeople").querySelectorAll("li").forEach((li) => {
@@ -1896,16 +1913,18 @@
   $("familyForm").addEventListener("submit", submitFamily);
   $("familyCancel").addEventListener("click", () => $("familySheet").close());
   $("familySheet").addEventListener("click", (e) => { if (e.target === $("familySheet")) $("familySheet").close(); });
-  // 家庭合计的刷新：页面在前台时，还没看到对方就每 20 秒取一次，看到了以后每 2 分钟一次；
-  // 自己的共享上次没传上去就先补传。切回这个页面时马上取一次。
-  async function familyPoll(force) {
+  // 家庭合计的刷新：拿到对方的档案以后，数字都在本地算，只需要偶尔再取一次档案看对方改没改设置。
+  // 打开页面取一次；还没看到对方时每 20 秒取一次（刚开启时尽快配上）；看到以后，切回页面时隔 1 小时以上再取，
+  // 页面一直开着就每天取一次。自己的共享上次没传上去就先补传。
+  async function familyPoll(foreground) {
     if (!session || !session.familyKey || document.hidden || familyBusy) return;
     const waiting = !family.some((f) => f.M);
-    if (!force && Date.now() - familyFetchedAt < (waiting ? 20e3 : 120e3)) return;
+    const every = waiting ? 20e3 : foreground ? 3600e3 : 86400e3;
+    if (Date.now() - familyFetchedAt < every) return;
     familyBusy = true;
     try { if (shareErr) await uploadShare(); await fetchFamily(); } finally { familyBusy = false; }
   }
-  setInterval(familyPoll, 5000);
+  setInterval(() => familyPoll(false), 5000);
   document.addEventListener("visibilitychange", () => familyPoll(true));
   $("loginCancel").addEventListener("click", () => $("loginSheet").close());
   $("loginSheet").addEventListener("click", (e) => { if (e.target === $("loginSheet")) $("loginSheet").close(); });

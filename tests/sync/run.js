@@ -162,6 +162,8 @@ LAICAI_USERS = "Aaron, friend"
     await C.waitForFunction(() => document.querySelectorAll("#famPeople li").length === 2, null, { timeout: 30000 });
     const a = await people(A), c = await people(C);
     assert.equal(a.length, 2); assert.equal(c.length, 2);
+    assert.match(a[1], /✓ 已核对/, "两边算的全年到手应该对得上");
+    assert.match(c[1], /✓ 已核对/);
     assert.match(a[1], /^friend \| 我的公司 · 上班中/);
     assert.match(c[1], /^aaron \| 公司 X · 上班中/);
     // A 这边算出的朋友本月到手 = 朋友自己看板上的本月到手
@@ -173,6 +175,19 @@ LAICAI_USERS = "Aaron, friend"
       return [v[0] + v[1], Number(document.getElementById("famTotal").innerText.replace(/[^\d.]/g, ""))];
     });
     assert.ok(Math.abs(total[0] - total[1]) < 0.05, `合计 ${total[1]} ≠ ${total[0]}`);
+  });
+  step("家庭共享：两边算法不一样（比如一方是旧版本）时提示", async () => {
+    // 朋友那边的算法被改坏：全年到手多算 1000，改一下设置让它重新上传
+    await C.evaluate(() => { const f = Salary.projectYear; window.__orig = f;
+      Salary.projectYear = (...a) => { const r = f(...a); return r && Object.assign({}, r, { r: Object.assign({}, r.r, { cash_net: r.r.cash_net + 1000 }) }); }; });
+    await edit(C, { gross: 30500 }); await settle(C);
+    await reload(A);
+    assert.doesNotMatch((await people(A))[1], /已核对/);
+    assert.match(await A.locator("#famNote").innerText(), /friend 的数字两边算得不一样.*对方算 ¥[\d,.]+，这边算 ¥[\d,.]+/);
+    await reload(C);                           // 朋友刷新（算法恢复），重新上传
+    await reload(A);
+    assert.match((await people(A))[1], /✓ 已核对/);
+    assert.equal(await A.locator("#famNote").isVisible(), false);
   });
   step("家庭共享：口令不一样的看不到对方的数据", async () => {
     await family(B, "别的口令abcdefg");        // aaron 的另一台设备用了错的口令，覆盖了 aaron 的共享档案
