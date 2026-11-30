@@ -14,6 +14,7 @@
   "use strict";
 
   const S = window.Salary;
+  const ICON = window.LaiCaiIcon;
   const $ = (id) => document.getElementById(id);
 
   // ─── 时间 ──────────────────────────────────────────────────────────────────
@@ -52,10 +53,20 @@
   function readJSON(key) {
     try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { return null; }
   }
+
+  // 登录同步（js/sync.js）：登录后档案存在 ACCOUNT_KEY，和没登录时的档案分开；退出登录会删掉它和会话。
+  // 会话里有加密钥匙，存在本机，下次打开不用再输密码。
+  const SESSION_KEY = "laicai.session", ACCOUNT_KEY = "laicai.v2.account";
+  const SYNC = window.LaiCaiSync;
+  let session = readJSON(SESSION_KEY);
+  if (!session || !session.user || !session.auth || !session.key) session = null;
+  let syncTimer = null, syncStatus = "";
+  const storeKey = () => (session ? ACCOUNT_KEY : STORE_KEY);
+
   function loadStore() {
-    let st = readJSON(STORE_KEY);
+    let st = readJSON(storeKey());
     if (!st || !Array.isArray(st.profiles) || !st.profiles.length) {
-      const old = readJSON(OLD_KEY) || {};
+      const old = (!session && readJSON(OLD_KEY)) || {};
       const p = makeProfile("我的公司", old);
       st = { prefs: pick(old, PREF_KEYS), active: p.id, profiles: [p] };
     }
@@ -68,17 +79,18 @@
   const activeProfile = () => store.profiles.find((p) => p.id === store.active);
   const compose = (prefs) => Object.assign({}, store.prefs, prefs || {}, activeProfile());
 
-  function saveState() {
+  function saveState(opts) {
     for (const k of PREF_KEYS) {
       if (k === "compact" && params.has("widget")) continue;   // 小组件窗口的紧凑模式不带回大窗口
       store.prefs[k] = state[k];
     }
     Object.assign(activeProfile(), pick(state, PROFILE_KEYS));
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { /* 隐私模式等：不存也能用 */ }
+    try { localStorage.setItem(storeKey(), JSON.stringify(store)); } catch (e) { /* 隐私模式等：不存也能用 */ }
+    if (session && !(opts && opts.noSync)) scheduleUpload();
   }
   let state = compose();
   if (params.has("widget")) state.compact = true;   // lai_cai.py --widget 打开的小窗口
-  saveState();   // 旧版数据迁过来以后马上存成新格式
+  saveState({ noSync: true });   // 旧版数据迁过来以后马上存成新格式
 
   // ─── 格式化 ────────────────────────────────────────────────────────────────
   const num = (v, d = 0) => (v === "" || v == null || isNaN(Number(v)) ? d : Number(v));
@@ -808,7 +820,7 @@
       bt = `<thead><tr><th class="l">算法</th><th>个税</th><th>到手</th><th>税率</th><th class="l">条件</th><th>采用</th></tr></thead><tbody>`;
       for (const o of r.bonus_options) {
         const cond = !inp.preferential && o.separate > 0 ? "政策到期后不可用" : o.needs_split ? "第 13 薪和绩效分开发" : o.key === "lump" ? "合在一起发" : "随时可选";
-        bt += `<tr><td class="l">${o.name}</td><td>${fmt0(o.tax)}</td><td>${fmt0(o.net)}</td><td>${pct(o.tax / r.lump)}</td><td class="l muted">${cond}</td><td class="chosen">${o.chosen ? "✓" : ""}</td></tr>`;
+        bt += `<tr><td class="l">${o.name}</td><td>${fmt0(o.tax)}</td><td>${fmt0(o.net)}</td><td>${pct(o.tax / r.lump)}</td><td class="l muted">${cond}</td><td class="chosen">${o.chosen ? ICON("check") + `<span class="vh">采用</span>` : ""}</td></tr>`;
       }
       bt += `</tbody>`;
     }
@@ -819,7 +831,7 @@
       const base = r.sale - r.cost;
       sk = `<thead><tr><th class="l">计税方式</th><th>归属时</th><th>卖出时</th><th>合计</th><th>税后到手</th><th>税率</th><th>采用</th></tr></thead><tbody>`;
       for (const o of r.stock_options) {
-        sk += `<tr><td class="l">${o.name}<br><span class="muted">${o.when}</span></td><td>${fmt0(o.vest_tax)}</td><td>${fmt0(o.sale_tax)}</td><td>${fmt0(o.total)}</td><td>${fmt0(o.net)}</td><td>${base > 0 ? pct(o.total / base) : "—"}</td><td class="chosen">${o.chosen ? "✓" : ""}</td></tr>`;
+        sk += `<tr><td class="l">${o.name}<br><span class="muted">${o.when}</span></td><td>${fmt0(o.vest_tax)}</td><td>${fmt0(o.sale_tax)}</td><td>${fmt0(o.total)}</td><td>${fmt0(o.net)}</td><td>${base > 0 ? pct(o.total / base) : "—"}</td><td class="chosen">${o.chosen ? ICON("check") + `<span class="vh">采用</span>` : ""}</td></tr>`;
       }
       sk += `</tbody>`;
     }
@@ -991,21 +1003,162 @@
     reader.readAsText(file);
   }
 
+  // ─── 登录同步 ──────────────────────────────────────────────────────────────
+  const hhmm = () => { const t = new Date(); return `${pad(t.getHours())}:${pad(t.getMinutes())}`; };
+  function saveSession() {
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch (e) { /* 存不下就只在这次打开里有效 */ }
+  }
+  function setSyncStatus(t) { syncStatus = t; renderProfiles(); }
+  function scheduleUpload() {
+    clearTimeout(syncTimer);
+    syncStatus = "有改动，马上同步…";
+    syncTimer = setTimeout(upload, 1000);
+  }
+  async function upload() {
+    clearTimeout(syncTimer);
+    syncTimer = null;
+    const s = session;
+    if (!s) return;
+    try {
+      const payload = await SYNC.encrypt(s.key, { profiles: store.profiles, active: store.active });
+      const r = await SYNC.save(s, payload, s.updated || 0);
+      if (session !== s) return;
+      s.updated = r.updated;
+      saveSession();
+      setSyncStatus(`已同步 ${hhmm()}`);
+    } catch (e) {
+      if (session !== s) return;
+      if (e.status === 409) {
+        await applyRemote(e.body);
+        setSyncStatus(`另一台设备先改过，已换成最新的 ${hhmm()}`);
+      } else setSyncStatus(syncError(e, "未同步") + "，改动先存在这台设备上");
+    }
+  }
+  function syncError(e, what) {
+    if (e.status === 401) return `${what}：账号或密码不对`;
+    if (e.status === 429) return `${what}：输错太多次，${Math.ceil((e.body.retry_after || 900) / 60)} 分钟后再试`;
+    if (e.status === 503) return `${what}：云端还没设置账号名单`;
+    if (e.status === 404 || e.status === 405) return `${what}：云端服务还没部署`;
+    if (e.status === 0) return `${what}：连不上服务器`;
+    return `${what}：服务器出错（${e.status || e.message}）`;
+  }
+  // 用服务器上的档案替换本机的（登录、另一台设备改过、打开页面发现云端更新）
+  async function applyRemote(body) {
+    const data = await SYNC.decrypt(session.key, body.data, body.iv);
+    if (!data || !Array.isArray(data.profiles) || !data.profiles.length) return false;
+    const prefs = pick(state, PREF_KEYS);
+    store.profiles = data.profiles.map((p) => Object.assign({}, DEFAULTS, p, { id: p.id || newId(), name: String(p.name || "未命名") }));
+    store.active = store.profiles.some((p) => p.id === data.active) ? data.active : store.profiles[0].id;
+    session.updated = body.updated;
+    saveSession();
+    state = compose(prefs);
+    if (params.has("widget")) state.compact = true;
+    saveState({ noSync: true });
+    applyChrome();
+    recompute();
+    renderProfiles();
+    if (sheetBuilt) syncSheet();
+    return true;
+  }
+  async function login(user, password) {
+    const keys = await SYNC.deriveKeys(user, password);
+    const r = await SYNC.login(keys);
+    saveState({ noSync: true });                         // 先把没登录时的档案存好，退出登录后还在
+    const local = { profiles: store.profiles, active: store.active };
+    session = { user: keys.user, auth: keys.auth, key: keys.key, updated: r.updated || 0 };
+    saveSession();
+    if (r.data) {
+      await applyRemote(r);
+      setSyncStatus(`已同步 ${hhmm()}`);
+    } else {
+      // 账号里还没有档案：把这台设备上的档案带进账号
+      store = { prefs: store.prefs, active: local.active, profiles: local.profiles.map((p) => Object.assign({}, p)) };
+      saveState({ noSync: true });
+      await upload();
+      renderProfiles();
+    }
+    return r.created;
+  }
+  async function logout() {
+    if (syncTimer) await upload();                        // 还没传上去的改动先传
+    clearTimeout(syncTimer);
+    session = null;
+    syncStatus = "";
+    try { localStorage.removeItem(SESSION_KEY); localStorage.removeItem(ACCOUNT_KEY); } catch (e) { /* 忽略 */ }
+    const prefs = pick(state, PREF_KEYS);
+    store = loadStore();
+    state = compose(prefs);
+    if (params.has("widget")) state.compact = true;
+    saveState({ noSync: true });
+    applyChrome();
+    recompute();
+    renderProfiles();
+    if (sheetBuilt) syncSheet();
+  }
+  // 打开页面时看一眼云端有没有更新（另一台设备改过）
+  async function refreshFromServer() {
+    const s = session;
+    if (!s || !SYNC.available()) return;
+    setSyncStatus("正在检查云端…");
+    try {
+      const r = await SYNC.login(s);
+      if (session !== s) return;
+      if (r.data && r.updated > (s.updated || 0)) await applyRemote(r);
+      setSyncStatus(`已同步 ${hhmm()}`);
+    } catch (e) {
+      if (session === s) setSyncStatus(syncError(e, "没连上云端") + "，先用这台设备上的");
+    }
+  }
+
+  function openLogin() {
+    $("loginError").hidden = true;
+    const dlg = $("loginSheet");
+    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+    $("loginUser").focus();
+  }
+  async function submitLogin(e) {
+    e.preventDefault();
+    const user = $("loginUser").value.trim(), pass = $("loginPass").value, err = $("loginError"), btn = $("loginSubmit");
+    const fail = (msg) => { err.textContent = msg; err.hidden = false; };
+    if (!user) return fail("请填账号。");
+    if (pass.length < 6) return fail("密码至少 6 位。");
+    btn.disabled = true;
+    btn.textContent = "登录中…";
+    err.hidden = true;
+    try {
+      const created = await login(user, pass);
+      $("loginPass").value = "";
+      $("loginSheet").close();
+      if (created) alert(`账号「${SYNC.normUser(user)}」已经启用，刚才的密码就是以后的密码。\n档案是用这个密码加密的：忘了密码就找不回来，请记好。`);
+    } catch (ex) {
+      fail(ex instanceof SYNC.ApiError ? syncError(ex, "登录失败") : "登录失败：" + ex.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "登录";
+    }
+  }
+
   function renderProfiles() {
     setText($("profileName"), state.name || "未命名");
+    $("profileBtn").classList.toggle("synced", !!session);
+    $("profileBtn").title = session ? `切换企业档案 · 已登录 ${session.user}` : "切换企业档案";
     const menu = $("profileMenu");
     if (menu.hidden) return;
     menu.innerHTML = store.profiles.map((p) => {
       const cfg = S.CITIES[p.city] || S.CITIES.shanghai;
       const on = p.id === store.active;
       return `<button type="button" role="menuitemradio" aria-checked="${on}" data-id="${esc(p.id)}">` +
-        `<span class="pm-check" aria-hidden="true">${on ? "✓" : ""}</span>` +
+        `<span class="pm-check">${on ? ICON("check") : ""}</span>` +
         `<span class="pm-text"><span class="pm-name">${esc(p.name)}</span>` +
         `<span class="pm-sub">${cfg.name_cn} · <span class="pm-money">月薪 ${fmt0(num(p.gross))}</span> · ${num(p.months, 12)} 薪${num(p.perf) ? ` + ${num(p.perf)} 个月年终` : ""}</span></span></button>`;
     }).join("") +
       `<div class="pm-sep" role="separator"></div>` +
-      `<button type="button" role="menuitem" data-act="new"><span class="pm-check" aria-hidden="true">＋</span><span class="pm-text"><span class="pm-name">新建档案</span></span></button>` +
-      `<button type="button" role="menuitem" data-act="edit"><span class="pm-check" aria-hidden="true">⚙︎</span><span class="pm-text"><span class="pm-name">编辑当前档案…</span></span></button>`;
+      `<button type="button" role="menuitem" data-act="new"><span class="pm-check">${ICON("plus")}</span><span class="pm-text"><span class="pm-name">新建档案</span></span></button>` +
+      `<button type="button" role="menuitem" data-act="edit"><span class="pm-check">${ICON("pencil")}</span><span class="pm-text"><span class="pm-name">编辑当前档案…</span></span></button>` +
+      (!SYNC || !SYNC.available() ? "" : `<div class="pm-sep" role="separator"></div>` + (session
+        ? `<div class="pm-acct"><span class="pm-check">${ICON("user-round")}</span><span class="pm-text"><span class="pm-name">${esc(session.user)}</span><span class="pm-sub">${esc(syncStatus || "已登录")}</span></span></div>` +
+          `<button type="button" role="menuitem" data-act="logout"><span class="pm-check">${ICON("log-out")}</span><span class="pm-text"><span class="pm-name">退出登录</span></span></button>`
+        : `<button type="button" role="menuitem" data-act="login"><span class="pm-check">${ICON("cloud")}</span><span class="pm-text"><span class="pm-name">登录同步…</span><span class="pm-sub">手机、电脑看到同一批档案</span></span></button>`));
   }
   function toggleMenu(open) {
     const menu = $("profileMenu"), btn = $("profileBtn");
@@ -1180,6 +1333,9 @@
   $("importBtn").addEventListener("click", () => $("importFile").click());
   $("importFile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) importProfiles(f); e.target.value = ""; });
   $("profileBtn").addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
+  $("loginForm").addEventListener("submit", submitLogin);
+  $("loginCancel").addEventListener("click", () => $("loginSheet").close());
+  $("loginSheet").addEventListener("click", (e) => { if (e.target === $("loginSheet")) $("loginSheet").close(); });
   $("profileMenu").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -1187,6 +1343,10 @@
     if (b.dataset.id) { if (b.dataset.id !== store.active) activate(b.dataset.id); }
     else if (b.dataset.act === "new") createProfile(false);
     else if (b.dataset.act === "edit") openSheet();
+    else if (b.dataset.act === "login") openLogin();
+    else if (b.dataset.act === "logout") {
+      if (confirm(`退出登录？这台设备上会清掉账号「${session.user}」的档案和钥匙，云端的不受影响，换回没登录时的档案。`)) logout();
+    }
   });
   document.addEventListener("click", (e) => {
     if (!$("profileMenu").hidden && !e.target.closest("#profileMenu")) toggleMenu(false);
@@ -1215,6 +1375,7 @@
   applyChrome();
   renderProfiles();
   recompute();
+  refreshFromServer();
   if (!model) openSheet();
   setInterval(tick, 100);
   if (params.has("settings")) openSheet();

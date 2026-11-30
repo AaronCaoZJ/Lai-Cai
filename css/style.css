@@ -109,6 +109,8 @@ body {
   overflow-x: hidden;
 }
 button { font: inherit; color: inherit; }
+/* 图标：Lucide 描边图标（js/icons.js），颜色跟文字走 */
+.ic { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 .num, .money, .tile-value, .ev-main, table.data td { font-variant-numeric: tabular-nums; }
 
@@ -136,10 +138,11 @@ h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 .app-icon {
   width: 34px; height: 34px; border-radius: 9px; flex: none;
   display: grid; place-items: center;
-  background: linear-gradient(135deg, #ffb340, #ff5e3a);
-  color: #fff; font-weight: 700; font-size: 19px;
-  box-shadow: 0 2px 6px rgba(255, 94, 58, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: linear-gradient(180deg, #ffb547 0%, #ff7a1a 100%);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(255, 122, 26, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.5);
 }
+.app-icon .ic { width: 22px; height: 22px; stroke-width: 2.4; }
 .brand-name { font-weight: 600; font-size: 17px; letter-spacing: 0.02em; line-height: 1.2; }
 .brand { position: relative; }
 .brand-text { min-width: 0; }
@@ -152,7 +155,9 @@ h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 }
 .profile-pill:hover, .profile-pill[aria-expanded="true"] { background: var(--fill-2); }
 .profile-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.profile-pill svg { width: 10px; height: 10px; flex: none; color: var(--text-2); }
+.profile-pill .chev { width: 12px; height: 12px; color: var(--text-2); stroke-width: 2.25; }
+.profile-pill .cloud-mark { display: none; width: 13px; height: 13px; color: var(--accent); stroke-width: 2; }
+.profile-pill.synced .cloud-mark { display: block; }
 .profile-menu {
   position: absolute; top: calc(100% + 10px); left: 0; z-index: 40;
   width: 290px; max-width: calc(100vw - 32px); max-height: 60vh; overflow-y: auto;
@@ -169,7 +174,10 @@ h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 }
 .profile-menu button:hover, .profile-menu button:focus-visible { background: var(--accent); color: #fff; outline: none; }
 .profile-menu button:hover .pm-sub, .profile-menu button:focus-visible .pm-sub { color: rgba(255, 255, 255, 0.8); }
-.pm-check { width: 16px; flex: none; font-size: 13px; line-height: 20px; text-align: center; }
+.pm-check { width: 16px; height: 20px; flex: none; display: grid; place-items: center; }
+.pm-check .ic { width: 15px; height: 15px; stroke-width: 2; }
+.profile-menu button:not(:hover):not(:focus-visible) .pm-check { color: var(--text-2); }
+.profile-menu [aria-checked="true"]:not(:hover):not(:focus-visible) .pm-check { color: var(--accent); }
 .pm-text { display: flex; flex-direction: column; min-width: 0; }
 .pm-name { font-size: 14px; font-weight: 500; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pm-sub { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -207,7 +215,7 @@ h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 }
 .icon-btn:hover { background: var(--fill); color: var(--text); }
 .icon-btn[aria-pressed="true"] { color: var(--accent); }
-.icon-btn svg { width: 20px; height: 20px; fill: currentColor; }
+.icon-btn .ic { width: 20px; height: 20px; }
 #privacyBtn .eye-off { display: none; }
 #privacyBtn[aria-pressed="true"] .eye-off { display: inline; }
 #privacyBtn[aria-pressed="true"] .eye-open { display: none; }
@@ -370,7 +378,7 @@ h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 
 .event { display: flex; gap: 14px; align-items: flex-start; }
 .ev-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; color: #fff; }
-.ev-icon svg { width: 22px; height: 22px; fill: currentColor; }
+.ev-icon .ic { width: 22px; height: 22px; stroke-width: 2; }
 .ev-icon.pay { background: linear-gradient(135deg, #34c759, #30b0c7); }
 .ev-icon.bonus { background: linear-gradient(135deg, #ff375f, #ff9f0a); }
 .ev-icon.weekend { background: linear-gradient(135deg, #5e5ce6, #bf5af2); }
@@ -421,6 +429,8 @@ table.data tr.current td:first-child { border-radius: 8px 0 0 8px; }
 table.data tr.current td:last-child { border-radius: 0 8px 8px 0; }
 table.data td.l, table.data th.l { text-align: left; }
 table.data .chosen { color: var(--good); font-weight: 700; }
+table.data .chosen .ic { width: 16px; height: 16px; stroke-width: 2.5; vertical-align: -3px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 table.data .muted { color: var(--text-3); }
 .notes { margin: 12px 0 0; padding-left: 18px; color: var(--text-2); font-size: 13px; display: grid; gap: 6px; }
 .notes li::marker { color: var(--text-3); }
@@ -469,8 +479,14 @@ details[open] .chev { transform: rotate(-135deg); }
 .sheet-foot { padding: 4px 16px 18px; text-align: center; }
 .sheet-foot p { margin: 6px 0 0; font-size: 12px; color: var(--text-3); }
 .foot-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; }
+.login-sheet { width: min(440px, calc(100vw - 32px)); }
+.login-sheet .sheet-body { padding-bottom: 18px; }
+.row-ctl input[type="password"],
 .row-ctl input[type="text"] { font: inherit; font-size: 15px; color: var(--text); background: transparent; border: 0; text-align: right; width: 180px; padding: 6px 0; }
+.row-ctl input[type="password"]:focus,
 .row-ctl input[type="text"]:focus { outline: none; color: var(--accent); }
+.pm-acct { display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px; color: var(--text); }
+.pm-acct .pm-sub { white-space: normal; }
 .group-title { font-size: 13px; color: var(--text-2); text-transform: uppercase; margin: 18px 16px 6px; letter-spacing: 0.02em; }
 .group { background: var(--card); border-radius: 12px; overflow: hidden; }
 .group-note { font-size: 12px; color: var(--text-3); margin: 6px 16px 0; }
