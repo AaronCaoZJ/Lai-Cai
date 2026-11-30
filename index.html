@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261130l">
+  <link rel="stylesheet" href="css/style.css?v=20261130n">
 </head>
 <body>
   <header class="topbar">
@@ -91,8 +91,25 @@
       </div>
     </section>
 
+    <!-- 家庭合计：两人都打开家庭共享才出现 -->
+    <div class="section-head" id="familyHead" hidden>
+      <button type="button" class="collapse-btn" data-mod="family" aria-expanded="true" aria-controls="mod-family"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span class="sh-title">家庭合计</span><span class="sh-sum" id="sum-family"></span></button>
+    </div>
+    <section class="card family-card" id="mod-family" data-mod-body="family" aria-label="家庭合计" hidden>
+      <div class="fam-total">
+        <div class="fam-label" id="famLabel">家庭今日合计</div>
+        <div class="fam-amount money" id="famTotal">—</div>
+        <div class="fam-sub" id="famSub"></div>
+      </div>
+      <ul class="fam-people" id="famPeople"></ul>
+      <p class="fam-note" id="famNote" hidden></p>
+    </section>
+
     <!-- 累计 -->
-    <section class="tiles" aria-label="累计">
+    <div class="section-head">
+      <button type="button" class="collapse-btn" data-mod="tiles" aria-expanded="true" aria-controls="mod-tiles"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span class="sh-title">累计</span><span class="sh-sum" id="sum-tiles"></span></button>
+    </div>
+    <section class="tiles" id="mod-tiles" data-mod-body="tiles" aria-label="累计">
       <article class="tile">
         <div class="tile-label">本月已赚</div>
         <div class="tile-value money" id="tMonth">—</div>
@@ -120,7 +137,10 @@
     </section>
 
     <!-- 倒计时 -->
-    <section class="events" aria-label="倒计时">
+    <div class="section-head">
+      <button type="button" class="collapse-btn" data-mod="events" aria-expanded="true" aria-controls="mod-events"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span class="sh-title">倒计时</span><span class="sh-sum" id="sum-events"></span></button>
+    </div>
+    <section class="events" id="mod-events" data-mod-body="events" aria-label="倒计时">
       <article class="event" id="evPay">
         <div class="ev-icon pay" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></div>
         <div class="ev-body">
@@ -148,25 +168,25 @@
     </section>
 
     <!-- 逐月到手 -->
-    <section class="card chart-card" id="monthlyCard">
+    <section class="card chart-card" id="monthlyCard" data-mod-body="monthly">
       <div class="card-head">
         <div>
           <h2 id="monthlyTitle">逐月到手</h2>
           <p class="card-sub" id="monthlySub">累计预扣法：税率一级级上台阶，所以年初到手多、年底到手少</p>
-        </div>
+        <p class="card-sub card-sum" id="sum-monthly"></p></div>
         <div class="legend" id="monthlyLegend"></div>
-      </div>
+      <button type="button" class="collapse-btn icon" data-mod="monthly" aria-expanded="true" aria-controls="monthlyCard" aria-label="折叠或展开"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
       <div class="chart" id="monthlyChart"></div>
     </section>
 
     <!-- 钱去哪了 -->
-    <section class="card flow-card" id="flowCard">
+    <section class="card flow-card" id="flowCard" data-mod-body="flow">
       <div class="card-head">
         <div>
           <h2 id="flowTitle">钱去哪了</h2>
           <p class="card-sub" id="flowSub"></p>
-        </div>
-      </div>
+        <p class="card-sub card-sum" id="sum-flow"></p></div>
+      <button type="button" class="collapse-btn icon" data-mod="flow" aria-expanded="true" aria-controls="flowCard" aria-label="折叠或展开"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
       <div class="flow-hero money" id="flowHero"></div>
       <div class="segbar" id="flowBar"></div>
       <ul class="flow-list" id="flowList"></ul>
@@ -174,13 +194,13 @@
     </section>
 
     <!-- 逐年推算 -->
-    <section class="card years-card" id="yearsCard" hidden>
+    <section class="card years-card" id="yearsCard" data-mod-body="years" hidden>
       <div class="card-head">
         <div>
           <h2>逐年推算</h2>
           <p class="card-sub" id="yearsSub"></p>
-        </div>
-      </div>
+        <p class="card-sub card-sum" id="sum-years"></p></div>
+      <button type="button" class="collapse-btn icon" data-mod="years" aria-expanded="true" aria-controls="yearsCard" aria-label="折叠或展开"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
       <div class="table-wrap"><table class="data" id="yearsTable"></table></div>
       <ul class="notes" id="yearsNotes"></ul>
     </section>
@@ -240,11 +260,29 @@
     </form>
   </dialog>
 
+  <dialog class="sheet login-sheet" id="familySheet" aria-labelledby="familyTitle">
+    <form class="sheet-inner" id="familyForm" novalidate>
+      <div class="sheet-head">
+        <button type="button" class="link-btn" id="familyCancel">取消</button>
+        <h2 id="familyTitle">和家人共享</h2>
+        <button type="submit" class="link-btn strong" id="familySubmit">开启</button>
+      </div>
+      <div class="sheet-error" id="familyError" role="alert" hidden></div>
+      <div class="sheet-body">
+        <div class="group">
+          <div class="row"><label class="row-label" for="familyPass">家庭口令</label><div class="row-ctl"><input type="password" id="familyPass" autocomplete="off" maxlength="200" placeholder="至少 8 位"></div></div>
+        </div>
+        <p class="group-note">两个人各自在自己的账号里输入同一个家庭口令，看板上就会出现「家庭合计」：你和对方今天、本月、今年各赚了多少，以及加起来是多少。</p>
+        <p class="group-note">共享的是你当前档案的全部设置（月薪、发放规则等），对方看得到。数据用家庭口令加密后才上传，服务器看不到；口令不会上传，忘了就两人重新设一个。</p>
+      </div>
+    </form>
+  </dialog>
+
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261130l"></script>
-  <script src="js/icons.js?v=20261130l"></script>
-  <script src="js/sync.js?v=20261130l"></script>
-  <script src="js/app.js?v=20261130l"></script>
+  <script src="js/salary.js?v=20261130n"></script>
+  <script src="js/icons.js?v=20261130n"></script>
+  <script src="js/sync.js?v=20261130n"></script>
+  <script src="js/app.js?v=20261130n"></script>
 </body>
 </html>

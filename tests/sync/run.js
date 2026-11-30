@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * 登录同步的端到端测试：在本地用 wrangler 跑主站真实的 Worker 入口（含 /api/laicai/*）和一个本地 D1，
- * 两个浏览器模拟两台设备。需要主站仓库（AaronCaoZJ.github.io）：
+ * 几个浏览器模拟几台设备，含家庭共享。需要主站仓库（AaronCaoZJ.github.io）：
  *   LAICAI_WORKER_DIR=../AaronCaoZJ.github.io/worker npm run test:sync
  * 没设 LAICAI_WORKER_DIR 就跳过（不算失败）。wrangler 用 npx 临时装，本地 D1 放在临时目录，跑完删掉。
  */
@@ -126,13 +126,66 @@ LAICAI_USERS = "Aaron, friend"
     assert.equal((await info(B)).gross, 61000);
     assert.match(await status(B), /另一台设备先改过/);
   });
-  step("朋友的账号和这边隔离；连错 5 次锁住，锁着时对的密码也不行", async () => {
+  step("朋友的账号和这边隔离", async () => {
     C = await device("朋友");
     assert.equal(await login(C, "friend", "hunter22"), "");
     assert.equal((await info(C)).gross, 30000);
-    D = await device("坏人");
-    for (let i = 1; i <= 5; i++) await login(D, "friend", `guess${i}xx`);
-    assert.match(await login(D, "friend", "hunter22"), /输错太多次/);
+  });
+
+  // ─── 家庭合计 ───
+  const reload = async (p) => { await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model); await p.waitForTimeout(1500); };
+  async function family(p, pass) {
+    await p.click("#profileBtn"); await p.click("[data-act=family-on]");
+    await p.fill("#familyPass", pass); await p.click("#familySubmit");
+    await p.waitForFunction(() => !document.getElementById("familySheet").open, null, { timeout: 20000 });
+    await p.waitForTimeout(500);
+  }
+  const people = (p) => p.evaluate(() => [...document.querySelectorAll("#famPeople li")].map((li) =>
+    li.querySelector(".fam-name").innerText + " | " + li.querySelector(".fam-meta").innerText + " | " + li.querySelector(".fam-v small").innerText));
+  step("家庭共享：一方先开，提示等对方", async () => {
+    await family(A, "我们家的口令2027");
+    assert.equal(await A.evaluate(() => document.getElementById("mod-family").hidden), false);
+    assert.match(await A.locator("#famNote").innerText(), /对方还没打开家庭共享/);
+  });
+  step("家庭共享：两人同一个口令，互相看到，合计等于两人之和", async () => {
+    await family(C, "我们家的口令2027");
+    await reload(A);
+    const a = await people(A), c = await people(C);
+    assert.equal(a.length, 2); assert.equal(c.length, 2);
+    assert.match(a[1], /^friend \| 我的公司 · 上班中/);
+    assert.match(c[1], /^aaron \| 公司 X · 上班中/);
+    // A 这边算出的朋友本月到手 = 朋友自己看板上的本月到手
+    const friendMonthOnA = a[1].match(/本月 ¥([\d,]+)/)[1];
+    const friendMonthOwn = (await C.locator("#tMonth").innerText()).replace(/[^\d.]/g, "");
+    assert.equal(friendMonthOnA, Math.round(Number(friendMonthOwn)).toLocaleString("en-US"));
+    const total = await A.evaluate(() => {
+      const v = [...document.querySelectorAll("#famPeople .fam-today")].map((b) => Number(b.innerText.replace(/[^\d.]/g, "")));
+      return [v[0] + v[1], Number(document.getElementById("famTotal").innerText.replace(/[^\d.]/g, ""))];
+    });
+    assert.ok(Math.abs(total[0] - total[1]) < 0.05, `合计 ${total[1]} ≠ ${total[0]}`);
+  });
+  step("家庭共享：口令不一样的看不到对方的数据", async () => {
+    await family(B, "别的口令abcdefg");        // aaron 的另一台设备用了错的口令，覆盖了 aaron 的共享档案
+    assert.match((await people(B))[1], /家庭口令和你的不一样/);
+    await reload(C);
+    assert.match((await people(C))[1], /家庭口令和你的不一样/);
+    await B.click("#profileBtn"); await B.click("[data-act=family-off]"); await B.waitForTimeout(500);
+    await family(B, "我们家的口令2027");       // 换口令：先停止，再用对的口令开启
+    await reload(C);
+    assert.match((await people(C))[1], /^aaron \| 公司 X/);
+  });
+  step("家庭共享：一方停止后，另一方看不到了", async () => {
+    await C.click("#profileBtn"); await C.click("[data-act=family-off]"); await C.waitForTimeout(500);
+    assert.equal(await C.evaluate(() => document.getElementById("mod-family").hidden), true);
+    await reload(A);
+    assert.equal((await people(A)).length, 1);
+    assert.match(await A.locator("#famNote").innerText(), /对方还没打开家庭共享/);
+  });
+
+  step("输错很多次也不锁：错的进不去，对的随时能进", async () => {
+    D = await device("另一台");
+    for (let i = 1; i <= 8; i++) assert.match(await login(D, "friend", `guess${i}xx`), /账号或密码不对/);
+    assert.equal(await login(D, "friend", "hunter22"), "");
   });
   step("退出登录：本机的账号档案和钥匙清掉，换回登录前的档案", async () => {
     await A.click("#profileBtn"); await A.click("[data-act=logout]"); await A.waitForTimeout(800);

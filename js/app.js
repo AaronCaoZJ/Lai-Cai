@@ -35,7 +35,7 @@
   // 每个档案一套薪资和发放规则；到手/税前、隐私、小组件、外观这些显示偏好所有档案共用。
   // 旧版只有一套设置（laicai.settings.v1），第一次打开时迁成一个档案。
   const STORE_KEY = "laicai.v2", OLD_KEY = "laicai.settings.v1";
-  const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto", palette: "monet" };
+  const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto", palette: "monet", collapsed: [] };
   const PREF_KEYS = Object.keys(PREF_DEFAULTS).concat("palette_v2");
   const DEFAULTS = {
     region: "cn",                                   // cn = 中国大陆；sg = 新加坡实习（不算税，新元按汇率折人民币）
@@ -218,7 +218,7 @@
     const ended = endY != null && t >= new Date(endY, endM, 1);
     const totalMonths = hasEntry && endY != null ? endY * 12 + endM - (ey * 12 + em) + 1 : null;
     return {
-      sg: { sgd, rate, endY, endM, ended, totalMonths, source: fxSource(s) },
+      s, sg: { sgd, rate, endY, endM, ended, totalMonths, source: fxSource(s) },
       cfg: SG_CFG, base: S.makeInputs({ gross, city: "sg" }), plan: S.makePlan({ entry_year: ey, entry_month: em }),
       sch, payDay: clamp(Math.round(num(s.pay_day, 10)), 1, 31), hasEntry, ey, em, entryDate, preview,
       year: preview ? ey : ended ? endY : t.getFullYear(), yearRes, rows: null, dayKey: t.toDateString(),
@@ -288,7 +288,7 @@
       const years = clamp(lastYear - ey + 1, 1, 10);
       rows = S.project(base, Object.assign({}, plan, { years }));
     }
-    return { cfg, base, plan, sch, payDay, hasEntry, ey, em, entryDate, preview, year, yearRes, rows, dayKey: t.toDateString() };
+    return { s, cfg, base, plan, sch, payDay, hasEntry, ey, em, entryDate, preview, year, yearRes, rows, dayKey: t.toDateString() };
   }
 
   // 一天的上班时段：上下班时间，减去不计薪的休息（午休，可选晚饭），休息超出上班时段的部分不算，重叠的合并
@@ -345,19 +345,20 @@
     return map;
   })();
   const HOLIDAY_YEARS = Object.keys(HOLIDAY_DATA).map(Number);
-  const holidayOf = (d) => (state.region === "sg" || state.holidays === false ? null : HOLIDAYS[ymd(d)] || null);
-  const isWorkday = (d) => {
-    const h = holidayOf(d);
-    return h ? h.type === "work" : (state.workdays || []).includes(d.getDay());
+  // s：谁的设置，默认是当前档案；家庭合计里传对方的
+  const holidayOf = (d, s = state) => (s.region === "sg" || s.holidays === false ? null : HOLIDAYS[ymd(d)] || null);
+  const isWorkday = (d, s = state) => {
+    const h = holidayOf(d, s);
+    return h ? h.type === "work" : (s.workdays || []).includes(d.getDay());
   };
-  function workdaysIn(y, m) {
+  function workdaysIn(y, m, s = state) {
     let n = 0;
-    for (let d = 1; d <= daysInMonth(y, m); d++) if (isWorkday(new Date(y, m - 1, d))) n++;
+    for (let d = 1; d <= daysInMonth(y, m); d++) if (isWorkday(new Date(y, m - 1, d), s)) n++;
     return n;
   }
-  function workdaysBefore(t) {
+  function workdaysBefore(t, s = state) {
     let n = 0;
-    for (let d = 1; d < t.getDate(); d++) if (isWorkday(new Date(t.getFullYear(), t.getMonth(), d))) n++;
+    for (let d = 1; d < t.getDate(); d++) if (isWorkday(new Date(t.getFullYear(), t.getMonth(), d), s)) n++;
     return n;
   }
 
@@ -417,9 +418,10 @@
     const m = M.preview ? M.em : t.getMonth() + 1;
     const res = M.yearRes(y);
     const pt = res && part(res, m);
-    const wd = isWorkday(t);
-    const wdMonth = Math.max(1, workdaysIn(t.getFullYear(), t.getMonth() + 1));
-    const D = state.day_basis === "21.75" ? 21.75 : wdMonth;
+    const S_ = M.s || state;
+    const wd = isWorkday(t, S_);
+    const wdMonth = Math.max(1, workdaysIn(t.getFullYear(), t.getMonth() + 1, S_));
+    const D = S_.day_basis === "21.75" ? 21.75 : wdMonth;
 
     const monthAmount = (mode) => {
       if (!pt) return 0;
@@ -431,7 +433,7 @@
     const frac = worked / sch.total;
     const daily = (mode) => monthAmount(mode) / D;
     const today = (mode) => daily(mode) * frac;
-    const before = workdaysBefore(t);
+    const before = workdaysBefore(t, S_);
     const monthEarned = (mode) => Math.min(monthAmount(mode), daily(mode) * (before + frac));
 
     // 状态
@@ -439,11 +441,11 @@
     const nextStart = () => {
       for (let k = (wd && sec < sch.st) ? 0 : 1; k < 15; k++) {
         const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + k);
-        if (isWorkday(d)) return new Date(d.getTime() + sch.st * 1000);
+        if (isWorkday(d, S_)) return new Date(d.getTime() + sch.st * 1000);
       }
       return null;
     };
-    const hol = holidayOf(t);
+    const hol = holidayOf(t, S_);
     if (!wd) { st = "rest"; label = hol ? `${hol.name}假期` : "休息日"; }
     else if (sec < sch.st) { st = "before"; label = "还没上班"; }
     else if (breakAt(sch, sec)) {
@@ -469,7 +471,7 @@
         ytd.net += x.net; ytd.gross += res.r.inp.gross + x.lump; ytd.tax += x.tax; ytd.hf += res.r.si.housing_total;
         if (x.lump) { ytd.lumpNet += x.net - rowOf(res.sal, x.month).net; ytd.lumpGross += x.lump; }
       }
-      const monthFrac = Math.min(1, state.day_basis === "21.75" ? (before + frac) / 21.75 : mf);
+      const monthFrac = Math.min(1, S_.day_basis === "21.75" ? (before + frac) / 21.75 : mf);
       ytd.net += monthEarned("net");
       ytd.gross += pt.gross * monthFrac;
       ytd.tax += pt.salTax * monthFrac;
@@ -688,6 +690,24 @@
     pop.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
     if (open) { renderModePop(); placeModePop(); }
+  }
+
+  // 折叠后标题栏上的一行摘要（展开时不显示）
+  function renderSummaries(snap) {
+    const folded = new Set(state.collapsed || []);
+    if (!folded.size) return;
+    const t = (id) => ($(id) ? $(id).innerText.replace(/\s+/g, " ").trim() : "");
+    const sums = {
+      tiles: () => `本月 ${t("tMonth")} · 今年 ${t("tYear")}`,
+      events: () => [`发薪 ${t("evPayMain")}`, `${t("evBonusLabel").replace("下一笔：", "")} ${t("evBonusMain")}`, `${t("evWeekendLabel")} ${t("evWeekendMain")}`].join(" · ").replace(/日还有/g, "日，还有"),
+      monthly: () => {
+        const res = model.yearRes(model.year);
+        return res ? `${model.year} 年到手 ${yuan(res.r.cash_net)}` + (model.sg ? "" : ` · 个税 ${yuan(res.r.salary_tax + res.r.bonus_tax)}`) : "";
+      },
+      flow: () => t("flowHero").replace(/\s*¥[\d,]+(\s*\/\s*月)?$/, "").trim(),
+      years: () => (model.rows ? `${model.rows[0].year}–${model.rows[model.rows.length - 1].year} 年合计到手 ${yuan(model.rows.reduce((a, x) => a + x.r.total_net, 0))}` : ""),
+    };
+    for (const k of folded) if (sums[k] && $("sum-" + k)) setText($("sum-" + k), sums[k]());
   }
 
   // ─── 渲染：每秒 ────────────────────────────────────────────────────────────
@@ -1193,7 +1213,7 @@
     }
     const med = c.med_floor ? `，医疗基数 ${fmt0(c.med_floor)}–${fmt0(c.med_cap)}` : "";
     $("foot").innerHTML =
-      `计税口径与 salary_calculator.py 一致（tests/parity.py 对拍）：工资按累计预扣法；年终奖 ${S.POLICY_END_YEAR} 年及以前按设置的计税方式（默认取税少的），股票单独计税；${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。<br>` +
+      `工资个税按累计预扣法；年终奖 ${S.POLICY_END_YEAR} 年及以前按设置的计税方式（默认取税少的），股票单独计税；${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。<br>` +
       `${c.name_cn}社保基数 ${fmt0(c.si_floor)}–${fmt0(c.si_cap)}${med}，公积金基数 ${fmt0(c.housing_floor)}–${fmt0(c.housing_cap)}（${c.data_note}）。` +
       (state.holidays !== false
         ? `法定节假日按国务院 ${HOLIDAY_YEARS.join("、")} 年放假安排（含调休上班），其他年份按「工作日」设置算。`
@@ -1218,12 +1238,14 @@
     const snap = snapshot(model, t);
     renderHero(snap);
     const s = t.getSeconds();
+    renderFamily(force || s !== lastSec);
     if (force) renderModePop();
     if (force || s !== lastSec) {
       lastSec = s;
       renderClock(t);
       renderTiles(snap);
       renderEvents(snap);
+      renderSummaries(snap);
     }
   }
 
@@ -1235,6 +1257,9 @@
     else root.dataset.palette = state.palette;
     document.body.classList.toggle("private", !!state.privacy);
     document.body.classList.toggle("compact", !!state.compact);
+    const folded = new Set(state.collapsed || []);
+    document.querySelectorAll("[data-mod-body]").forEach((el) => el.classList.toggle("mod-collapsed", folded.has(el.dataset.modBody)));
+    document.querySelectorAll(".collapse-btn").forEach((b) => b.setAttribute("aria-expanded", String(!folded.has(b.dataset.mod))));
     $("privacyBtn").setAttribute("aria-pressed", String(!!state.privacy));
     $("modeSeg").querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === state.mode)));
   }
@@ -1250,6 +1275,7 @@
     }
     errBox.hidden = true;
     model = m;
+    rebuildFamily();
     renderAll();
   }
 
@@ -1361,6 +1387,7 @@
       s.updated = r.updated;
       saveSession();
       setSyncStatus(`已同步 ${hhmm()}`);
+      uploadShare();
     } catch (e) {
       if (session !== s) return;
       if (e.status === 409) {
@@ -1371,7 +1398,6 @@
   }
   function syncError(e, what) {
     if (e.status === 401) return `${what}：账号或密码不对`;
-    if (e.status === 429) return `${what}：输错太多次，${Math.ceil((e.body.retry_after || 900) / 60)} 分钟后再试`;
     if (e.status === 503) return `${what}：云端还没设置账号名单`;
     if (e.status === 404 || e.status === 405) return `${what}：云端服务还没部署`;
     if (e.status === 0) return `${what}：连不上服务器`;
@@ -1420,6 +1446,7 @@
     session = null;
     syncStatus = "";
     try { localStorage.removeItem(SESSION_KEY); localStorage.removeItem(ACCOUNT_KEY); } catch (e) { /* 忽略 */ }
+    family = []; familyNote = "";
     const prefs = pick(state, PREF_KEYS);
     store = loadStore();
     state = compose(prefs);
@@ -1440,9 +1467,137 @@
       if (session !== s) return;
       if (r.data && r.updated > (s.updated || 0)) await applyRemote(r);
       setSyncStatus(`已同步 ${hhmm()}`);
+      fetchFamily();
     } catch (e) {
       if (session === s) setSyncStatus(syncError(e, "没连上云端") + "，先用这台设备上的");
     }
+  }
+
+  // ─── 家庭合计 ──────────────────────────────────────────────────────────────
+  // 两个人都登录、输入同一个家庭口令后，各自把「当前档案」用口令派生的钥匙加密上传（服务器解不开），
+  // 再取对方的，在自己这边用同一套计算实时算出对方今天、本月、今年赚了多少，和自己的加在一起。
+  let family = [], familyNote = "", familyKeyStr = "";
+  async function uploadShare() {
+    const s = session;
+    if (!s || !s.familyKey) return;
+    try {
+      const payload = await SYNC.encrypt(s.familyKey, { v: 1, user: s.user, profile: pick(activeProfile(), PROFILE_KEYS) });
+      await SYNC.share(s, payload);
+    } catch (e) {
+      if (session === s) { familyNote = syncError(e, "共享没传上去"); renderFamily(true); }
+    }
+  }
+  async function fetchFamily() {
+    const s = session;
+    if (!s || !s.familyKey || !SYNC.available()) { family = []; renderFamily(true); return; }
+    try {
+      const r = await SYNC.shared(s);
+      if (session !== s) return;
+      const list = [];
+      for (const x of r.shares || []) {
+        try {
+          const d = await SYNC.decrypt(s.familyKey, x.data, x.iv);
+          list.push({ user: x.user, profile: Object.assign({}, DEFAULTS, d.profile), updated: x.updated });
+        } catch (e) {
+          list.push({ user: x.user, error: "家庭口令和你的不一样，看不到" });
+        }
+      }
+      family = list;
+      familyNote = list.length ? "" : "对方还没打开家庭共享";
+      rebuildFamily();
+    } catch (e) {
+      if (session === s) familyNote = syncError(e, "没取到家人的数据");
+    }
+    renderFamily(true);
+  }
+  function rebuildFamily() {
+    const t = now();
+    for (const f of family) {
+      if (f.error) continue;
+      const m = buildModel(f.profile, t);
+      f.M = m.err ? null : m;
+      if (m.err) f.error = "对方的设置有误：" + m.err;
+    }
+  }
+  // 一个人此刻的数字：今天（按当前口径）、本月和今年（到手）
+  function personNow(M, t) {
+    const sn = snapshot(M, t);
+    const on = !M.preview && !(M.sg && M.sg.ended) && sn.pt;
+    return {
+      today: on ? sn.today(state.mode) : 0,
+      month: on ? sn.monthEarned("net") : 0,
+      year: !M.preview && sn.ytd ? sn.ytd.net : (M.sg && M.sg.ended ? (M.yearRes(M.year) || { r: { cash_net: 0 } }).r.cash_net : 0),
+      label: M.preview ? (M.sg ? "实习还没开始" : "还没入职") : M.sg && M.sg.ended ? "实习已结束" : sn.label,
+      st: sn.st,
+    };
+  }
+  function renderFamily(full) {
+    const on = !!(session && session.familyKey);
+    $("familyHead").hidden = !on;
+    $("mod-family").hidden = !on;
+    if (!on || !model) return;
+    const t = now();
+    const people = [{ user: session.user, name: state.name, M: model, me: true }]
+      .concat(family.map((f) => ({ user: f.user, name: f.profile ? f.profile.name : "", M: f.M, error: f.error })));
+    const nums = people.map((p) => (p.M ? personNow(p.M, t) : null));
+    const sum = (k) => nums.reduce((a, n) => a + (n ? n[k] : 0), 0);
+    const key = people.map((p) => p.user + (p.error || "")).join("|");
+    if (full || familyKeyStr !== key) {
+      familyKeyStr = key;
+      setHTML($("famPeople"), people.map((p, i) => {
+        const n = nums[i];
+        return `<li data-i="${i}"><span class="fam-avatar" aria-hidden="true">${esc((p.user || "?").slice(0, 1).toUpperCase())}</span>` +
+          `<span class="fam-who"><span class="fam-name">${esc(p.user)}${p.me ? "（我）" : ""}</span>` +
+          `<span class="fam-meta">${p.error ? esc(p.error) : `${esc(p.name || "")} · ${esc(n.label)}`}</span></span>` +
+          `<span class="fam-v"><b class="fam-today">${n ? "¥" + fmt2(n.today) : "—"}</b>` +
+          `<small>${n ? `本月 ${yuan(n.month)} · 今年 ${yuan(n.year)}` : ""}</small></span></li>`;
+      }).join(""));
+      setText($("famLabel"), `${people.length > 1 ? `${people.length} 人` : "家庭"}今日合计 · ${MODE_LABEL[state.mode]}`);
+      setHTML($("famSub"), `本月到手合计 <b>${yuan(sum("month"))}</b> · 今年到手合计 <b>${yuan(sum("year"))}</b>`);
+      $("famNote").hidden = !familyNote;
+      setText($("famNote"), familyNote);
+      setText($("sum-family"), `今日 ¥${fmt2(sum("today"))} · 本月 ${yuan(sum("month"))} · 今年 ${yuan(sum("year"))}`);
+    } else {
+      $("famPeople").querySelectorAll("li").forEach((li) => {
+        const n = nums[Number(li.dataset.i)];
+        if (n) setText(li.querySelector(".fam-today"), "¥" + fmt2(n.today));
+      });
+    }
+    setText($("famTotal"), "¥" + fmt2(sum("today")));
+  }
+  function openFamily() {
+    $("familyError").hidden = true;
+    $("familyPass").value = "";
+    const dlg = $("familySheet");
+    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+    $("familyPass").focus();
+  }
+  async function submitFamily(e) {
+    e.preventDefault();
+    const pass = $("familyPass").value, err = $("familyError"), btn = $("familySubmit");
+    if (pass.length < 8) { err.textContent = "家庭口令至少 8 位。"; err.hidden = false; return; }
+    btn.disabled = true; btn.textContent = "开启中…";
+    try {
+      session.familyKey = await SYNC.deriveFamilyKey(pass);
+      saveSession();
+      await uploadShare();
+      await fetchFamily();
+      $("familySheet").close();
+      renderProfiles();
+    } catch (ex) {
+      err.textContent = "开启失败：" + ex.message; err.hidden = false;
+    } finally {
+      btn.disabled = false; btn.textContent = "开启";
+    }
+  }
+  async function stopFamily() {
+    if (!confirm("停止家庭共享？对方将看不到你的数据，你这边也不再显示合计。")) return;
+    try { await SYNC.share(session, null); } catch (e) { /* 服务器那边删不掉也先停掉本机的 */ }
+    delete session.familyKey;
+    saveSession();
+    family = []; familyNote = "";
+    renderFamily(true);
+    renderProfiles();
   }
 
   function openLogin() {
@@ -1494,6 +1649,9 @@
       `<button type="button" role="menuitem" data-act="edit"><span class="pm-check">${ICON("pencil")}</span><span class="pm-text"><span class="pm-name">编辑当前档案…</span></span></button>` +
       (!SYNC || !SYNC.available() ? "" : `<div class="pm-sep" role="separator"></div>` + (session
         ? `<div class="pm-acct"><span class="pm-check">${ICON("user-round")}</span><span class="pm-text"><span class="pm-name">${esc(session.user)}</span><span class="pm-sub">${esc(syncStatus || "已登录")}</span></span></div>` +
+          (session.familyKey
+            ? `<button type="button" role="menuitem" data-act="family-off"><span class="pm-check">${ICON("users")}</span><span class="pm-text"><span class="pm-name">停止家庭共享</span><span class="pm-sub">共享中：${family.filter((f) => !f.error).map((f) => esc(f.user)).join("、") || "等对方开启"}</span></span></button>`
+            : `<button type="button" role="menuitem" data-act="family-on"><span class="pm-check">${ICON("users")}</span><span class="pm-text"><span class="pm-name">和家人共享…</span><span class="pm-sub">两人输入同一个家庭口令，显示收入合计</span></span></button>`) +
           `<button type="button" role="menuitem" data-act="logout"><span class="pm-check">${ICON("log-out")}</span><span class="pm-text"><span class="pm-name">退出登录</span></span></button>`
         : `<button type="button" role="menuitem" data-act="login"><span class="pm-check">${ICON("cloud")}</span><span class="pm-text"><span class="pm-name">登录同步…</span><span class="pm-sub">手机、电脑看到同一批档案</span></span></button>`));
   }
@@ -1706,6 +1864,14 @@
   $("importFile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) importProfiles(f); e.target.value = ""; });
   $("profileBtn").addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
   $("modeInfoBtn").addEventListener("click", (e) => { e.stopPropagation(); toggleModePop(); });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest(".collapse-btn");
+    if (!b) return;
+    const set = new Set(state.collapsed || []);
+    set.has(b.dataset.mod) ? set.delete(b.dataset.mod) : set.add(b.dataset.mod);
+    setState({ collapsed: [...set] }, { chromeOnly: true });
+    if (b.dataset.mod === "monthly" && !set.has("monthly")) renderMonthly();
+  });
   $("modePop").addEventListener("click", (e) => {
     e.stopPropagation();   // 切口径会重画弹窗，被点的按钮随即不在页面上，别让「点外面关闭」误判
     const b = e.target.closest("button[data-mode]");
@@ -1720,6 +1886,11 @@
   addEventListener("scroll", placeModePop, { passive: true });
   addEventListener("resize", placeModePop);
   $("loginForm").addEventListener("submit", submitLogin);
+  $("familyForm").addEventListener("submit", submitFamily);
+  $("familyCancel").addEventListener("click", () => $("familySheet").close());
+  $("familySheet").addEventListener("click", (e) => { if (e.target === $("familySheet")) $("familySheet").close(); });
+  setInterval(() => { if (session && session.familyKey) fetchFamily(); }, 5 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && session && session.familyKey) fetchFamily(); });
   $("loginCancel").addEventListener("click", () => $("loginSheet").close());
   $("loginSheet").addEventListener("click", (e) => { if (e.target === $("loginSheet")) $("loginSheet").close(); });
   $("profileMenu").addEventListener("click", (e) => {
@@ -1730,6 +1901,8 @@
     else if (b.dataset.act === "new") createProfile(false);
     else if (b.dataset.act === "edit") openSheet();
     else if (b.dataset.act === "login") openLogin();
+    else if (b.dataset.act === "family-on") openFamily();
+    else if (b.dataset.act === "family-off") stopFamily();
     else if (b.dataset.act === "logout") {
       if (confirm(`退出登录？这台设备上会清掉账号「${session.user}」的档案和钥匙，云端的不受影响，换回没登录时的档案。`)) logout();
     }

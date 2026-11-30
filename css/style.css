@@ -258,6 +258,59 @@ h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
   box-shadow: var(--shadow);
   padding: 22px 24px;
 }
+/* 家庭合计 */
+.family-card { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr); gap: 8px 32px; align-items: center; }
+.fam-label { font-size: 13px; color: var(--text-2); font-weight: 500; }
+.fam-amount { font-family: var(--font-num); font-size: 40px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; margin: 4px 0 6px; font-variant-numeric: tabular-nums; }
+.fam-sub { font-size: 13px; color: var(--text-2); }
+.fam-sub b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.fam-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.fam-people li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.fam-people li:last-child { border-bottom: 0; }
+.fam-avatar {
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  color: #fff; font-weight: 600; font-size: 15px; background: linear-gradient(135deg, var(--ring-3), var(--s-net));
+}
+.fam-people li:nth-child(2) .fam-avatar { background: linear-gradient(135deg, var(--ring-1), var(--s-lump)); }
+.fam-who { display: flex; flex-direction: column; min-width: 0; }
+.fam-name { font-weight: 600; font-size: 15px; }
+.fam-meta { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-v { display: flex; flex-direction: column; align-items: flex-end; }
+.fam-v b { font-family: var(--font-num); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fam-v small { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fam-note { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--text-2); }
+.family-card.mod-collapsed { display: none; }
+body.private .fam-amount, body.private .fam-sub b, body.private .fam-v { filter: blur(9px); }
+@media (max-width: 720px) {
+  .family-card { grid-template-columns: 1fr; }
+  .fam-amount { font-size: 34px; }
+}
+
+/* 可折叠的模块：累计、倒计时用小标题，卡片用标题栏右边的按钮；折叠后只剩一行摘要 */
+.section-head { margin-bottom: -10px; }
+.collapse-btn {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 2px 4px;
+  border: 0; background: transparent; cursor: pointer; text-align: left;
+  color: var(--text-2); font-size: 13px; font-weight: 600; letter-spacing: 0.02em;
+}
+.collapse-btn .chev { width: 15px; height: 15px; flex: none; stroke-width: 2.25; transition: transform 0.25s var(--ease); }
+.collapse-btn[aria-expanded="false"] .chev { transform: rotate(-90deg); }
+.collapse-btn .sh-title { flex: none; }
+.collapse-btn .sh-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-weight: 400; letter-spacing: 0; }
+.collapse-btn[aria-expanded="true"] .sh-sum { display: none; }
+.collapse-btn.icon {
+  width: 32px; height: 32px; padding: 0; margin-left: auto; justify-content: center; flex: none; border-radius: 50%;
+  order: 99; color: var(--text-3);
+}
+.collapse-btn.icon:hover { background: var(--fill); color: var(--text); }
+.collapse-btn.icon .chev { width: 18px; height: 18px; }
+.tiles.mod-collapsed, .events.mod-collapsed { display: none; }
+.card.mod-collapsed { align-self: start; padding-top: 16px; padding-bottom: 16px; }
+.card.mod-collapsed > :not(.card-head) { display: none !important; }
+.card.mod-collapsed .card-head { margin-bottom: 0; align-items: center; }
+.card.mod-collapsed .card-head .card-sub:not(.card-sum), .card.mod-collapsed .legend { display: none; }
+.card-sum { display: none; }
+.card.mod-collapsed .card-sum { display: block; }
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .card-sub { margin: 3px 0 0; color: var(--text-2); font-size: 13px; }
 

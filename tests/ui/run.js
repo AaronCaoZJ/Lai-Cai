@@ -277,6 +277,24 @@ test("隐私模式和档案菜单里的登录入口", async () => {
   noErrors(p); await close(p);
 });
 
+test("折叠：点标题收起，只留摘要，刷新后还是收起，再点展开", async () => {
+  const p = await open();
+  const body = (m) => p.locator(`[data-mod-body=${m}]`);
+  for (const m of ["tiles", "events", "monthly", "flow"]) {
+    await p.click(`.collapse-btn[data-mod=${m}]`);
+    assert.equal(await p.getAttribute(`.collapse-btn[data-mod=${m}]`, "aria-expanded"), "false", m);
+    assert.ok(await body(m).evaluate((el) => el.classList.contains("mod-collapsed")), m);
+    assert.ok((await text(p, `sum-${m}`)).length > 3, `${m} 收起后应该有摘要`);
+  }
+  assert.equal(await p.locator("#mod-tiles").isVisible(), false);
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal(await p.getAttribute(".collapse-btn[data-mod=tiles]", "aria-expanded"), "false", "刷新后应该保持收起");
+  await p.click(".collapse-btn[data-mod=tiles]");
+  assert.equal(await p.locator("#mod-tiles").isVisible(), true);
+  assert.equal(await p.locator(".collapse-btn[data-mod=flow]").getAttribute("aria-expanded"), "false");
+  noErrors(p); await close(p);
+});
+
 // ─── 离线可用 ────────────────────────────────────────────────────────────────
 test("离线可用：挂在 /Lai-Cai/ 下，装好缓存后断网刷新照常打开", async () => {
   const p = await open({ sw: true, sub: "/Lai-Cai" });
