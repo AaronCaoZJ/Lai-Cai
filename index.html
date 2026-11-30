@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261201a">
+  <link rel="stylesheet" href="css/style.css?v=20261201b">
 </head>
 <body>
   <header class="topbar">
@@ -260,30 +260,11 @@
     </form>
   </dialog>
 
-  <dialog class="sheet login-sheet" id="familySheet" aria-labelledby="familyTitle">
-    <form class="sheet-inner" id="familyForm" novalidate>
-      <div class="sheet-head">
-        <button type="button" class="link-btn" id="familyCancel">取消</button>
-        <h2 id="familyTitle">和家人共享</h2>
-        <button type="submit" class="link-btn strong" id="familySubmit">开启</button>
-      </div>
-      <div class="sheet-error" id="familyError" role="alert" hidden></div>
-      <div class="sheet-body">
-        <div class="group">
-          <div class="row"><label class="row-label" for="familyPass">家庭口令</label><div class="row-ctl"><input type="password" id="familyPass" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200" placeholder="至少 8 位"><button type="button" class="pass-eye" id="familyPassEye" aria-pressed="false" aria-label="显示口令" title="显示口令"><svg class="ic eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg><svg class="ic eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg></button></div></div>
-        </div>
-        <p class="group-note">两个人各自在自己的账号里输入同一个家庭口令，看板上就会出现「家庭合计」：你和对方今天、本月、今年各赚了多少，以及加起来是多少。</p>
-        <p class="group-note">共享的是你当前档案的全部设置（月薪、发放规则等），对方看得到。数据用家庭口令加密后才上传，服务器看不到。</p>
-        <p class="group-note">只需要在一台设备上输入：口令算出的钥匙会加密存进你的账号，你登录的手机、电脑都会自动开启。口令本身不上传，忘了就两人重新设一个。</p>
-      </div>
-    </form>
-  </dialog>
-
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261201a"></script>
-  <script src="js/icons.js?v=20261201a"></script>
-  <script src="js/sync.js?v=20261201a"></script>
-  <script src="js/app.js?v=20261201a"></script>
+  <script src="js/salary.js?v=20261201b"></script>
+  <script src="js/icons.js?v=20261201b"></script>
+  <script src="js/sync.js?v=20261201b"></script>
+  <script src="js/app.js?v=20261201b"></script>
 </body>
 </html>

@@ -1381,8 +1381,8 @@
     const s = session;
     if (!s) return;
     try {
-      const body = { profiles: store.profiles, active: store.active };
-      if (s.familySync) body.family = s.familyKey || null;   // 家庭钥匙跟着账号走：一台设备开启 / 更换 / 停止，其他设备跟上
+      // 家庭共享的开关和钥匙对跟着账号走：一台设备开启 / 停止，其他设备跟上
+      const body = { profiles: store.profiles, active: store.active, share: !!s.share, pair: s.pair || null };
       const payload = await SYNC.encrypt(s.key, body);
       const r = await SYNC.save(s, payload, s.updated || 0);
       if (session !== s) return;
@@ -1414,14 +1414,13 @@
     store.active = store.profiles.some((p) => p.id === data.active) ? data.active : store.profiles[0].id;
     session.updated = body.updated;
     let familyChanged = false;
-    if ("family" in data) {
-      const k = typeof data.family === "string" && data.family ? data.family : null;
-      session.familySync = true;
-      if (k !== (session.familyKey || null)) {
-        if (k) session.familyKey = k; else delete session.familyKey;
-        family = []; familyNote = ""; shareErr = ""; familyFetchedAt = 0;
-        familyChanged = true;
-      }
+    if ("share" in data || "pair" in data) {
+      const pair = data.pair && data.pair.pub && data.pair.priv ? data.pair : null;
+      const share = !!data.share && !!pair;
+      familyChanged = share !== !!session.share || (pair && pair.pub) !== (session.pair && session.pair.pub);
+      session.share = share;
+      if (pair) session.pair = pair; else delete session.pair;
+      if (familyChanged) resetFamily();
     }
     saveSession();
     state = compose(prefs);
@@ -1431,7 +1430,7 @@
     recompute();
     renderProfiles();
     if (sheetBuilt) syncSheet();
-    if (familyChanged) { if (session.familyKey) fetchFamily(); else renderFamily(true); }
+    if (familyChanged) { if (sharing()) syncFamily(true); else renderFamily(true); }
     return true;
   }
   async function login(user, password) {
@@ -1459,7 +1458,7 @@
     session = null;
     syncStatus = "";
     try { localStorage.removeItem(SESSION_KEY); localStorage.removeItem(ACCOUNT_KEY); } catch (e) { /* 忽略 */ }
-    family = []; familyNote = "";
+    resetFamily();
     const prefs = pick(state, PREF_KEYS);
     store = loadStore();
     state = compose(prefs);
@@ -1480,17 +1479,30 @@
       if (session !== s) return;
       if (r.data && r.updated > (s.updated || 0)) await applyRemote(r);
       setSyncStatus(`已同步 ${hhmm()}`);
-      if (s.familyKey) { await uploadShare(); fetchFamily(); }
+      if (s.familyKey || s.familySync) {                // 以前的家庭口令方式：换成新的（正在共享的自动开启）
+        const was = !!s.familyKey;
+        delete s.familyKey; delete s.familySync; saveSession();
+        if (was && !s.share) { await enableShare(true); return; }
+      }
+      if (sharing()) syncFamily(true);
     } catch (e) {
       if (session === s) setSyncStatus(syncError(e, "没连上云端") + "，先用这台设备上的");
     }
   }
 
   // ─── 家庭合计 ──────────────────────────────────────────────────────────────
-  // 两个人都登录、输入同一个家庭口令后，各自把「当前档案」用口令派生的钥匙加密上传（服务器解不开），
-  // 再取对方的，在自己这边用同一套计算实时算出对方今天、本月、今年赚了多少，和自己的加在一起。
-  // shareErr：自己的共享档案没传上去的原因。一直显示到下次传成功，不被「对方还没打开」盖掉
-  let family = [], familyNote = "", familyKeyStr = "", shareErr = "", familyFetchedAt = 0, familyBusy = false;
+  // 名单里的账号互相共享，不用口令。每个账号有一对 ECDH 钥匙：私钥加密存在自己的账号档案里（同一账号的设备共用），
+  // 公钥公开放在共享记录里。两边用「自己的私钥 + 对方的公钥」算出同一把钥匙，用它加密自己的「当前档案」，
+  // 服务器只看得到公钥和密文。对方的今天、本月、今年在这边用同一套算法实时算，和自己的加在一起。
+  // 共享记录（laicai_share.data，base64 的 JSON）：{ v: 2, user, pub, to: { 对方: { pub: 加密时用的对方公钥, d, iv } } }
+  // shareErr：自己的共享记录没传上去的原因。一直显示到下次传成功，不被「对方还没打开」盖掉
+  let family = [], familyNote = "", familyKeyStr = "", shareErr = "", familyFetchedAt = 0, familyBusy = false, familyAgain = false;
+  let peers = {}, sentTo = null;          // 对方用户名 → 公钥（最近一次取到的）；上次上传时加密给了谁
+  const sharing = () => !!(session && session.share && session.pair);
+  const peersKey = () => Object.keys(peers).sort().map((u) => u + ":" + peers[u]).join(",");
+  function resetFamily() {
+    family = []; familyNote = ""; shareErr = ""; familyFetchedAt = 0; peers = {}; sentTo = null;
+  }
   // 核对用的数：某一年的全年到手现金（含年终奖税后）。新加坡档案用新元，和各自取到的汇率无关
   function checkOf(M, y) {
     const r = M.yearRes(y), v = r ? r.r.cash_net : 0;
@@ -1498,14 +1510,20 @@
   }
   async function uploadShare() {
     const s = session;
-    if (!s || !s.familyKey) return;
+    if (!sharing()) return;
+    if (!familyFetchedAt) return syncFamily(true);          // 还没取过对方的公钥：先取，再传（否则传上去的对方解不开）
     try {
       const profile = pick(activeProfile(), PROFILE_KEYS);
       const M = buildModel(Object.assign({}, DEFAULTS, profile), now());      // 和对方那边的算法一样：默认值 + 档案
       const check = M.err ? null : { year: M.year, net: checkOf(M, M.year) };
-      const payload = await SYNC.encrypt(s.familyKey, { v: 1, user: s.user, profile, check });
-      await SYNC.share(s, payload);
+      const sending = peersKey(), to = {};
+      for (const [u, pub] of Object.entries(peers)) {
+        const enc = await SYNC.encrypt(await SYNC.pairKey(s.pair, s.user, u, pub), { v: 2, user: s.user, profile, check });
+        to[u] = { pub, d: enc.data, iv: enc.iv };
+      }
+      await SYNC.share(s, SYNC.packShare({ v: 2, user: s.user, pub: s.pair.pub, to }));
       if (session !== s) return;
+      sentTo = sending;
       if (shareErr) { shareErr = ""; familyNote = familyNote.replace(/^.*共享没传上去[^\n]*\n?/, ""); renderFamily(true); }
     } catch (e) {
       if (session !== s) return;
@@ -1514,29 +1532,47 @@
       renderFamily(true);
     }
   }
-  async function fetchFamily() {
+  // 取对方的共享记录 →（需要的话）重传自己的 → 解开对方的。同一时间只跑一个，跑的时候又被叫就跑完再来一次
+  async function syncFamily(forceUpload) {
     const s = session;
-    if (!s || !s.familyKey || !SYNC.available()) { family = []; renderFamily(true); return; }
+    if (!sharing() || !SYNC.available()) { family = []; renderFamily(true); return; }
+    if (familyBusy) { familyAgain = true; return; }
+    familyBusy = true;
     familyFetchedAt = Date.now();
     try {
-      const r = await SYNC.shared(s);
-      if (session !== s) return;
+      let rows;
+      try { rows = (await SYNC.shared(s)).shares || []; }
+      catch (e) {
+        if (session === s) { familyNote = [shareErr, syncError(e, "没取到家人的数据")].filter(Boolean).join("\n"); renderFamily(true); }
+        return;
+      }
+      if (session !== s || !sharing()) return;
+      const got = rows.map((x) => ({ x, r: SYNC.unpackShare(x.data) }));
+      peers = {};
+      for (const { x, r } of got) if (r && typeof r.pub === "string") peers[x.user] = r.pub;
+      // 打开页面时、自己的上次没传上去、对方换了钥匙或者新出现：重传自己的
+      if (forceUpload || shareErr || peersKey() !== sentTo) await uploadShare();
+      if (session !== s || !sharing()) return;
       const list = [];
-      for (const x of r.shares || []) {
+      for (const { x, r } of got) {
+        if (!r || typeof r.pub !== "string") { list.push({ user: x.user, error: "对方的页面还是旧版本，等对方打开一次就好" }); continue; }
+        const mine = r.to && r.to[s.user];
+        if (!mine || mine.pub !== s.pair.pub) { list.push({ user: x.user, error: "等对方的页面拿到你的钥匙（对方打开一次页面就好）" }); continue; }
         try {
-          const d = await SYNC.decrypt(s.familyKey, x.data, x.iv);
+          const d = await SYNC.decrypt(await SYNC.pairKey(s.pair, s.user, x.user, r.pub), mine.d, mine.iv);
           list.push({ user: x.user, profile: Object.assign({}, DEFAULTS, d.profile), updated: x.updated, check: d.check || null });
         } catch (e) {
-          list.push({ user: x.user, error: "家庭口令和你的不一样，看不到" });
+          list.push({ user: x.user, error: "解不开对方的数据，等对方打开一次页面" });
         }
       }
       family = list;
       familyNote = [shareErr, list.length ? "" : "对方还没打开家庭共享"].filter(Boolean).join("\n");
       rebuildFamily();
-    } catch (e) {
-      if (session === s) familyNote = [shareErr, syncError(e, "没取到家人的数据")].filter(Boolean).join("\n");
+      renderFamily(true);
+    } finally {
+      familyBusy = false;
+      if (familyAgain) { familyAgain = false; syncFamily(); }
     }
-    renderFamily(true);
   }
   function rebuildFamily() {
     const t = now();
@@ -1568,7 +1604,7 @@
     };
   }
   function renderFamily(full) {
-    const on = !!(session && session.familyKey);
+    const on = sharing();
     $("familyHead").hidden = !on;
     $("mod-family").hidden = !on;
     if (!on || !model) return;
@@ -1602,53 +1638,27 @@
     }
     setText($("famTotal"), "¥" + fmt2(sum("today")));
   }
-  let familyChanging = false;
-  function openFamily(change) {
-    familyChanging = !!change;
-    setText($("familyTitle"), change ? "更换家庭口令" : "和家人共享");
-    setText($("familySubmit"), change ? "保存" : "开启");
-    $("familyError").hidden = true;
-    $("familyPass").value = "";
-    $("familyPass").type = "password";
-    $("familyPassEye").setAttribute("aria-pressed", "false");
-    const dlg = $("familySheet");
-    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
-    $("familyPass").focus();
+  // 开启：没有钥匙对就生成一对，和开关一起存进账号（自己的其他设备打开时跟上），再上传自己的共享记录
+  async function enableShare(silent) {
+    const s = session;
+    if (!s) return;
+    if (!silent && !confirm("和家人共享收入？\n\n名单里的另一个账号能看到你当前档案的全部设置（月薪、发放规则等），你也能看到对方的，看板上显示两人的合计。\n数据加密后才上传，服务器看不到。你登录的所有设备都会一起开启。")) return;
+    const turnOn = async () => { if (!s.pair) s.pair = await SYNC.newPair(); s.share = true; saveSession(); };
+    await turnOn();
+    resetFamily();
+    await upload();
+    if (session !== s) return;
+    if (!sharing()) { await turnOn(); await upload(); }   // 恰好另一台设备先存过、换成了最新版：再开一次（用账号里已有的钥匙对）
+    renderProfiles();
+    await syncFamily(true);
   }
-  async function submitFamily(e) {
-    e.preventDefault();
-    // 全角转半角、去掉首尾空格：手机输入法的全角数字、自动补的空格不会让两边的口令对不上
-    const pass = $("familyPass").value.normalize("NFKC").trim(), err = $("familyError"), btn = $("familySubmit");
-    const label = btn.textContent;
-    if (pass.length < 8) { err.textContent = "家庭口令至少 8 位。"; err.hidden = false; return; }
-    btn.disabled = true; btn.textContent = familyChanging ? "保存中…" : "开启中…";
-    try {
-      const key = await SYNC.deriveFamilyKey(pass);
-      const set = () => {
-        if (session.familyKey !== key) { family = []; familyNote = ""; shareErr = ""; }
-        session.familyKey = key; session.familySync = true; saveSession();
-      };
-      set();
-      await upload();                                   // 钥匙存进账号，其他设备打开时自动跟上
-      if (session.familyKey !== key) { set(); await upload(); }   // 恰好另一台设备先存过：换成最新版后再存一次
-      await uploadShare();
-      await fetchFamily();
-      $("familySheet").close();
-      renderProfiles();
-    } catch (ex) {
-      err.textContent = (familyChanging ? "保存失败：" : "开启失败：") + ex.message; err.hidden = false;
-    } finally {
-      btn.disabled = false; btn.textContent = label;
-    }
-  }
-  async function stopFamily() {
+  async function stopShare() {
     if (!confirm("停止家庭共享？你登录的所有设备都会停止，对方将看不到你的数据。")) return;
-    try { await SYNC.share(session, null); } catch (e) { /* 服务器那边删不掉也先停掉本机的 */ }
-    delete session.familyKey;
-    session.familySync = true;
+    try { await SYNC.share(session, null); } catch (e) { /* 服务器那边删不掉也先停掉 */ }
+    session.share = false;                                // 钥匙对留着，下次开启还用这一对
     saveSession();
     upload();
-    family = []; familyNote = ""; shareErr = "";
+    resetFamily();
     renderFamily(true);
     renderProfiles();
   }
@@ -1702,10 +1712,9 @@
       `<button type="button" role="menuitem" data-act="edit"><span class="pm-check">${ICON("pencil")}</span><span class="pm-text"><span class="pm-name">编辑当前档案…</span></span></button>` +
       (!SYNC || !SYNC.available() ? "" : `<div class="pm-sep" role="separator"></div>` + (session
         ? `<div class="pm-acct"><span class="pm-check">${ICON("user-round")}</span><span class="pm-text"><span class="pm-name">${esc(session.user)}</span><span class="pm-sub">${esc(syncStatus || "已登录")}</span></span></div>` +
-          (session.familyKey
-            ? `<button type="button" role="menuitem" data-act="family-change"><span class="pm-check">${ICON("pencil")}</span><span class="pm-text"><span class="pm-name">更换家庭口令…</span><span class="pm-sub">你登录的设备都会换成新口令</span></span></button>` +
-              `<button type="button" role="menuitem" data-act="family-off"><span class="pm-check">${ICON("users")}</span><span class="pm-text"><span class="pm-name">停止家庭共享</span><span class="pm-sub">共享中：${family.filter((f) => !f.error).map((f) => esc(f.user)).join("、") || "等对方开启"}</span></span></button>`
-            : `<button type="button" role="menuitem" data-act="family-on"><span class="pm-check">${ICON("users")}</span><span class="pm-text"><span class="pm-name">和家人共享…</span><span class="pm-sub">两人输入同一个家庭口令，显示收入合计</span></span></button>`) +
+          (sharing()
+            ? `<button type="button" role="menuitem" data-act="family-off"><span class="pm-check">${ICON("users")}</span><span class="pm-text"><span class="pm-name">停止家庭共享</span><span class="pm-sub">共享中：${family.filter((f) => !f.error).map((f) => esc(f.user)).join("、") || "等对方开启"}</span></span></button>`
+            : `<button type="button" role="menuitem" data-act="family-on"><span class="pm-check">${ICON("users")}</span><span class="pm-text"><span class="pm-name">和家人共享收入</span><span class="pm-sub">和另一个账号互相显示收入，看两人合计</span></span></button>`) +
           `<button type="button" role="menuitem" data-act="logout"><span class="pm-check">${ICON("log-out")}</span><span class="pm-text"><span class="pm-name">退出登录</span></span></button>`
         : `<button type="button" role="menuitem" data-act="login"><span class="pm-check">${ICON("cloud")}</span><span class="pm-text"><span class="pm-name">登录同步…</span><span class="pm-sub">手机、电脑看到同一批档案</span></span></button>`));
   }
@@ -1940,25 +1949,14 @@
   addEventListener("scroll", placeModePop, { passive: true });
   addEventListener("resize", placeModePop);
   $("loginForm").addEventListener("submit", submitLogin);
-  $("familyForm").addEventListener("submit", submitFamily);
-  $("familyPassEye").addEventListener("click", () => {
-    const show = $("familyPass").type === "password";
-    $("familyPass").type = show ? "text" : "password";
-    $("familyPassEye").setAttribute("aria-pressed", String(show));
-    $("familyPass").focus();
-  });
-  $("familyCancel").addEventListener("click", () => $("familySheet").close());
-  $("familySheet").addEventListener("click", (e) => { if (e.target === $("familySheet")) $("familySheet").close(); });
   // 家庭合计的刷新：拿到对方的档案以后，数字都在本地算，只需要偶尔再取一次档案看对方改没改设置。
   // 打开页面取一次；还没看到对方时每 20 秒取一次（刚开启时尽快配上）；看到以后，切回页面时隔 1 小时以上再取，
-  // 页面一直开着就每天取一次。自己的共享上次没传上去就先补传。
-  async function familyPoll(foreground) {
-    if (!session || !session.familyKey || document.hidden || familyBusy) return;
+  // 页面一直开着就每天取一次。自己的共享上次没传上去、或者对方的钥匙变了，就顺便重传。
+  function familyPoll(foreground) {
+    if (!sharing() || document.hidden || familyBusy) return;
     const waiting = !family.some((f) => f.M);
     const every = waiting ? 20e3 : foreground ? 3600e3 : 86400e3;
-    if (Date.now() - familyFetchedAt < every) return;
-    familyBusy = true;
-    try { if (shareErr) await uploadShare(); await fetchFamily(); } finally { familyBusy = false; }
+    if (Date.now() - familyFetchedAt >= every) syncFamily();
   }
   setInterval(() => familyPoll(false), 5000);
   document.addEventListener("visibilitychange", () => familyPoll(true));
@@ -1972,9 +1970,8 @@
     else if (b.dataset.act === "new") createProfile(false);
     else if (b.dataset.act === "edit") openSheet();
     else if (b.dataset.act === "login") openLogin();
-    else if (b.dataset.act === "family-on") openFamily(false);
-    else if (b.dataset.act === "family-change") openFamily(true);
-    else if (b.dataset.act === "family-off") stopFamily();
+    else if (b.dataset.act === "family-on") enableShare(false);
+    else if (b.dataset.act === "family-off") stopShare();
     else if (b.dataset.act === "logout") {
       if (confirm(`退出登录？这台设备上会清掉账号「${session.user}」的档案和钥匙，云端的不受影响，换回没登录时的档案。`)) logout();
     }

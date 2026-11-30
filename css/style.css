@@ -229,10 +229,6 @@ h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 .icon-btn[aria-pressed="true"] { color: var(--accent); }
 .icon-btn .ic { width: 20px; height: 20px; }
 #privacyBtn .eye-off { display: none; }
-.pass-eye { border: 0; background: none; padding: 4px; margin-right: -4px; color: var(--text-2); cursor: pointer; display: grid; place-items: center; border-radius: 8px; }
-.pass-eye:hover { color: var(--text); }
-.pass-eye .eye-off, .pass-eye[aria-pressed="true"] .eye-open { display: none; }
-.pass-eye[aria-pressed="true"] .eye-off { display: inline; }
 #privacyBtn[aria-pressed="true"] .eye-off { display: inline; }
 #privacyBtn[aria-pressed="true"] .eye-open { display: none; }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
