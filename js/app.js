@@ -35,8 +35,8 @@
   // 每个档案一套薪资和发放规则；到手/税前、隐私、小组件、外观这些显示偏好所有档案共用。
   // 旧版只有一套设置（laicai.settings.v1），第一次打开时迁成一个档案。
   const STORE_KEY = "laicai.v2", OLD_KEY = "laicai.settings.v1";
-  const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto", palette: "apple" };
-  const PREF_KEYS = Object.keys(PREF_DEFAULTS);
+  const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto", palette: "monet" };
+  const PREF_KEYS = Object.keys(PREF_DEFAULTS).concat("palette_v2");
   const DEFAULTS = {
     region: "cn",                                   // cn = 中国大陆；sg = 新加坡实习（不算税，新元按汇率折人民币）
     sg_gross: 3000, fx_manual: "", end: "",
@@ -44,6 +44,7 @@
     hf_ee: 7, hf_er: 7, supp: 0, special: 0,
     pay_day: 10, bonus_next_year: false, fixed_month: 12, perf_month: "", entry: "", prorate: true,
     stock: 0, stock_multiple: 1, stock_cost: 0, stock_start: "", stock_grants: "", stock_deferred: false,
+    holidays: true,                                  // 中国大陆档案按国务院放假安排（含调休上班）
     work_start: "09:30", work_end: "18:30", lunch_start: "12:00", lunch_end: "13:30",
     dinner: false, dinner_start: "18:00", dinner_end: "19:00",
     workdays: [1, 2, 3, 4, 5], day_basis: "actual",
@@ -74,6 +75,10 @@
       st = { prefs: pick(old, PREF_KEYS), active: p.id, profiles: [p] };
     }
     st.prefs = Object.assign({}, PREF_DEFAULTS, st.prefs);
+    if (!st.prefs.palette_v2) {
+      if (!st.prefs.palette || st.prefs.palette === "apple") st.prefs.palette = "monet";
+      st.prefs.palette_v2 = true;
+    }
     st.profiles = st.profiles.map((p) => Object.assign({}, DEFAULTS, p, { id: p.id || newId(), name: String(p.name || "未命名") }));
     if (!st.profiles.some((p) => p.id === st.active)) st.active = st.profiles[0].id;
     return st;
@@ -308,7 +313,43 @@
   }
   const breakAt = (sch, sec) => sch.breaks.find((b) => sec >= b.a && sec < b.b);
 
-  const isWorkday = (d) => (state.workdays || []).includes(d.getDay());
+  // ─── 法定节假日 ────────────────────────────────────────────────────────────
+  // 国务院办公厅的放假安排，逐条对照原文录入并核对过星期几：
+  //   2026 年：2025-11-04 发布（新华社全文）
+  //   2027 年：国办发明电〔2026〕10 号，2026-11-05 发布（中国政府网）
+  // off = 放假（含调休放假），work = 调休上班。没有数据的年份按「工作日」设置算。新加坡档案不套用。
+  const HOLIDAY_DATA = {
+    2026: {
+      off: [["元旦", "01-01", "01-03"], ["春节", "02-15", "02-23"], ["清明", "04-04", "04-06"], ["劳动节", "05-01", "05-05"],
+        ["端午", "06-19", "06-21"], ["中秋", "09-25", "09-27"], ["国庆", "10-01", "10-07"]],
+      work: [["元旦", "01-04"], ["春节", "02-14"], ["春节", "02-28"], ["劳动节", "05-09"], ["国庆", "09-20"], ["国庆", "10-10"]],
+    },
+    2027: {
+      off: [["元旦", "01-01", "01-03"], ["春节", "02-05", "02-13"], ["清明", "04-03", "04-05"], ["劳动节", "05-01", "05-05"],
+        ["端午", "06-09", "06-09"], ["中秋", "09-15", "09-15"], ["国庆", "10-01", "10-07"]],
+      work: [["春节", "01-31"], ["春节", "02-14"], ["劳动节", "05-08"], ["国庆", "09-26"], ["国庆", "10-09"]],
+    },
+  };
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const HOLIDAYS = (() => {
+    const map = {};
+    for (const [y, { off, work }] of Object.entries(HOLIDAY_DATA)) {
+      for (const [name, a, b] of off) {
+        const [am, ad] = a.split("-").map(Number), [bm, bd] = b.split("-").map(Number);
+        for (let t = new Date(+y, am - 1, ad); t <= new Date(+y, bm - 1, bd); t.setDate(t.getDate() + 1)) {
+          map[ymd(t)] = { type: "off", name };
+        }
+      }
+      for (const [name, md] of work) map[`${y}-${md}`] = { type: "work", name };
+    }
+    return map;
+  })();
+  const HOLIDAY_YEARS = Object.keys(HOLIDAY_DATA).map(Number);
+  const holidayOf = (d) => (state.region === "sg" || state.holidays === false ? null : HOLIDAYS[ymd(d)] || null);
+  const isWorkday = (d) => {
+    const h = holidayOf(d);
+    return h ? h.type === "work" : (state.workdays || []).includes(d.getDay());
+  };
   function workdaysIn(y, m) {
     let n = 0;
     for (let d = 1; d <= daysInMonth(y, m); d++) if (isWorkday(new Date(y, m - 1, d))) n++;
@@ -402,14 +443,15 @@
       }
       return null;
     };
-    if (!wd) { st = "rest"; label = "休息日"; }
+    const hol = holidayOf(t);
+    if (!wd) { st = "rest"; label = hol ? `${hol.name}假期` : "休息日"; }
     else if (sec < sch.st) { st = "before"; label = "还没上班"; }
     else if (breakAt(sch, sec)) {
       const b = breakAt(sch, sec);
       st = "lunch"; label = b.name === "午休" ? "午休中" : b.name === "晚饭" ? "晚饭时间" : "休息中";
       cdLabel = `${b.name}还剩`; cdSec = b.b - sec;
     }
-    else if (sec < sch.en) { st = "work"; label = "上班中"; cdLabel = "距离下班"; cdSec = sch.en - sec; }
+    else if (sec < sch.en) { st = "work"; label = hol ? "调休上班中" : "上班中"; cdLabel = "距离下班"; cdSec = sch.en - sec; }
     else { st = "off"; label = "已下班"; }
     if (cdSec == null) {
       const ns = nextStart();
@@ -592,6 +634,62 @@
     }
   }
 
+  // ─── 三种口径的说明（主卡片「今日已赚」旁边的 ⓘ） ─────────────────────────
+  function renderModePop() {
+    const pop = $("modePop");
+    if (pop.hidden || !model) return;
+    const snap = snapshot(model, now());
+    const res = snap.res && snap.pt ? snap.res : model.yearRes(model.year);
+    const r = res && res.r;
+    const m = snap.res && snap.pt ? snap.m : r ? r.monthly[0].month : 0;
+    const pt = r && part(res, m);
+    let rows, title;
+    if (!r || !pt) {
+      pop.innerHTML = `<h4>三种口径</h4><p class="pop-note">现在不在计薪期内，没有可以对比的数字。</p>`;
+      return;
+    }
+    if (model.sg) {
+      const v = yuan(model.sg.sgd * model.sg.rate);
+      title = "新加坡实习";
+      rows = [
+        ["gross", "税前", `${v} / 月`, `实习月薪 S$${fmt0(model.sg.sgd)}，按今天的汇率折成人民币。`],
+        ["net", "到手", `${v} / 月`, "实习不算个税、不交 CPF，所以和税前一样。"],
+        ["all", "全包", `${v} / 月`, "没有年终奖、公积金和股票，也一样。"],
+      ];
+    } else {
+      title = `${res.year} 年 ${m} 月`;
+      rows = [
+        ["gross", "税前", `${yuan(pt.gross)} / 月`, "合同上的月薪：还没扣五险一金和个税，也不含第 13 薪和年终奖。"],
+        ["net", "到手", `${yuan(pt.salNet)}`, `这个月实际打到卡上的工资：税前减去五险一金 <b>${yuan(pt.si)}</b>、个税 <b>${yuan(pt.salTax)}</b>。` +
+          "个税按累计预扣，越到年底扣得越多，所以每个月不一样。"],
+        ["all", "全包", `${yuan(r.total_net / r.n)} / 月`, `全年实际得到的全部摊到每个月：现金到手 <b>${yuan(r.cash_net)}</b>（含年终奖税后）` +
+          ` + 公积金账户 <b>${yuan(r.hf_account)}</b>（含公司缴的 ${yuan(r.si.housing_er * r.n)}）` +
+          (r.has_stock ? ` + 股票税后 <b>${yuan(r.stock_net)}</b>` : "") + `，÷ ${r.n} 个月。比较两份工作的总待遇看它。`],
+      ];
+    }
+    setHTML(pop, `<h4>三种口径 · ${title}</h4>` + rows.map(([k, n, v, d]) =>
+      `<button type="button" role="menuitemradio" aria-checked="${state.mode === k}" data-mode="${k}">` +
+      `<span class="mn">${n}</span><span class="mv">${v}</span><span class="md">${d}</span></button>`).join("") +
+      `<p class="pop-note">主卡片上滚动的数字 = 所选口径的每月金额 ÷ 当月工作日 ÷ 每天的有效工时，按秒累加。点上面任意一行切换口径。</p>`);
+  }
+  function placeModePop() {
+    const pop = $("modePop");
+    if (pop.hidden) return;
+    const b = $("modeInfoBtn").getBoundingClientRect();
+    const w = Math.min(440, innerWidth - 32);
+    const top = b.bottom + 8;
+    pop.style.top = top + "px";
+    pop.style.left = Math.max(16, Math.min(b.left - 12, innerWidth - w - 16)) + "px";
+    pop.style.maxHeight = Math.max(160, innerHeight - top - 16) + "px";
+  }
+  function toggleModePop(open) {
+    const pop = $("modePop"), btn = $("modeInfoBtn");
+    open = open == null ? pop.hidden : open;
+    pop.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+    if (open) { renderModePop(); placeModePop(); }
+  }
+
   // ─── 渲染：每秒 ────────────────────────────────────────────────────────────
   function tileLabels(a, b) {
     setText($("tTax").previousElementSibling, a);
@@ -720,23 +818,41 @@
     if ((state.workdays || []).length >= 7) {
       wkMain = "没有周末 😮‍💨";
     } else if (!snap.wd) {
-      wkLabel = "周末进行中";
+      const hol = holidayOf(t);
+      wkLabel = hol ? `${hol.name}假期中` : "周末进行中";
       wkMain = `${snap.cdLabel} <small>${dur(snap.cdSec)}</small>`;
     } else {
-      let k = 1;
-      while (k < 8 && isWorkday(new Date(t.getFullYear(), t.getMonth(), t.getDate() + k))) k++;
+      let k = 1;   // 调休时可能连上七八天班，多看几天
+      while (k < 15 && isWorkday(new Date(t.getFullYear(), t.getMonth(), t.getDate() + k))) k++;
       const lastWork = new Date(t.getFullYear(), t.getMonth(), t.getDate() + k - 1);
+      const restHol = holidayOf(new Date(t.getFullYear(), t.getMonth(), t.getDate() + k));
       const startRest = new Date(lastWork.getTime() + snap.sch.en * 1000);
       const left = (startRest - t) / 1000;
-      if (left <= 0) wkLabel = "周末";
-      wkMain = left <= 0 ? "周末开始了 🎉" : dur(left);
-      wkSub = `周${WEEK[lastWork.getDay()]} ${hmStr(snap.sch.en)} 下班`;
+      const rest = restHol ? `${restHol.name}假期` : "周末";
+      wkLabel = left <= 0 ? rest : `距离${rest}`;
+      wkMain = left <= 0 ? `${rest}开始了 🎉` : dur(left);
+      wkSub = `${dayDiff(today, lastWork) === 0 ? "今天" : `周${WEEK[lastWork.getDay()]}`} ${hmStr(snap.sch.en)} 下班`;
+      if (holidayOf(t)) wkSub = `今天调休上班 · ${wkSub}`;
     }
-    for (let y = t.getFullYear(); y <= t.getFullYear() + 1; y++) {
-      const [fm, fd] = S.springFestival(y);
-      if (!S.SPRING_FESTIVAL[y]) break;
-      const n = dayDiff(today, new Date(y, fm - 1, fd));
-      if (n >= 0) { wkSub += `${wkSub ? " · " : ""}距离春节 <b>${n}</b> 天`; break; }
+    // 下一个法定假期；没有放假数据的年份退回春节倒计时
+    let nextHol = null;
+    if (state.region !== "sg" && state.holidays !== false) {
+      for (const y of HOLIDAY_YEARS) {
+        for (const [name, a] of HOLIDAY_DATA[y].off) {
+          const [am, ad] = a.split("-").map(Number), start = new Date(y, am - 1, ad);
+          if (start > today && (!nextHol || start < nextHol.start)) nextHol = { name, start };
+        }
+      }
+    }
+    if (nextHol) {
+      wkSub += `${wkSub ? " · " : ""}距离${nextHol.name} <b>${dayDiff(today, nextHol.start)}</b> 天`;
+    } else {
+      for (let y = t.getFullYear(); y <= t.getFullYear() + 1; y++) {
+        const [fm, fd] = S.springFestival(y);
+        if (!S.SPRING_FESTIVAL[y]) break;
+        const n = dayDiff(today, new Date(y, fm - 1, fd));
+        if (n >= 0) { wkSub += `${wkSub ? " · " : ""}距离春节 <b>${n}</b> 天`; break; }
+      }
     }
     setText($("evWeekendLabel"), wkLabel);
     setHTML($("evWeekendMain"), wkMain);
@@ -1072,14 +1188,16 @@
     const c = model.cfg;
     if (model.sg) {
       $("foot").innerHTML = `新加坡实习：不算个税、不交 CPF，月薪（新元）按每日汇率折成人民币。汇率：${esc(model.sg.source)}；` +
-        `取不到时用上次的汇率。法定节假日没有内置，按「工作日」设置算。结果仅供参考，以实际到账为准。`;
+        `取不到时用上次的汇率。新加坡的公共假期没有内置，按「工作日」设置算。结果仅供参考，以实际到账为准。`;
       return;
     }
     const med = c.med_floor ? `，医疗基数 ${fmt0(c.med_floor)}–${fmt0(c.med_cap)}` : "";
     $("foot").innerHTML =
       `计税口径与 salary_calculator.py 一致（tests/parity.py 对拍）：工资按累计预扣法；年终奖 ${S.POLICY_END_YEAR} 年及以前按设置的计税方式（默认取税少的），股票单独计税；${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。<br>` +
       `${c.name_cn}社保基数 ${fmt0(c.si_floor)}–${fmt0(c.si_cap)}${med}，公积金基数 ${fmt0(c.housing_floor)}–${fmt0(c.housing_cap)}（${c.data_note}）。` +
-      `法定节假日、调休没有内置，按「工作日」设置算。结果仅供参考，以实际发放为准。`;
+      (state.holidays !== false
+        ? `法定节假日按国务院 ${HOLIDAY_YEARS.join("、")} 年放假安排（含调休上班），其他年份按「工作日」设置算。`
+        : `没有套用法定节假日，按「工作日」设置算。`) + `结果仅供参考，以实际发放为准。`;
   }
 
   function renderAll() {
@@ -1100,6 +1218,7 @@
     const snap = snapshot(model, t);
     renderHero(snap);
     const s = t.getSeconds();
+    if (force) renderModePop();
     if (force || s !== lastSec) {
       lastSec = s;
       renderClock(t);
@@ -1389,9 +1508,9 @@
   // ─── 配色 ──────────────────────────────────────────────────────────────────
   // 设置里的预览色块：主卡片底色、两团光晕、三个圆环色。真正生效的颜色在 css/style.css 末尾的 data-palette 里
   const PALETTES = [
+    { key: "monet", name: "莫奈 · 睡莲", hero: "#102538", glow: ["#7fa7d6", "#6fb894"], dots: ["#f0a6c4", "#a9d8a0", "#9cc7f2"] },
     { key: "apple", name: "果味", hero: "#0b0b10", glow: ["#ff8a00", "#5e5ce6"], dots: ["#ff375f", "#9be22d", "#2ee6f0"] },
     { key: "morandi", name: "莫兰迪", hero: "#2e2a28", glow: ["#b88a7c", "#8796ae"], dots: ["#d9a7a0", "#aec3a6", "#a8b9d1"] },
-    { key: "monet", name: "莫奈 · 睡莲", hero: "#102538", glow: ["#7fa7d6", "#6fb894"], dots: ["#f0a6c4", "#a9d8a0", "#9cc7f2"] },
     { key: "vangogh", name: "梵高 · 星空", hero: "#0a1736", glow: ["#f2b81e", "#1f5fd0"], dots: ["#f6c430", "#5a94f0", "#4fc6bb"] },
     { key: "dunhuang", name: "敦煌", hero: "#2b1913", glow: ["#c4472d", "#2f7f8f"], dots: ["#e0623f", "#4db39f", "#e8c06f"] },
     { key: "bauhaus", name: "包豪斯", hero: "#151515", glow: ["#e63b2e", "#2459c9"], dots: ["#ef4135", "#f6c624", "#2f6fdf"] },
@@ -1451,6 +1570,7 @@
       { key: "dinner_start", label: "晚饭开始", type: "time", show: (s) => !!s.dinner },
       { key: "dinner_end", label: "晚饭结束", type: "time", show: (s) => !!s.dinner },
       { key: "workdays", label: "工作日", type: "chips" },
+      { key: "holidays", label: "按法定节假日放假", hint: () => `内置 ${HOLIDAY_YEARS.join("、")} 年国务院放假安排，含调休上班`, type: "toggle", show: isCN },
       { key: "day_basis", label: "日薪口径", hint: "按当月实际工作日，或法定 21.75 天", type: "segmented", options: [["actual", "实际天数"], ["21.75", "21.75 天"]] },
     ] },
     { group: "其他", items: [
@@ -1585,6 +1705,20 @@
   $("importBtn").addEventListener("click", () => $("importFile").click());
   $("importFile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) importProfiles(f); e.target.value = ""; });
   $("profileBtn").addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
+  $("modeInfoBtn").addEventListener("click", (e) => { e.stopPropagation(); toggleModePop(); });
+  $("modePop").addEventListener("click", (e) => {
+    e.stopPropagation();   // 切口径会重画弹窗，被点的按钮随即不在页面上，别让「点外面关闭」误判
+    const b = e.target.closest("button[data-mode]");
+    if (b) setState({ mode: b.dataset.mode }, { chromeOnly: true });
+  });
+  document.addEventListener("click", (e) => {
+    if (!$("modePop").hidden && !e.target.closest("#modePop, #modeInfoBtn")) toggleModePop(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("modePop").hidden) { toggleModePop(false); $("modeInfoBtn").focus(); }
+  });
+  addEventListener("scroll", placeModePop, { passive: true });
+  addEventListener("resize", placeModePop);
   $("loginForm").addEventListener("submit", submitLogin);
   $("loginCancel").addEventListener("click", () => $("loginSheet").close());
   $("loginSheet").addEventListener("click", (e) => { if (e.target === $("loginSheet")) $("loginSheet").close(); });
@@ -1629,6 +1763,11 @@
   refreshFromServer();
   refreshFx();
   setInterval(refreshFx, 30 * 60 * 1000);
+
+  // 离线缓存（sw.js）：只在网站上注册，直接打开本地文件时没有；URL 加 ?nosw 可以跳过（调试用）
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !params.has("nosw")) {
+    addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { /* 不支持就算了 */ }));
+  }
   if (!model) openSheet();
   setInterval(tick, 100);
   if (params.has("settings")) openSheet();
