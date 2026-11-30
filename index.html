@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>来财</title>
+  <meta name="description" content="上班赚钱实时看板：今天赚了多少、这个月、今年到手多少，五险一金和个税按累计预扣法逐月算。">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="来财">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFB340'/%3E%3Cstop offset='1' stop-color='%23FF5E3A'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='white' font-family='PingFang SC,sans-serif' font-weight='700'%3E%E8%B4%A2%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="app-icon" aria-hidden="true">财</div>
+        <div>
+          <div class="brand-name">来财</div>
+          <div class="brand-clock" id="clock">—</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="segmented" id="modeSeg" role="radiogroup" aria-label="计算口径">
+          <button type="button" data-mode="net" role="radio" title="扣掉五险一金和个税，实际打到卡里的工资（快捷键 1）">到手</button>
+          <button type="button" data-mode="gross" role="radio" title="税前月薪（快捷键 2）">税前</button>
+          <button type="button" data-mode="all" role="radio" title="到手 + 年终奖 + 公积金（含公司）+ 股票税后，摊到每个月（快捷键 3）">全包</button>
+        </div>
+        <button type="button" class="icon-btn" id="privacyBtn" aria-pressed="false" title="隐藏金额（H）">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="eye-open" d="M12 5C6.5 5 2.7 9.4 1.6 11.4a1.3 1.3 0 0 0 0 1.2C2.7 14.6 6.5 19 12 19s9.3-4.4 10.4-6.4a1.3 1.3 0 0 0 0-1.2C21.3 9.4 17.5 5 12 5Zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8Z"/><path class="eye-off" d="M3.3 2.3 2 3.6l3.2 3.2A17 17 0 0 0 1.6 11.4a1.3 1.3 0 0 0 0 1.2C2.7 14.6 6.5 19 12 19c1.8 0 3.4-.5 4.8-1.2l3.6 3.6 1.3-1.3L3.3 2.3ZM12 16a4 4 0 0 1-3.9-4.9l5.4 5.4c-.5.3-1 .5-1.5.5Zm10.4-4.6C21.3 9.4 17.5 5 12 5c-1.3 0-2.5.2-3.6.6l2.3 2.3A4 4 0 0 1 16.1 13l2.9 2.9a17 17 0 0 0 3.4-3.3 1.3 1.3 0 0 0 0-1.2Z"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="compactBtn" aria-pressed="false" title="小组件模式（M）">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v5h5V5H5Zm9-2h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 11h5a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2ZM5 14h5a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2Z"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="settingsBtn" title="设置（,）">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.7 2.3a1.7 1.7 0 0 0-3.4 0l-.2 1.3a8 8 0 0 0-1.9.8l-1-.8a1.7 1.7 0 0 0-2.4 2.4l.8 1a8 8 0 0 0-.8 1.9l-1.3.2a1.7 1.7 0 0 0 0 3.4l1.3.2c.2.7.4 1.3.8 1.9l-.8 1a1.7 1.7 0 0 0 2.4 2.4l1-.8c.6.4 1.2.6 1.9.8l.2 1.3a1.7 1.7 0 0 0 3.4 0l.2-1.3a8 8 0 0 0 1.9-.8l1 .8a1.7 1.7 0 0 0 2.4-2.4l-.8-1c.4-.6.6-1.2.8-1.9l1.3-.2a1.7 1.7 0 0 0 0-3.4l-1.3-.2a8 8 0 0 0-.8-1.9l.8-1a1.7 1.7 0 0 0-2.4-2.4l-1 .8a8 8 0 0 0-1.9-.8l-.2-1.3ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page" id="page">
+    <div class="banner" id="banner" hidden></div>
+
+    <!-- 今日已赚 -->
+    <section class="hero" id="hero" aria-label="今日已赚">
+      <div class="hero-glow" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="hero-main">
+        <div class="hero-top">
+          <span class="status-pill" id="statusPill" data-state="off"><span class="dot"></span><span id="statusText">—</span></span>
+          <span class="hero-countdown" id="heroCountdown"></span>
+        </div>
+        <div class="hero-label" id="heroLabel">今日已赚</div>
+        <div class="hero-amount money" aria-live="off">
+          <span class="cur">¥</span><span class="odometer" id="odometer" role="img"></span>
+        </div>
+        <div class="hero-meta" id="heroMeta"></div>
+        <div class="timeline" id="timeline" aria-hidden="true">
+          <div class="tl-track" id="tlTrack"></div>
+          <div class="tl-labels" id="tlLabels"></div>
+        </div>
+        <div class="motivator" id="motivator"></div>
+      </div>
+      <div class="hero-rings">
+        <svg class="rings" id="rings" viewBox="0 0 168 168" role="img" aria-label="今日、本月、今年进度">
+          <g transform="rotate(-90 84 84)">
+            <circle class="ring-track r1" cx="84" cy="84" r="72"/>
+            <circle class="ring-track r2" cx="84" cy="84" r="53"/>
+            <circle class="ring-track r3" cx="84" cy="84" r="34"/>
+            <circle class="ring r1" id="ring1" cx="84" cy="84" r="72"/>
+            <circle class="ring r2" id="ring2" cx="84" cy="84" r="53"/>
+            <circle class="ring r3" id="ring3" cx="84" cy="84" r="34"/>
+          </g>
+        </svg>
+        <ul class="ring-legend">
+          <li><span class="key r1"></span><span class="k">今日工时</span><b id="ringV1">—</b></li>
+          <li><span class="key r2"></span><span class="k">本月工作日</span><b id="ringV2">—</b></li>
+          <li><span class="key r3"></span><span class="k">今年到手</span><b id="ringV3">—</b></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 累计 -->
+    <section class="tiles" aria-label="累计">
+      <article class="tile">
+        <div class="tile-label">本月已赚</div>
+        <div class="tile-value money" id="tMonth">—</div>
+        <div class="meter"><i id="tMonthBar"></i></div>
+        <div class="tile-sub" id="tMonthSub"></div>
+      </article>
+      <article class="tile">
+        <div class="tile-label">今年已到手</div>
+        <div class="tile-value money" id="tYear">—</div>
+        <div class="meter"><i id="tYearBar"></i></div>
+        <div class="tile-sub" id="tYearSub"></div>
+      </article>
+      <article class="tile">
+        <div class="tile-label">今年已缴个税</div>
+        <div class="tile-value money" id="tTax">—</div>
+        <div class="meter tax"><i id="tTaxBar"></i></div>
+        <div class="tile-sub" id="tTaxSub"></div>
+      </article>
+      <article class="tile">
+        <div class="tile-label">公积金账户 · 今年</div>
+        <div class="tile-value money" id="tHf">—</div>
+        <div class="meter hf"><i id="tHfBar"></i></div>
+        <div class="tile-sub" id="tHfSub"></div>
+      </article>
+    </section>
+
+    <!-- 倒计时 -->
+    <section class="events" aria-label="倒计时">
+      <article class="event" id="evPay">
+        <div class="ev-icon pay" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v1H3V7Zm0 3h18v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-7Zm12 4a1 1 0 1 0 0 2h3a1 1 0 1 0 0-2h-3Z"/></svg></div>
+        <div class="ev-body">
+          <div class="ev-label">下次发薪</div>
+          <div class="ev-main" id="evPayMain">—</div>
+          <div class="ev-sub" id="evPaySub"></div>
+        </div>
+      </article>
+      <article class="event" id="evBonus">
+        <div class="ev-icon bonus" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 7h-2.2A3 3 0 0 0 12 3.8 3 3 0 0 0 6.2 7H4a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h7V7h2v5h7a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1Zm-9 0H9a1 1 0 1 1 1-1v1Zm4 0h-2V6a1 1 0 1 1 2 1ZM4 14v5a2 2 0 0 0 2 2h5v-7H4Zm9 7h5a2 2 0 0 0 2-2v-5h-7v7Z"/></svg></div>
+        <div class="ev-body">
+          <div class="ev-label" id="evBonusLabel">下一笔年终</div>
+          <div class="ev-main" id="evBonusMain">—</div>
+          <div class="ev-sub" id="evBonusSub"></div>
+        </div>
+      </article>
+      <article class="event" id="evWeekend">
+        <div class="ev-icon weekend" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0-5a1 1 0 0 1 1 1v1a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1Zm0 17a1 1 0 0 1 1 1v1a1 1 0 1 1-2 0v-1a1 1 0 0 1 1-1ZM3 11h1a1 1 0 1 1 0 2H3a1 1 0 1 1 0-2Zm17 0h1a1 1 0 1 1 0 2h-1a1 1 0 1 1 0-2ZM5.6 4.2l.7.7a1 1 0 0 1-1.4 1.4l-.7-.7a1 1 0 0 1 1.4-1.4Zm13.5 13.5.7.7a1 1 0 0 1-1.4 1.4l-.7-.7a1 1 0 0 1 1.4-1.4Zm.7-13.5a1 1 0 0 1 0 1.4l-.7.7a1 1 0 0 1-1.4-1.4l.7-.7a1 1 0 0 1 1.4 0ZM6.3 17.7a1 1 0 0 1 0 1.4l-.7.7a1 1 0 0 1-1.4-1.4l.7-.7a1 1 0 0 1 1.4 0Z"/></svg></div>
+        <div class="ev-body">
+          <div class="ev-label" id="evWeekendLabel">距离周末</div>
+          <div class="ev-main" id="evWeekendMain">—</div>
+          <div class="ev-sub" id="evWeekendSub"></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- 逐月到手 -->
+    <section class="card chart-card" id="monthlyCard">
+      <div class="card-head">
+        <div>
+          <h2 id="monthlyTitle">逐月到手</h2>
+          <p class="card-sub" id="monthlySub">累计预扣法：税率一级级上台阶，所以年初到手多、年底到手少</p>
+        </div>
+        <div class="legend" id="monthlyLegend"></div>
+      </div>
+      <div class="chart" id="monthlyChart"></div>
+    </section>
+
+    <!-- 钱去哪了 -->
+    <section class="card flow-card" id="flowCard">
+      <div class="card-head">
+        <div>
+          <h2 id="flowTitle">钱去哪了</h2>
+          <p class="card-sub" id="flowSub"></p>
+        </div>
+      </div>
+      <div class="flow-hero money" id="flowHero"></div>
+      <div class="segbar" id="flowBar"></div>
+      <ul class="flow-list" id="flowList"></ul>
+      <div class="flow-extra" id="flowExtra"></div>
+    </section>
+
+    <!-- 逐年推算 -->
+    <section class="card years-card" id="yearsCard" hidden>
+      <div class="card-head">
+        <div>
+          <h2>逐年推算</h2>
+          <p class="card-sub" id="yearsSub"></p>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="data" id="yearsTable"></table></div>
+      <ul class="notes" id="yearsNotes"></ul>
+    </section>
+
+    <!-- 明细 -->
+    <section class="card details-card">
+      <details id="details">
+        <summary><h2>计算明细</h2><span class="card-sub">要点 · 五险一金 · 年终奖算法 · 股票</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="details-body" id="detailsBody"></div>
+      </details>
+    </section>
+
+    <footer class="foot" id="foot"></footer>
+  </main>
+
+  <dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
+    <form method="dialog" class="sheet-inner" id="sheetForm">
+      <div class="sheet-head">
+        <button type="button" class="link-btn" id="presetBtn" title="第 13 薪次年 1 月 10 日、年终奖次年春节前、股票每年一笔共 5 笔">套用智元规则</button>
+        <h2 id="sheetTitle" tabindex="-1" autofocus>设置</h2>
+        <button type="submit" class="link-btn strong" id="doneBtn">完成</button>
+      </div>
+      <div class="sheet-error" id="sheetError" hidden></div>
+      <div class="sheet-body" id="sheetBody"></div>
+      <div class="sheet-foot">
+        <button type="button" class="link-btn danger" id="resetBtn">恢复默认设置</button>
+        <p>设置只存在这台设备的浏览器里，不会上传。</p>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+
+  <script src="js/salary.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
