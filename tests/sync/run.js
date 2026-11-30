@@ -142,14 +142,23 @@ LAICAI_USERS = "Aaron, friend"
   }
   const people = (p) => p.evaluate(() => [...document.querySelectorAll("#famPeople li")].map((li) =>
     li.querySelector(".fam-name").innerText + " | " + li.querySelector(".fam-meta").innerText + " | " + li.querySelector(".fam-v small").innerText));
-  step("家庭共享：一方先开，提示等对方", async () => {
+  step("家庭共享：一方先开，那时服务器还没部署共享接口：提示没传上去，也提示等对方", async () => {
+    const down = (r) => r.fulfill({ status: 404, contentType: "application/json", body: '{"error":"not_found"}' });
+    await A.route("**/api/laicai/share", down);
     await family(A, "我们家的口令2027");
     assert.equal(await A.evaluate(() => document.getElementById("mod-family").hidden), false);
-    assert.match(await A.locator("#famNote").innerText(), /对方还没打开家庭共享/);
+    const note = await A.locator("#famNote").innerText();
+    assert.match(note, /你的共享没传上去/);
+    assert.match(note, /对方还没打开家庭共享/);
+    await A.unroute("**/api/laicai/share", down);
+    assert.equal(sql("SELECT count(*) AS n FROM laicai_share")[0].n, 0);
   });
-  step("家庭共享：两人同一个口令，互相看到，合计等于两人之和", async () => {
+  step("家庭共享：两人同一个口令，之前没传上去的打开页面自动补传，互相看到，合计等于两人之和", async () => {
     await family(C, "我们家的口令2027");
-    await reload(A);
+    assert.match(await C.locator("#famNote").innerText(), /对方还没打开家庭共享/);
+    await reload(A);                           // A 打开页面：补传自己的，取到 C 的
+    assert.equal(await A.locator("#famNote").isVisible(), false);
+    await reload(C);
     const a = await people(A), c = await people(C);
     assert.equal(a.length, 2); assert.equal(c.length, 2);
     assert.match(a[1], /^friend \| 我的公司 · 上班中/);

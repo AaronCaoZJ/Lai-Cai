@@ -1467,7 +1467,7 @@
       if (session !== s) return;
       if (r.data && r.updated > (s.updated || 0)) await applyRemote(r);
       setSyncStatus(`已同步 ${hhmm()}`);
-      fetchFamily();
+      if (s.familyKey) { await uploadShare(); fetchFamily(); }
     } catch (e) {
       if (session === s) setSyncStatus(syncError(e, "没连上云端") + "，先用这台设备上的");
     }
@@ -1476,15 +1476,21 @@
   // ─── 家庭合计 ──────────────────────────────────────────────────────────────
   // 两个人都登录、输入同一个家庭口令后，各自把「当前档案」用口令派生的钥匙加密上传（服务器解不开），
   // 再取对方的，在自己这边用同一套计算实时算出对方今天、本月、今年赚了多少，和自己的加在一起。
-  let family = [], familyNote = "", familyKeyStr = "";
+  // shareErr：自己的共享档案没传上去的原因。一直显示到下次传成功，不被「对方还没打开」盖掉
+  let family = [], familyNote = "", familyKeyStr = "", shareErr = "";
   async function uploadShare() {
     const s = session;
     if (!s || !s.familyKey) return;
     try {
       const payload = await SYNC.encrypt(s.familyKey, { v: 1, user: s.user, profile: pick(activeProfile(), PROFILE_KEYS) });
       await SYNC.share(s, payload);
+      if (session !== s) return;
+      if (shareErr) { shareErr = ""; familyNote = familyNote.replace(/^.*共享没传上去[^\n]*\n?/, ""); renderFamily(true); }
     } catch (e) {
-      if (session === s) { familyNote = syncError(e, "共享没传上去"); renderFamily(true); }
+      if (session !== s) return;
+      shareErr = syncError(e, "你的共享没传上去") + "，对方暂时看不到你；下次打开页面会自动重试";
+      familyNote = shareErr;
+      renderFamily(true);
     }
   }
   async function fetchFamily() {
@@ -1503,10 +1509,10 @@
         }
       }
       family = list;
-      familyNote = list.length ? "" : "对方还没打开家庭共享";
+      familyNote = [shareErr, list.length ? "" : "对方还没打开家庭共享"].filter(Boolean).join("\n");
       rebuildFamily();
     } catch (e) {
-      if (session === s) familyNote = syncError(e, "没取到家人的数据");
+      if (session === s) familyNote = [shareErr, syncError(e, "没取到家人的数据")].filter(Boolean).join("\n");
     }
     renderFamily(true);
   }
@@ -1595,7 +1601,7 @@
     try { await SYNC.share(session, null); } catch (e) { /* 服务器那边删不掉也先停掉本机的 */ }
     delete session.familyKey;
     saveSession();
-    family = []; familyNote = "";
+    family = []; familyNote = ""; shareErr = "";
     renderFamily(true);
     renderProfiles();
   }
