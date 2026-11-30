@@ -35,7 +35,7 @@
   // 每个档案一套薪资和发放规则；到手/税前、隐私、小组件、外观这些显示偏好所有档案共用。
   // 旧版只有一套设置（laicai.settings.v1），第一次打开时迁成一个档案。
   const STORE_KEY = "laicai.v2", OLD_KEY = "laicai.settings.v1";
-  const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto" };
+  const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto", palette: "apple" };
   const PREF_KEYS = Object.keys(PREF_DEFAULTS);
   const DEFAULTS = {
     gross: 30000, city: "shanghai", months: 13, perf: 2, split: false, bonus_mode: "auto",
@@ -90,7 +90,7 @@
     if (session && !(opts && opts.noSync)) scheduleUpload();
   }
   let state = compose();
-  if (params.has("widget")) state.compact = true;   // lai_cai.py --widget 打开的小窗口
+  state.compact = params.has("widget");   // 紧凑模式只给 lai_cai.py --widget 打开的小窗口；顶栏不再有开关
   saveState({ noSync: true });   // 旧版数据迁过来以后马上存成新格式
 
   // ─── 格式化 ────────────────────────────────────────────────────────────────
@@ -633,16 +633,22 @@
     setHTML($("monthlyLegend"),
       `<span><i style="background:var(--s-net)"></i>工资到手</span>` +
       (hasLump ? `<span><i style="background:var(--s-lump)"></i>一次性到手</span>` : "") +
-      `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计</span>`);
+      `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计</span>` +
+      `<span><i style="background:var(--s-tax)"></i>每月个税 · 全年 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b></span>`);
 
-    const W = Math.max(280, box.clientWidth), H = box.clientHeight || 260;
-    const ml = 40, mr = 4, mt = 22, mb = 26;
+    const W = Math.max(280, box.clientWidth), H = box.clientHeight || 320;
+    // 底下从上到下：月份、分隔线、每月个税（小柱 + 数字）
+    const ml = 40, mr = 4, mt = 22, mb = 76;
     const iw = W - ml - mr, ih = H - mt - mb;
     const max = Math.max(1, ...data.filter(Boolean).map((d) => d.net));
     const step = niceStep(max), top = Math.ceil(max / step) * step;
     const sy = (v) => mt + ih - (v / top) * ih;
     const slot = iw / 12, bw = Math.min(24, slot * 0.58);
     const narrow = W < 460;
+    const y0 = mt + ih + 30;                                   // 个税区的分隔线
+    const taxMax = Math.max(1, ...data.filter(Boolean).map((d) => d.tax));
+    const taxH = (v) => Math.max(v > 0 ? 2 : 0, (v / taxMax) * 16);
+    const taxText = (v) => (narrow ? (v / 1000).toFixed(1) : fmt0(v));
 
     let g = `<g class="grid">`, ax = `<g class="axis y">`;
     for (let v = 0; v <= top + 1; v += step) {
@@ -650,14 +656,16 @@
       g += `<line x1="${ml}" x2="${W - mr}" y1="${yy}" y2="${yy}"/>`;
       ax += `<text x="${ml - 8}" y="${yy + 4}" text-anchor="end">${tickLabel(v)}</text>`;
     }
-    g += `</g>`; ax += `</g>`;
+    g += `<line class="sep" x1="${ml}" x2="${W - mr}" y1="${y0 + 0.5}" y2="${y0 + 0.5}"/></g>`;
+    ax += `<text x="${ml - 8}" y="${narrow ? y0 + 24 : y0 + 41}" text-anchor="end">个税</text>` +
+      (narrow ? `<text x="${ml - 8}" y="${y0 + 41}" text-anchor="end">千元</text>` : "") + `</g>`;
 
     let bars = "", xl = `<g class="axis x">`, labels = "", hits = "";
     const maxNet = Math.max(...data.filter(Boolean).map((d) => d.net));
     data.forEach((d, i) => {
       const m = i + 1, cx = ml + slot * i + slot / 2, x = cx - bw / 2;
       const isCur = m === cur;
-      xl += `<text x="${cx}" y="${H - 8}" text-anchor="middle" class="${isCur ? "now-tick" : ""}">${narrow ? m : m + "月"}</text>`;
+      xl += `<text x="${cx}" y="${mt + ih + 18}" text-anchor="middle" class="${isCur ? "now-tick" : ""}">${narrow ? m : m + "月"}</text>`;
       if (!d) return;
       const future = model.preview || m > cur;
       const ySal = sy(d.salNet), hSal = sy(0) - ySal;
@@ -667,14 +675,17 @@
         const yL = sy(d.salNet + d.lumpNet), hL = ySal - yL - 2;
         col += `<path fill="var(--s-lump)" d="${barPath(x, yL, bw, Math.max(0, hL), 4)}"/>`;
       }
+      const th = taxH(d.tax);
+      col += `<path fill="var(--s-tax)" d="${barPath(x, y0 + 25 - th, bw, th, 2)}"/>` +
+        `<text class="tax-val${isCur ? " now" : ""}" x="${cx}" y="${y0 + 41}" text-anchor="middle">${taxText(d.tax)}</text>`;
       bars += `<g class="col${future ? " future" : ""}" data-m="${m}">${col}</g>`;
       if (isCur || (d.net === maxNet && hasL)) {
         labels += `<text class="label" x="${cx}" y="${sy(d.net) - 7}" text-anchor="middle">${tickLabel(Math.round(d.net))}</text>`;
       }
-      hits += `<rect class="hit" data-m="${m}" x="${ml + slot * i}" y="${mt}" width="${slot}" height="${ih + mb}" fill="transparent"/>`;
+      hits += `<rect class="hit" data-m="${m}" x="${ml + slot * i}" y="${mt}" width="${slot}" height="${H - mt}" fill="transparent"/>`;
     });
     xl += `</g>`;
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${y} 年逐月到手柱状图，数据见计算明细里的逐月表">${g}${ax}${xl}${bars}${labels}${hits}</svg>`;
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${y} 年逐月到手和每月个税，数据见计算明细里的逐月表">${g}${ax}${xl}${bars}${labels}${hits}</svg>`;
 
     const tip = $("tooltip");
     const show = (e) => {
@@ -912,10 +923,11 @@
   function applyChrome() {
     const root = document.documentElement;
     if (state.theme === "auto") delete root.dataset.theme; else root.dataset.theme = state.theme;
+    if (!state.palette || state.palette === "apple" || !PALETTES.some((p) => p.key === state.palette)) delete root.dataset.palette;
+    else root.dataset.palette = state.palette;
     document.body.classList.toggle("private", !!state.privacy);
     document.body.classList.toggle("compact", !!state.compact);
     $("privacyBtn").setAttribute("aria-pressed", String(!!state.privacy));
-    $("compactBtn").setAttribute("aria-pressed", String(!!state.compact));
     $("modeSeg").querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === state.mode)));
   }
 
@@ -1183,6 +1195,17 @@
     if (open) { renderProfiles(); const cur = menu.querySelector('[aria-checked="true"]'); if (cur) cur.focus(); }
   }
 
+  // ─── 配色 ──────────────────────────────────────────────────────────────────
+  // 设置里的预览色块：主卡片底色、两团光晕、三个圆环色。真正生效的颜色在 css/style.css 末尾的 data-palette 里
+  const PALETTES = [
+    { key: "apple", name: "果味", hero: "#0b0b10", glow: ["#ff8a00", "#5e5ce6"], dots: ["#ff375f", "#9be22d", "#2ee6f0"] },
+    { key: "morandi", name: "莫兰迪", hero: "#2e2a28", glow: ["#b88a7c", "#8796ae"], dots: ["#d9a7a0", "#aec3a6", "#a8b9d1"] },
+    { key: "monet", name: "莫奈 · 睡莲", hero: "#102538", glow: ["#7fa7d6", "#6fb894"], dots: ["#f0a6c4", "#a9d8a0", "#9cc7f2"] },
+    { key: "vangogh", name: "梵高 · 星空", hero: "#0a1736", glow: ["#f2b81e", "#1f5fd0"], dots: ["#f6c430", "#5a94f0", "#4fc6bb"] },
+    { key: "dunhuang", name: "敦煌", hero: "#2b1913", glow: ["#c4472d", "#2f7f8f"], dots: ["#e0623f", "#4db39f", "#e8c06f"] },
+    { key: "bauhaus", name: "包豪斯", hero: "#151515", glow: ["#e63b2e", "#2459c9"], dots: ["#ef4135", "#f6c624", "#2f6fdf"] },
+  ];
+
   // ─── 设置面板 ──────────────────────────────────────────────────────────────
   const MONTH_OPTS = Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1} 月`]);
   const cityHasSupp = (s) => (S.CITIES[s.city] || {}).supp_max > 0;
@@ -1233,6 +1256,7 @@
       { key: "day_basis", label: "日薪口径", hint: "按当月实际工作日，或法定 21.75 天", type: "segmented", options: [["actual", "实际天数"], ["21.75", "21.75 天"]] },
     ] },
     { group: "其他", items: [
+      { key: "palette", label: "配色", type: "palette" },
       { key: "theme", label: "外观", type: "segmented", options: [["auto", "自动"], ["light", "浅色"], ["dark", "深色"]] },
     ] },
   ];
@@ -1244,7 +1268,7 @@
     for (const g of FIELDS) {
       h += `<div class="group-title">${g.group}</div><div class="group">`;
       for (const f of g.items) {
-        h += `<div class="row" data-key="${f.key}"><label class="row-label" for="f_${f.key}">${f.label}${f.hint ? `<small>${f.hint}</small>` : ""}</label><div class="row-ctl">`;
+        h += `<div class="row${f.type === "palette" ? " stack" : ""}" data-key="${f.key}"><label class="row-label" for="f_${f.key}">${f.label}${f.hint ? `<small>${f.hint}</small>` : ""}</label><div class="row-ctl">`;
         if (f.type === "number") {
           h += `<input id="f_${f.key}" type="number" inputmode="decimal" data-key="${f.key}"${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""} step="any">` +
             (f.suffix ? `<span class="suffix">${f.suffix}</span>` : "");
@@ -1256,6 +1280,11 @@
           h += `<div class="segmented" role="radiogroup" id="f_${f.key}">${f.options.map(([v, l]) => `<button type="button" role="radio" data-key="${f.key}" data-val="${v}">${l}</button>`).join("")}</div>`;
         } else if (f.type === "text") {
           h += `<input id="f_${f.key}" type="text" data-key="${f.key}" maxlength="40" autocomplete="off">`;
+        } else if (f.type === "palette") {
+          h += `<div class="palette-grid" role="radiogroup" id="f_${f.key}">` + PALETTES.map((p) =>
+            `<button type="button" role="radio" data-key="${f.key}" data-val="${p.key}">` +
+            `<span class="pal-swatch" style="background:radial-gradient(circle at 18% 20%, ${p.glow[0]} 0, transparent 60%),radial-gradient(circle at 85% 85%, ${p.glow[1]} 0, transparent 60%),${p.hero}">` +
+            p.dots.map((c) => `<i style="border-color:${c}"></i>`).join("") + `</span><span class="pal-name">${p.name}</span></button>`).join("") + `</div>`;
         } else if (f.type === "time") {
           h += `<input id="f_${f.key}" type="time" data-key="${f.key}">`;
         } else if (f.type === "month") {
@@ -1279,7 +1308,7 @@
       const v = state[f.key];
       const el = $("f_" + f.key);
       if (f.type === "toggle") el.checked = !!v;
-      else if (f.type === "segmented") el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.val === String(v))));
+      else if (f.type === "segmented" || f.type === "palette") el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.val === String(v))));
       else if (f.type === "chips") el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((state.workdays || []).includes(Number(b.dataset.day)))));
       else if (document.activeElement !== el) el.value = v == null ? "" : String(v);
     }
@@ -1306,7 +1335,7 @@
     const b = e.target.closest("button[data-key]");
     if (!b) return;
     const key = b.dataset.key;
-    if (key === "theme") return setState({ theme: b.dataset.val }, { chromeOnly: true }), syncSheet();
+    if (key === "theme" || key === "palette") return setState({ [key]: b.dataset.val }, { chromeOnly: true }), syncSheet();
     if (key === "workdays") {
       const d = Number(b.dataset.day), cur = new Set(state.workdays || []);
       cur.has(d) ? cur.delete(d) : cur.add(d);
@@ -1334,7 +1363,6 @@
     if (b) setState({ mode: b.dataset.mode }, { chromeOnly: true });
   });
   $("privacyBtn").addEventListener("click", () => setState({ privacy: !state.privacy }, { chromeOnly: true }));
-  $("compactBtn").addEventListener("click", () => { setState({ compact: !state.compact }, { chromeOnly: true }); renderMonthly(); });
   $("settingsBtn").addEventListener("click", openSheet);
   $("sheetBody").addEventListener("input", onSheetInput);
   $("sheetBody").addEventListener("change", onSheetInput);
@@ -1377,7 +1405,6 @@
     if (e.target.closest && e.target.closest("input, select, textarea, dialog")) return;
     const k = e.key.toLowerCase();
     if (k === "h") setState({ privacy: !state.privacy }, { chromeOnly: true });
-    else if (k === "m") { setState({ compact: !state.compact }, { chromeOnly: true }); renderMonthly(); }
     else if (k === ",") openSheet();
     else if (k === "1" || k === "2" || k === "3") setState({ mode: ["net", "gross", "all"][Number(k) - 1] }, { chromeOnly: true });
   });
