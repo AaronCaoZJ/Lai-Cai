@@ -134,8 +134,8 @@ LAICAI_USERS = "Aaron, friend"
 
   // ─── 家庭合计 ───
   const reload = async (p) => { await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model); await p.waitForTimeout(1500); };
-  async function family(p, pass) {
-    await p.click("#profileBtn"); await p.click("[data-act=family-on]");
+  async function family(p, pass, act = "family-on") {
+    await p.click("#profileBtn"); await p.click(`[data-act=${act}]`);
     await p.fill("#familyPass", pass); await p.click("#familySubmit");
     await p.waitForFunction(() => !document.getElementById("familySheet").open, null, { timeout: 20000 });
     await p.waitForTimeout(500);
@@ -189,22 +189,58 @@ LAICAI_USERS = "Aaron, friend"
     assert.match((await people(A))[1], /✓ 已核对/);
     assert.equal(await A.locator("#famNote").isVisible(), false);
   });
-  step("家庭共享：口令不一样的看不到对方的数据", async () => {
-    await family(B, "别的口令abcdefg");        // aaron 的另一台设备用了错的口令，覆盖了 aaron 的共享档案
+  const familyOn = (p) => p.evaluate(() => !document.getElementById("mod-family").hidden);
+  step("家庭共享：同一个账号的另一台设备不用再输口令，打开就自动开启", async () => {
+    assert.equal(await familyOn(B), false);
+    await reload(B);
+    assert.equal(await familyOn(B), true);
+    assert.match((await people(B))[1], /^friend \| .*✓ 已核对/);
+  });
+  step("家庭共享：更新前各台设备自己输的口令不一样（手机输错）：一台设备「更换家庭口令」后其他设备跟上", async () => {
+    // 模拟更新前的状态：B 本机存着一个输错的口令算出的钥匙，账号里没有家庭钥匙
+    await B.evaluate(async () => {
+      const s = JSON.parse(localStorage.getItem("laicai.session"));
+      s.familyKey = await LaiCaiSync.deriveFamilyKey("我们家的口令2O27");   // 0 输成了 O
+      delete s.familySync;
+      localStorage.setItem("laicai.session", JSON.stringify(s));
+    });
+    await reload(B);                           // B 打开页面，用错的钥匙重传了 aaron 的共享档案
     assert.match((await people(B))[1], /家庭口令和你的不一样/);
     await reload(C);
-    assert.match((await people(C))[1], /家庭口令和你的不一样/);
-    await B.click("#profileBtn"); await B.click("[data-act=family-off]"); await B.waitForTimeout(500);
-    await family(B, "我们家的口令2027");       // 换口令：先停止，再用对的口令开启
+    assert.match((await people(C))[1], /^aaron \| 家庭口令和你的不一样/, "朋友那边也看不到 aaron 了（就是这次遇到的情况）");
+    // 修：在 A（口令是对的那台）上「更换家庭口令」，输同一个口令，前后带空格、全角数字也算同一个
+    await family(A, "  我们家的口令２０２７ ", "family-change");
+    await reload(B);
+    assert.match((await people(B))[1], /^friend \| .*✓ 已核对/, "B 应该自动换成 A 的钥匙");
     await reload(C);
     assert.match((await people(C))[1], /^aaron \| 公司 X/);
   });
+  step("家庭共享：更换成不一样的口令，自己的设备都跟着换，朋友那边看不到；换回来又能看到", async () => {
+    await family(B, "别的口令abcdefg", "family-change");
+    assert.match((await people(B))[1], /家庭口令和你的不一样/);
+    await reload(A);
+    assert.match((await people(A))[1], /家庭口令和你的不一样/, "A 也应该跟着换");
+    await reload(C);
+    assert.match((await people(C))[1], /家庭口令和你的不一样/);
+    await family(A, "我们家的口令2027", "family-change");
+    await reload(C);
+    assert.match((await people(C))[1], /^aaron \| 公司 X/);
+    await reload(B);
+    assert.match((await people(B))[1], /✓ 已核对/);
+  });
   step("家庭共享：一方停止后，另一方看不到了", async () => {
     await C.click("#profileBtn"); await C.click("[data-act=family-off]"); await C.waitForTimeout(500);
-    assert.equal(await C.evaluate(() => document.getElementById("mod-family").hidden), true);
+    assert.equal(await familyOn(C), false);
     await reload(A);
     assert.equal((await people(A)).length, 1);
     assert.match(await A.locator("#famNote").innerText(), /对方还没打开家庭共享/);
+  });
+  step("家庭共享：在一台设备上停止，自己的其他设备也停止", async () => {
+    await B.click("#profileBtn"); await B.click("[data-act=family-off]"); await B.waitForTimeout(1500);
+    assert.equal(await familyOn(B), false);
+    await reload(A);
+    assert.equal(await familyOn(A), false);
+    assert.equal(sql("SELECT count(*) AS n FROM laicai_share")[0].n, 0);
   });
 
   step("输错很多次也不锁：错的进不去，对的随时能进", async () => {

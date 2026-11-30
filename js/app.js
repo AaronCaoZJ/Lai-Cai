@@ -1381,7 +1381,9 @@
     const s = session;
     if (!s) return;
     try {
-      const payload = await SYNC.encrypt(s.key, { profiles: store.profiles, active: store.active });
+      const body = { profiles: store.profiles, active: store.active };
+      if (s.familySync) body.family = s.familyKey || null;   // 家庭钥匙跟着账号走：一台设备开启 / 更换 / 停止，其他设备跟上
+      const payload = await SYNC.encrypt(s.key, body);
       const r = await SYNC.save(s, payload, s.updated || 0);
       if (session !== s) return;
       s.updated = r.updated;
@@ -1411,6 +1413,16 @@
     store.profiles = data.profiles.map((p) => Object.assign({}, DEFAULTS, p, { id: p.id || newId(), name: String(p.name || "未命名") }));
     store.active = store.profiles.some((p) => p.id === data.active) ? data.active : store.profiles[0].id;
     session.updated = body.updated;
+    let familyChanged = false;
+    if ("family" in data) {
+      const k = typeof data.family === "string" && data.family ? data.family : null;
+      session.familySync = true;
+      if (k !== (session.familyKey || null)) {
+        if (k) session.familyKey = k; else delete session.familyKey;
+        family = []; familyNote = ""; shareErr = ""; familyFetchedAt = 0;
+        familyChanged = true;
+      }
+    }
     saveSession();
     state = compose(prefs);
     if (params.has("widget")) state.compact = true;
@@ -1419,6 +1431,7 @@
     recompute();
     renderProfiles();
     if (sheetBuilt) syncSheet();
+    if (familyChanged) { if (session.familyKey) fetchFamily(); else renderFamily(true); }
     return true;
   }
   async function login(user, password) {
@@ -1589,36 +1602,52 @@
     }
     setText($("famTotal"), "¥" + fmt2(sum("today")));
   }
-  function openFamily() {
+  let familyChanging = false;
+  function openFamily(change) {
+    familyChanging = !!change;
+    setText($("familyTitle"), change ? "更换家庭口令" : "和家人共享");
+    setText($("familySubmit"), change ? "保存" : "开启");
     $("familyError").hidden = true;
     $("familyPass").value = "";
+    $("familyPass").type = "password";
+    $("familyPassEye").setAttribute("aria-pressed", "false");
     const dlg = $("familySheet");
     if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
     $("familyPass").focus();
   }
   async function submitFamily(e) {
     e.preventDefault();
-    const pass = $("familyPass").value, err = $("familyError"), btn = $("familySubmit");
+    // 全角转半角、去掉首尾空格：手机输入法的全角数字、自动补的空格不会让两边的口令对不上
+    const pass = $("familyPass").value.normalize("NFKC").trim(), err = $("familyError"), btn = $("familySubmit");
+    const label = btn.textContent;
     if (pass.length < 8) { err.textContent = "家庭口令至少 8 位。"; err.hidden = false; return; }
-    btn.disabled = true; btn.textContent = "开启中…";
+    btn.disabled = true; btn.textContent = familyChanging ? "保存中…" : "开启中…";
     try {
-      session.familyKey = await SYNC.deriveFamilyKey(pass);
-      saveSession();
+      const key = await SYNC.deriveFamilyKey(pass);
+      const set = () => {
+        if (session.familyKey !== key) { family = []; familyNote = ""; shareErr = ""; }
+        session.familyKey = key; session.familySync = true; saveSession();
+      };
+      set();
+      await upload();                                   // 钥匙存进账号，其他设备打开时自动跟上
+      if (session.familyKey !== key) { set(); await upload(); }   // 恰好另一台设备先存过：换成最新版后再存一次
       await uploadShare();
       await fetchFamily();
       $("familySheet").close();
       renderProfiles();
     } catch (ex) {
-      err.textContent = "开启失败：" + ex.message; err.hidden = false;
+      err.textContent = (familyChanging ? "保存失败：" : "开启失败：") + ex.message; err.hidden = false;
     } finally {
-      btn.disabled = false; btn.textContent = "开启";
+      btn.disabled = false; btn.textContent = label;
     }
   }
   async function stopFamily() {
-    if (!confirm("停止家庭共享？对方将看不到你的数据，你这边也不再显示合计。")) return;
+    if (!confirm("停止家庭共享？你登录的所有设备都会停止，对方将看不到你的数据。")) return;
     try { await SYNC.share(session, null); } catch (e) { /* 服务器那边删不掉也先停掉本机的 */ }
     delete session.familyKey;
+    session.familySync = true;
     saveSession();
+    upload();
     family = []; familyNote = ""; shareErr = "";
     renderFamily(true);
     renderProfiles();
@@ -1674,7 +1703,8 @@
       (!SYNC || !SYNC.available() ? "" : `<div class="pm-sep" role="separator"></div>` + (session
         ? `<div class="pm-acct"><span class="pm-check">${ICON("user-round")}</span><span class="pm-text"><span class="pm-name">${esc(session.user)}</span><span class="pm-sub">${esc(syncStatus || "已登录")}</span></span></div>` +
           (session.familyKey
-            ? `<button type="button" role="menuitem" data-act="family-off"><span class="pm-check">${ICON("users")}</span><span class="pm-text"><span class="pm-name">停止家庭共享</span><span class="pm-sub">共享中：${family.filter((f) => !f.error).map((f) => esc(f.user)).join("、") || "等对方开启"}</span></span></button>`
+            ? `<button type="button" role="menuitem" data-act="family-change"><span class="pm-check">${ICON("pencil")}</span><span class="pm-text"><span class="pm-name">更换家庭口令…</span><span class="pm-sub">你登录的设备都会换成新口令</span></span></button>` +
+              `<button type="button" role="menuitem" data-act="family-off"><span class="pm-check">${ICON("users")}</span><span class="pm-text"><span class="pm-name">停止家庭共享</span><span class="pm-sub">共享中：${family.filter((f) => !f.error).map((f) => esc(f.user)).join("、") || "等对方开启"}</span></span></button>`
             : `<button type="button" role="menuitem" data-act="family-on"><span class="pm-check">${ICON("users")}</span><span class="pm-text"><span class="pm-name">和家人共享…</span><span class="pm-sub">两人输入同一个家庭口令，显示收入合计</span></span></button>`) +
           `<button type="button" role="menuitem" data-act="logout"><span class="pm-check">${ICON("log-out")}</span><span class="pm-text"><span class="pm-name">退出登录</span></span></button>`
         : `<button type="button" role="menuitem" data-act="login"><span class="pm-check">${ICON("cloud")}</span><span class="pm-text"><span class="pm-name">登录同步…</span><span class="pm-sub">手机、电脑看到同一批档案</span></span></button>`));
@@ -1911,6 +1941,12 @@
   addEventListener("resize", placeModePop);
   $("loginForm").addEventListener("submit", submitLogin);
   $("familyForm").addEventListener("submit", submitFamily);
+  $("familyPassEye").addEventListener("click", () => {
+    const show = $("familyPass").type === "password";
+    $("familyPass").type = show ? "text" : "password";
+    $("familyPassEye").setAttribute("aria-pressed", String(show));
+    $("familyPass").focus();
+  });
   $("familyCancel").addEventListener("click", () => $("familySheet").close());
   $("familySheet").addEventListener("click", (e) => { if (e.target === $("familySheet")) $("familySheet").close(); });
   // 家庭合计的刷新：拿到对方的档案以后，数字都在本地算，只需要偶尔再取一次档案看对方改没改设置。
@@ -1936,7 +1972,8 @@
     else if (b.dataset.act === "new") createProfile(false);
     else if (b.dataset.act === "edit") openSheet();
     else if (b.dataset.act === "login") openLogin();
-    else if (b.dataset.act === "family-on") openFamily();
+    else if (b.dataset.act === "family-on") openFamily(false);
+    else if (b.dataset.act === "family-change") openFamily(true);
     else if (b.dataset.act === "family-off") stopFamily();
     else if (b.dataset.act === "logout") {
       if (confirm(`退出登录？这台设备上会清掉账号「${session.user}」的档案和钥匙，云端的不受影响，换回没登录时的档案。`)) logout();
