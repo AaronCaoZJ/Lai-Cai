@@ -1,0 +1,14 @@
+{
+  "name": "laicai",
+  "private": true,
+  "description": "来财：上班赚钱实时看板 + 薪资计算器",
+  "scripts": {
+    "test": "npm run test:parity && npm run test:ui",
+    "test:parity": "python3 tests/parity.py",
+    "test:ui": "node tests/ui/run.js",
+    "test:sync": "node tests/sync/run.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
