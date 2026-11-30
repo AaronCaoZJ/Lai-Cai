@@ -941,7 +941,7 @@
       for (const f of g.items) {
         h += `<div class="row" data-key="${f.key}"><label class="row-label" for="f_${f.key}">${f.label}${f.hint ? `<small>${f.hint}</small>` : ""}</label><div class="row-ctl">`;
         if (f.type === "number") {
-          h += `<input id="f_${f.key}" type="number" inputmode="decimal" data-key="${f.key}"${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""} step="${f.step || "any"}">` +
+          h += `<input id="f_${f.key}" type="number" inputmode="decimal" data-key="${f.key}"${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""} step="any">` +
             (f.suffix ? `<span class="suffix">${f.suffix}</span>` : "");
         } else if (f.type === "select") {
           h += `<select id="f_${f.key}" data-key="${f.key}">${f.options.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>`;

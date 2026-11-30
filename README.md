@@ -41,6 +41,8 @@ python lai_cai.py --widget   # 小组件：小窗口、置顶，只显示「今�
 
 设置里的「套用智元规则」会填好固定 15 薪的发放方式：第 13 薪次年 1 月 10 日随工资发，2 个月年终奖次年春节前发，股票每年一笔、共 5 笔。还没入职时，看板按入职后的薪资「预演」，累计数字从入职那天开始走。
 
+线上地址：https://caozhijun.top/Lai-Cai/ （GitHub Pages 从 `claude/brave-pasteur-dklv18` 分支发布）。Cloudflare 会让浏览器缓存 JS、CSS 几个小时，所以改了 `css/`、`js/` 里的文件后，要把 `index.html` 里三处 `?v=` 一起改掉，访客才能马上拿到新版。
+
 设置只存在本机浏览器的 localStorage 里，不上传。URL 加 `?now=2026-11-30T15:05:39` 可以把时间固定住，方便截图和演示。
 
 ## 命令行计算器
