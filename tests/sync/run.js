@@ -158,7 +158,8 @@ LAICAI_USERS = "Aaron, friend"
     assert.match(await C.locator("#famNote").innerText(), /对方还没打开家庭共享/);
     await reload(A);                           // A 打开页面：补传自己的，取到 C 的
     assert.equal(await A.locator("#famNote").isVisible(), false);
-    await reload(C);
+    // C 不刷新、页面一直开着：等对方时每 20 秒取一次，自己就出现 A
+    await C.waitForFunction(() => document.querySelectorAll("#famPeople li").length === 2, null, { timeout: 30000 });
     const a = await people(A), c = await people(C);
     assert.equal(a.length, 2); assert.equal(c.length, 2);
     assert.match(a[1], /^friend \| 我的公司 · 上班中/);

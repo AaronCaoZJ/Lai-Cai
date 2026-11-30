@@ -1477,7 +1477,7 @@
   // 两个人都登录、输入同一个家庭口令后，各自把「当前档案」用口令派生的钥匙加密上传（服务器解不开），
   // 再取对方的，在自己这边用同一套计算实时算出对方今天、本月、今年赚了多少，和自己的加在一起。
   // shareErr：自己的共享档案没传上去的原因。一直显示到下次传成功，不被「对方还没打开」盖掉
-  let family = [], familyNote = "", familyKeyStr = "", shareErr = "";
+  let family = [], familyNote = "", familyKeyStr = "", shareErr = "", familyFetchedAt = 0, familyBusy = false;
   async function uploadShare() {
     const s = session;
     if (!s || !s.familyKey) return;
@@ -1496,6 +1496,7 @@
   async function fetchFamily() {
     const s = session;
     if (!s || !s.familyKey || !SYNC.available()) { family = []; renderFamily(true); return; }
+    familyFetchedAt = Date.now();
     try {
       const r = await SYNC.shared(s);
       if (session !== s) return;
@@ -1895,8 +1896,17 @@
   $("familyForm").addEventListener("submit", submitFamily);
   $("familyCancel").addEventListener("click", () => $("familySheet").close());
   $("familySheet").addEventListener("click", (e) => { if (e.target === $("familySheet")) $("familySheet").close(); });
-  setInterval(() => { if (session && session.familyKey) fetchFamily(); }, 5 * 60 * 1000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && session && session.familyKey) fetchFamily(); });
+  // 家庭合计的刷新：页面在前台时，还没看到对方就每 20 秒取一次，看到了以后每 2 分钟一次；
+  // 自己的共享上次没传上去就先补传。切回这个页面时马上取一次。
+  async function familyPoll(force) {
+    if (!session || !session.familyKey || document.hidden || familyBusy) return;
+    const waiting = !family.some((f) => f.M);
+    if (!force && Date.now() - familyFetchedAt < (waiting ? 20e3 : 120e3)) return;
+    familyBusy = true;
+    try { if (shareErr) await uploadShare(); await fetchFamily(); } finally { familyBusy = false; }
+  }
+  setInterval(familyPoll, 5000);
+  document.addEventListener("visibilitychange", () => familyPoll(true));
   $("loginCancel").addEventListener("click", () => $("loginSheet").close());
   $("loginSheet").addEventListener("click", (e) => { if (e.target === $("loginSheet")) $("loginSheet").close(); });
   $("profileMenu").addEventListener("click", (e) => {
@@ -1947,10 +1957,28 @@
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !params.has("nosw")) {
     addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { /* 不支持就算了 */ }));
   }
+  // 自动更新：放在后台的页面（尤其是加到主屏幕的）切回来时不会重新加载，一直跑旧代码。
+  // 切回前台、以及每 30 分钟，看一眼网站上的版本号（index.html 里 app.js 的 ?v=），变了就刷新——
+  // 正在改设置、登录，或者还有改动没传上去的时候不刷，等下一次。
+  const myVersion = ((document.querySelector('script[src*="js/app.js"]') || {}).src || "").split("?v=")[1] || "";
+  let lastUpdateCheck = Date.now();
+  async function checkUpdate() {
+    if (!myVersion || !/^https?:$/.test(location.protocol) || document.hidden || !navigator.onLine) return;
+    lastUpdateCheck = Date.now();
+    try {
+      // 带 update-check 参数：sw.js 见到它就不用缓存回答（否则永远看到旧版本号）
+      const html = await (await fetch(location.pathname + "?update-check=" + Date.now(), { cache: "no-store" })).text();
+      const v = (html.match(/js\/app\.js\?v=([\w.-]+)/) || [])[1];
+      if (v && v !== myVersion && !document.querySelector("dialog[open]") && !syncTimer) location.reload();
+    } catch (e) { /* 没网就下次 */ }
+  }
+  document.addEventListener("visibilitychange", () => { if (Date.now() - lastUpdateCheck > 60e3) checkUpdate(); });
+  setInterval(checkUpdate, 30 * 60 * 1000);
+
   if (!model) openSheet();
   setInterval(tick, 100);
   if (params.has("settings")) openSheet();
 
   // 调试 / 测试用
-  window.LaiCai = { get model() { return model; }, snapshot: () => model && snapshot(model, now()), setState };
+  window.LaiCai = { get model() { return model; }, snapshot: () => model && snapshot(model, now()), setState, checkUpdate };
 })();

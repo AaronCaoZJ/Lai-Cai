@@ -295,6 +295,27 @@ test("折叠：点标题收起，只留摘要，刷新后还是收起，再点�
   noErrors(p); await close(p);
 });
 
+test("自动更新：网站上的版本号变了就刷新，正在改设置时不刷", async () => {
+  const p = await open();
+  const html = await (await fetch(`${server.url}/index.html`)).text();
+  await p.context().route(/\/index\.html/, (r) => r.fulfill({ contentType: "text/html", body: html.replace(/\?v=20\d+[a-z]*/g, "?v=next") }));
+  const ver = () => p.evaluate(() => document.querySelector('script[src*="js/app.js"]').src.split("?v=")[1]);
+  await p.evaluate(() => (window.__mark = 1));
+  await p.click("#settingsBtn");
+  await p.evaluate(() => LaiCai.checkUpdate());
+  await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.__mark), 1, "正在改设置，不该刷新");
+  await p.click("#doneBtn");
+  await Promise.all([p.waitForNavigation(), p.evaluate(() => LaiCai.checkUpdate())]);
+  await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal(await ver(), "next");
+  await p.evaluate(() => (window.__mark = 2));
+  await p.evaluate(() => LaiCai.checkUpdate());
+  await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.__mark), 2, "已经是最新版，不该再刷新");
+  noErrors(p); await close(p);
+});
+
 // ─── 离线可用 ────────────────────────────────────────────────────────────────
 test("离线可用：挂在 /Lai-Cai/ 下，装好缓存后断网刷新照常打开", async () => {
   const p = await open({ sw: true, sub: "/Lai-Cai" });
@@ -307,6 +328,13 @@ test("离线可用：挂在 /Lai-Cai/ 下，装好缓存后断网刷新照常打
   await p.waitForTimeout(1200);
   assert.notEqual(await p.locator("#odometer").getAttribute("aria-label"), a, "断网后数字不走了");
   assert.ok(await p.evaluate(() => document.querySelector(".app-icon").naturalWidth > 0), "图标没加载");
+  // 检查新版本用的请求不能被 service worker 用缓存回答（否则永远看到旧版本号）：断网时它应该失败
+  const bypass = await p.evaluate(async () => {
+    const r = [];
+    for (const u of [location.pathname, "./", "./index.html"]) r.push(await fetch(u + "?update-check=1", { cache: "no-store" }).then(() => "缓存回答了", () => "走了网络"));
+    return r;
+  });
+  assert.deepEqual(bypass, ["走了网络", "走了网络", "走了网络"]);
   noErrors(p); await close(p);
 });
 
