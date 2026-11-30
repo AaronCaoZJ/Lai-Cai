@@ -330,15 +330,6 @@
     return [d > 7 ? m : m - 1, `春节（${m}/${d}）前`];
   }
 
-  const PRESETS = {
-    agibot: {
-      label: "智元",
-      desc: "固定 15 薪：第 13 薪次年 1 月 10 日随工资发，2 个月年终奖次年春节前发；股票每年授予一笔、共 5 笔",
-      months: 13, perf: 2, split: true, bonus_next_year: true, fixed_month: 1, perf_month: "cny",
-      stock_grants: 5, years: 6, city: "shanghai", pay_day: 10,
-    },
-  };
-
   const PLAN_DEFAULTS = {
     years: 3, bonus_next_year: false, prorate: true, fixed_month: null, perf_month: null,
     stock_start: null, stock_grants: null, stock_multiple: 1,
@@ -357,7 +348,7 @@
     if (!(p.years >= 1 && p.years <= 10)) return "推算年数要在 1–10 之间。";
     if (p.fixed_month != null && !(p.fixed_month >= 1 && p.fixed_month <= 12)) return "第 13 薪发放月份要是 1–12。";
     if (p.perf_month === "cny") {
-      if (!p.bonus_next_year) return "年终奖春节前发，说明是次年发，要同时打开「次年发」。";
+      if (!p.bonus_next_year) return "年终奖春节前发，说明是次年发，要把「年终什么时候发」选成「次年年初」。";
     } else if (p.perf_month != null && !(p.perf_month >= 1 && p.perf_month <= 12)) {
       return "年终奖发放月份要是 1–12，或者春节前。";
     }
@@ -436,7 +427,7 @@
 
   return {
     ANNUAL_BRACKETS, MONTHLY_BRACKETS, BASIC_DEDUCTION, POLICY_END, POLICY_END_YEAR, PROPERTY_RATE,
-    CITIES, BONUS_MODES, PRESETS, SPRING_FESTIVAL,
+    CITIES, BONUS_MODES, SPRING_FESTIVAL,
     bracket, annualTax, bonusTax, bonusTrap, marginalRate, calcSi,
     makeInputs, makePlan, validate, validatePlan, compute,
     springFestival, preFestival, parseEntry, stockYears, inputsForYear, projectYear, project,

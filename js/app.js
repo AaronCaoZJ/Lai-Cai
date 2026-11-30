@@ -36,7 +36,6 @@
     hf_ee: 7, hf_er: 7, supp: 0, special: 0,
     pay_day: 10, bonus_next_year: false, fixed_month: 12, perf_month: "", entry: "", prorate: true,
     stock: 0, stock_multiple: 1, stock_cost: 0, stock_start: "", stock_grants: "", stock_deferred: false,
-    preferential: true,
     work_start: "09:30", work_end: "18:30", lunch_start: "12:00", lunch_end: "13:30",
     workdays: [1, 2, 3, 4, 5], day_basis: "actual",
     mode: "net", privacy: false, compact: false, theme: "auto",
@@ -91,11 +90,16 @@
     const supp = cfg.supp_max > 0 ? num(s.supp) / 100 : 0;
     const base = S.makeInputs({
       gross: num(s.gross), city: s.city in S.CITIES ? s.city : "shanghai",
-      months: num(s.months, 12), perf_months: num(s.perf), bonus_mode: s.bonus_mode, bonus_split: !!s.split,
+      months: num(s.months, 12), perf_months: num(s.perf),
+      bonus_mode: s.bonus_mode in S.BONUS_MODES ? s.bonus_mode : "auto", bonus_split: !!s.split,
       housing_ee: num(s.hf_ee, 7) / 100, housing_er: num(s.hf_er, 7) / 100, supp_ee: supp, supp_er: supp,
       special_deduction: num(s.special),
       stock_vest: num(s.stock), stock_cost: num(s.stock_cost), stock_sale: null,
-      stock_deferred: !!s.stock_deferred, preferential: !!s.preferential,
+      stock_deferred: !!s.stock_deferred,
+      // 年终奖、股票单独计税政策执行到 2027-12-31：2027 年及以前按 bonus_mode（默认取税少的），
+      // 2028 年起暂时全部并入综合所得（projectYear 对政策期外的年份用 preferential=false 那一套，
+      // 那一套只允许并入，bonus_mode 不起作用）
+      preferential: false,
     });
 
     const thisYear = t.getFullYear();
@@ -680,7 +684,7 @@
     card.hidden = false;
     const rows = model.rows, cur = now().getFullYear();
     setHTML($("yearsSub"), `${model.ey} 年 ${model.em} 月入职 · 收入按实际发放年份归年 · 没算调薪`);
-    let h = `<thead><tr><th>年份</th><th>在职</th><th>工资</th><th>年终一次性</th><th>股票归属</th><th>个税</th><th>现金到手</th><th>公积金账户</th><th>合计到手</th><th>政策到期多交</th></tr></thead><tbody>`;
+    let h = `<thead><tr><th>年份</th><th>在职</th><th>工资</th><th>年终一次性</th><th>股票归属</th><th>个税</th><th>现金到手</th><th>公积金账户</th><th>合计到手</th><th>若政策延续可省</th></tr></thead><tbody>`;
     const tot = { s: 0, l: 0, v: 0, t: 0, c: 0, h: 0, n: 0, x: 0 };
     for (const x of rows) {
       const r = x.r;
@@ -698,8 +702,8 @@
     const notes = rows.filter((x) => x.r.inp.lump_note).map((x) => `${x.year} 年的年终一次性 ${fmt0(x.r.lump)}：${x.r.inp.lump_note}。`);
     const risky = rows.find((x) => !x.in_policy && x.lapse_extra > 0.5);
     if (risky) {
-      notes.push(`<span class="warn">年终奖、股票单独计税政策执行到 ${S.POLICY_END}，${risky.year} 年起是否延续未定；不延续的话当年个税多 ${fmt0(risky.lapse_extra)}。` +
-        `表里按${state.preferential ? "延续" : "到期"}算，最后一列是差额。</span>`);
+      notes.push(`年终奖、股票单独计税政策执行到 ${S.POLICY_END}：${S.POLICY_END_YEAR} 年及以前按设置的计税方式，` +
+        `${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。最后一列是政策万一延续能少交的税，比如 ${risky.year} 年 ${fmt0(risky.lapse_extra)}。`);
     }
     setHTML($("yearsNotes"), notes.map((n) => `<li>${n}</li>`).join(""));
   }
@@ -735,8 +739,11 @@
       notes.push(`股票归属 ${wan(r.vest)}，按「${r.stock.name}」交税 ${fmt0(r.stock_tax)}（${base > 0 ? pct(r.stock_tax / base) : "—"}）。归属时按归属日市值计税。`);
     }
     if (r.settle > 0.5) notes.push(`全年预扣比年度应纳多 ${fmt0(r.settle)}，次年 3–6 月汇算时退回。`);
-    if (!res.row.in_policy && res.row.lapse_extra > 0.5) {
-      notes.push(`<span class="warn">年终奖、股票单独计税执行到 ${S.POLICY_END}，之后不延续的话 ${y} 年个税多 ${fmt0(res.row.lapse_extra)}；按到期估算就在设置里关掉「2027 年后政策延续」。</span>`);
+    if (r.lump || r.has_stock) {
+      notes.push(res.row.in_policy
+        ? `年终奖、股票的单独计税政策执行到 ${S.POLICY_END}，${y} 年还在政策期内，年终奖按「${S.BONUS_MODES[inp.bonus_mode]}」${inp.bonus_mode === "auto" && r.bonus ? `（选中：${r.bonus.name}）` : ""}。`
+        : `年终奖、股票的单独计税政策 ${S.POLICY_END} 已到期，${y} 年暂时全部并入综合所得计税` +
+          (res.row.lapse_extra > 0.5 ? `；如果政策延续，今年能少交 ${fmt0(res.row.lapse_extra)}。` : "。"));
     }
     const hi = r.monthly.reduce((a, x) => (x.net > a.net ? x : a)), lo = r.monthly.reduce((a, x) => (x.net < a.net ? x : a));
     if (hi.net - lo.net > 1) notes.push(`到手最多是 ${hi.month} 月 ${fmt0(hi.net)}，最少是 ${lo.month} 月 ${fmt0(lo.net)}，差 ${fmt0(hi.net - lo.net)}：累计预扣法下，税率随年内累计收入一级级上台阶。`);
@@ -818,7 +825,7 @@
     const c = model.cfg;
     const med = c.med_floor ? `，医疗基数 ${fmt0(c.med_floor)}–${fmt0(c.med_cap)}` : "";
     $("foot").innerHTML =
-      `计税口径与 salary_calculator.py 一致：累计预扣法、年终奖取税少的算法、股票单独计税（tests/parity.py 对拍）。<br>` +
+      `计税口径与 salary_calculator.py 一致（tests/parity.py 对拍）：工资按累计预扣法；年终奖 ${S.POLICY_END_YEAR} 年及以前按设置的计税方式（默认取税少的），股票单独计税；${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。<br>` +
       `${c.name_cn}社保基数 ${fmt0(c.si_floor)}–${fmt0(c.si_cap)}${med}，公积金基数 ${fmt0(c.housing_floor)}–${fmt0(c.housing_cap)}（${c.data_note}）。` +
       `法定节假日、调休没有内置，按「工作日」设置算。结果仅供参考，以实际发放为准。`;
   }
@@ -888,19 +895,19 @@
   const cityHasSupp = (s) => (S.CITIES[s.city] || {}).supp_max > 0;
   const hasLumpSetting = (s) => num(s.months) > 12 || num(s.perf) > 0;
   const FIELDS = [
-    { group: "薪资", items: [
-      { key: "gross", label: "税前月薪", type: "number", suffix: "元", min: 1, step: 500 },
+    { group: "薪资", note: `年终奖、股票的单独计税政策执行到 ${S.POLICY_END}。${S.POLICY_END_YEAR} 年及以前，年终奖按上面选的方式计税（自动 = 单独计税和并入综合所得里取税少的）；${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。`, items: [
+      { key: "gross", label: "税前月薪", type: "number", suffix: "元", min: 1 },
       { key: "city", label: "城市", type: "segmented", options: Object.entries(S.CITIES).map(([k, c]) => [k, c.name_cn]) },
-      { key: "months", label: "固定薪月数", hint: "13 薪填 13", type: "number", suffix: "薪", min: 12, step: 1 },
-      { key: "perf", label: "绩效 / 年终奖", type: "number", suffix: "个月", min: 0, step: 0.5 },
-      { key: "split", label: "第 13 薪和绩效分开发", hint: "分开发时可以只让其中一笔单独计税", type: "toggle", show: (s) => num(s.months) > 12 && num(s.perf) > 0 },
-      { key: "bonus_mode", label: "年终奖计税", type: "segmented", options: [["auto", "自动"], ["separate", "单独"], ["merged", "并入"]], show: hasLumpSetting },
+      { key: "months", label: "一年几薪", hint: "比如 13 薪；超过 12 的部分作为年终一次性发", type: "number", suffix: "薪", min: 12 },
+      { key: "perf", label: "年终奖 / 绩效", hint: "相当于几个月月薪，没有填 0", type: "number", suffix: "个月", min: 0 },
+      { key: "split", label: "第 13 薪和年终奖分两笔发", hint: "分两笔时可以只让其中一笔单独计税", type: "toggle", show: (s) => num(s.months) > 12 && num(s.perf) > 0 },
+      { key: "bonus_mode", label: "年终奖计税", hint: `${S.POLICY_END_YEAR} 年及以前有效`, type: "segmented", options: [["auto", "自动"], ["separate", "单独"], ["merged", "并入"]], show: hasLumpSetting },
     ] },
     { group: "发放时间", items: [
-      { key: "pay_day", label: "每月发薪日", type: "number", suffix: "日", min: 1, max: 31, step: 1 },
-      { key: "bonus_next_year", label: "第 13 薪和年终奖次年发", hint: "比如 2026 年的年终奖 2027 年初发", type: "toggle", show: hasLumpSetting },
-      { key: "fixed_month", label: "第 13 薪几月发", type: "select", options: MONTH_OPTS, show: (s) => num(s.months) > 12 },
-      { key: "perf_month", label: "年终奖几月发", type: "select", options: [["", "同第 13 薪"], ...MONTH_OPTS, ["cny", "春节前"]], show: (s) => num(s.perf) > 0 },
+      { key: "pay_day", label: "每月发薪日", type: "number", suffix: "日", min: 1, max: 31 },
+      { key: "bonus_next_year", label: "年终什么时候发", hint: "次年年初发的，算进次年的收入和个税", type: "segmented", options: [["false", "当年年底"], ["true", "次年年初"]], show: hasLumpSetting },
+      { key: "fixed_month", label: "第 13 薪在几月发", type: "select", options: MONTH_OPTS, show: (s) => num(s.months) > 12 },
+      { key: "perf_month", label: "年终奖在几月发", type: "select", options: [["", "同第 13 薪"], ...MONTH_OPTS, ["cny", "次年春节前"]], show: (s) => num(s.perf) > 0 },
       { key: "entry", label: "入职年月", hint: "留空 = 已在职满一年；填了会逐年推算", type: "month" },
       { key: "prorate", label: "入职当年年终按在职月数折算", type: "toggle", show: (s) => !!s.entry && hasLumpSetting(s) },
     ] },
@@ -910,7 +917,7 @@
       { key: "supp", label: "补充公积金", hint: "上海 0–5%，个人和公司相同", type: "number", suffix: "%", min: 0, max: 5, step: 1, show: cityHasSupp },
       { key: "special", label: "每月专项附加扣除", hint: "租房、赡养老人、子女教育、个人养老金等", type: "number", suffix: "元", min: 0, step: 500 },
     ] },
-    { group: "股票", items: [
+    { group: "股权激励（没有就跳过）", items: [
       { key: "stock", label: "每年归属（授予价值）", type: "number", suffix: "元", min: 0, step: 10000 },
       { key: "stock_multiple", label: "归属时股价倍数", hint: "个税按归属日市值算", type: "number", suffix: "倍", min: 0.01, step: 0.5, show: (s) => num(s.stock) > 0 },
       { key: "stock_cost", label: "出资", type: "number", suffix: "元", min: 0, step: 1000, show: (s) => num(s.stock) > 0 },
@@ -927,7 +934,6 @@
       { key: "day_basis", label: "日薪口径", hint: "按当月实际工作日，或法定 21.75 天", type: "segmented", options: [["actual", "实际天数"], ["21.75", "21.75 天"]] },
     ] },
     { group: "其他", items: [
-      { key: "preferential", label: `${S.POLICY_END_YEAR} 年后单独计税政策延续`, hint: `年终奖、股票单独计税执行到 ${S.POLICY_END}，之后未定`, type: "toggle" },
       { key: "theme", label: "外观", type: "segmented", options: [["auto", "自动"], ["light", "浅色"], ["dark", "深色"]] },
     ] },
   ];
@@ -958,7 +964,7 @@
         }
         h += `</div></div>`;
       }
-      h += `</div>`;
+      h += `</div>` + (g.note ? `<p class="group-note">${g.note}</p>` : "");
     }
     body.innerHTML = h;
     sheetBuilt = true;
@@ -1001,6 +1007,13 @@
       cur.has(d) ? cur.delete(d) : cur.add(d);
       return setState({ workdays: [...cur].sort() });
     }
+    if (key === "bonus_next_year") {
+      const next = b.dataset.val === "true", patch = { bonus_next_year: next };
+      if (next && num(state.fixed_month) === 12) patch.fixed_month = 1;
+      if (!next && num(state.fixed_month) === 1) patch.fixed_month = 12;
+      if (!next && state.perf_month === "cny") patch.perf_month = "";
+      return setState(patch);
+    }
     setState({ [key]: b.dataset.val });
   }
 
@@ -1022,14 +1035,6 @@
   $("sheetBody").addEventListener("change", onSheetInput);
   $("sheetBody").addEventListener("click", onSheetClick);
   $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) $("sheet").close(); });
-  $("presetBtn").addEventListener("click", () => {
-    const p = S.PRESETS.agibot;
-    setState({
-      months: p.months, perf: p.perf, split: p.split, bonus_next_year: p.bonus_next_year,
-      fixed_month: p.fixed_month, perf_month: p.perf_month, stock_grants: p.stock_grants,
-      city: p.city, pay_day: p.pay_day,
-    });
-  });
   $("resetBtn").addEventListener("click", () => {
     if (!confirm("恢复默认设置？月薪、发放规则等都会清掉。")) return;
     state = Object.assign({}, DEFAULTS);
