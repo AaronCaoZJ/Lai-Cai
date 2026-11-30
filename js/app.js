@@ -43,6 +43,7 @@
     pay_day: 10, bonus_next_year: false, fixed_month: 12, perf_month: "", entry: "", prorate: true,
     stock: 0, stock_multiple: 1, stock_cost: 0, stock_start: "", stock_grants: "", stock_deferred: false,
     work_start: "09:30", work_end: "18:30", lunch_start: "12:00", lunch_end: "13:30",
+    dinner: false, dinner_start: "18:00", dinner_end: "19:00",
     workdays: [1, 2, 3, 4, 5], day_basis: "actual",
   };
   const PROFILE_KEYS = Object.keys(DEFAULTS).concat("name");
@@ -186,17 +187,27 @@
     return { cfg, base, plan, sch, payDay, hasEntry, ey, em, entryDate, preview, year, yearRes, rows, dayKey: t.toDateString() };
   }
 
+  // 一天的上班时段：上下班时间，减去不计薪的休息（午休，可选晚饭），休息超出上班时段的部分不算，重叠的合并
   function schedule(s) {
     const st = hm(s.work_start), en = hm(s.work_end);
-    let ls = clamp(hm(s.lunch_start), st, en), le = clamp(hm(s.lunch_end), st, en);
-    if (le < ls) le = ls;
-    return { st, en, ls, le, lunch: le - ls, total: en - st - (le - ls) };
+    const raw = [["午休", s.lunch_start, s.lunch_end]];
+    if (s.dinner) raw.push(["晚饭", s.dinner_start, s.dinner_end]);
+    const breaks = [];
+    raw.map(([name, a, b]) => ({ name, a: clamp(hm(a), st, en), b: clamp(hm(b), st, en) }))
+      .filter((x) => x.b > x.a).sort((x, y) => x.a - y.a)
+      .forEach((x) => {
+        const last = breaks[breaks.length - 1];
+        if (last && x.a <= last.b) { last.b = Math.max(last.b, x.b); last.name += "、" + x.name; }
+        else breaks.push(x);
+      });
+    return { st, en, breaks, total: en - st - breaks.reduce((t, x) => t + x.b - x.a, 0) };
   }
   function workedSeconds(sch, sec) {
     if (sec <= sch.st) return 0;
     const x = Math.min(sec, sch.en);
-    return x - sch.st - (clamp(x, sch.ls, sch.le) - sch.ls);
+    return x - sch.st - sch.breaks.reduce((t, b) => t + clamp(x, b.a, b.b) - b.a, 0);
   }
+  const breakAt = (sch, sec) => sch.breaks.find((b) => sec >= b.a && sec < b.b);
 
   const isWorkday = (d) => (state.workdays || []).includes(d.getDay());
   function workdaysIn(y, m) {
@@ -294,7 +305,11 @@
     };
     if (!wd) { st = "rest"; label = "休息日"; }
     else if (sec < sch.st) { st = "before"; label = "还没上班"; }
-    else if (sch.lunch && sec >= sch.ls && sec < sch.le) { st = "lunch"; label = "午休中"; cdLabel = "午休还剩"; cdSec = sch.le - sec; }
+    else if (breakAt(sch, sec)) {
+      const b = breakAt(sch, sec);
+      st = "lunch"; label = b.name === "午休" ? "午休中" : b.name === "晚饭" ? "晚饭时间" : "休息中";
+      cdLabel = `${b.name}还剩`; cdSec = b.b - sec;
+    }
     else if (sec < sch.en) { st = "work"; label = "上班中"; cdLabel = "距离下班"; cdSec = sch.en - sec; }
     else { st = "off"; label = "已下班"; }
     if (cdSec == null) {
@@ -444,7 +459,7 @@
     const sch = snap.sch, span = sch.en - sch.st;
     const at = (s) => ((s - sch.st) / span) * 100;
     const fillTo = snap.wd ? at(clamp(snap.sec, sch.st, sch.en)) : 0;
-    const lunch = sch.lunch ? `<i class="tl-lunch" style="left:${at(sch.ls)}%;width:${at(sch.le) - at(sch.ls)}%"></i>` : "";
+    const lunch = sch.breaks.map((b) => `<i class="tl-lunch" style="left:${at(b.a)}%;width:${at(b.b) - at(b.a)}%"></i>`).join("");
     const track = $("tlTrack");
     if (!track.__built) { track.innerHTML = `<i class="tl-fill"></i>`; track.__built = true; }
     if (track.__lunch !== lunch) {
@@ -454,7 +469,7 @@
     }
     track.querySelector(".tl-fill").style.width = fillTo + "%";
     setHTML($("tlLabels"), `<span style="left:0">${hmStr(sch.st)}</span>` +
-      (sch.lunch ? `<span style="left:${(at(sch.ls) + at(sch.le)) / 2}%">午休 ${hmStr(sch.ls)}–${hmStr(sch.le)}</span>` : "") +
+      sch.breaks.map((b) => `<span style="left:${(at(b.a) + at(b.b)) / 2}%">${b.name} ${hmStr(b.a)}–${hmStr(b.b)}</span>`).join("") +
       `<span style="left:100%">${hmStr(sch.en)}</span>`);
 
     setHTML($("motivator"), motivatorHTML(snap, mode));
@@ -1210,7 +1225,10 @@
       { key: "work_start", label: "上班", type: "time" },
       { key: "work_end", label: "下班", type: "time" },
       { key: "lunch_start", label: "午休开始", type: "time" },
-      { key: "lunch_end", label: "午休结束", hint: "午休不计薪；不午休就设成一样", type: "time" },
+      { key: "lunch_end", label: "午休结束", hint: "休息时间不计薪；不午休就设成一样", type: "time" },
+      { key: "dinner", label: "晚饭休息", hint: "加班到晚上的，晚饭这段也不计薪", type: "toggle" },
+      { key: "dinner_start", label: "晚饭开始", type: "time", show: (s) => !!s.dinner },
+      { key: "dinner_end", label: "晚饭结束", type: "time", show: (s) => !!s.dinner },
       { key: "workdays", label: "工作日", type: "chips" },
       { key: "day_basis", label: "日薪口径", hint: "按当月实际工作日，或法定 21.75 天", type: "segmented", options: [["actual", "实际天数"], ["21.75", "21.75 天"]] },
     ] },
