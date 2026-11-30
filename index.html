@@ -11,17 +11,24 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="来财">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFB340'/%3E%3Cstop offset='1' stop-color='%23FF5E3A'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='white' font-family='PingFang SC,sans-serif' font-weight='700'%3E%E8%B4%A2%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style.css?v=20261130c">
+  <link rel="stylesheet" href="css/style.css?v=20261130d">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
         <div class="app-icon" aria-hidden="true">财</div>
-        <div>
-          <div class="brand-name">来财</div>
+        <div class="brand-text">
+          <div class="brand-line">
+            <span class="brand-name">来财</span>
+            <button type="button" class="profile-pill" id="profileBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="profileMenu" title="切换企业档案">
+              <span id="profileName">—</span>
+              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
           <div class="brand-clock" id="clock">—</div>
         </div>
+        <div class="profile-menu" id="profileMenu" role="menu" aria-label="企业档案" hidden></div>
       </div>
       <div class="top-actions">
         <div class="segmented" id="modeSeg" role="radiogroup" aria-label="计算口径">
@@ -198,15 +205,24 @@
       <div class="sheet-error" id="sheetError" hidden></div>
       <div class="sheet-body" id="sheetBody"></div>
       <div class="sheet-foot">
-        <button type="button" class="link-btn danger" id="resetBtn">恢复默认设置</button>
-        <p>设置只存在这台设备的浏览器里，不会上传。</p>
+        <div class="foot-actions">
+          <button type="button" class="link-btn" id="dupBtn">复制这个档案</button>
+          <button type="button" class="link-btn" id="exportBtn">导出全部档案</button>
+          <button type="button" class="link-btn" id="importBtn">导入档案</button>
+          <input type="file" id="importFile" accept="application/json,.json" hidden>
+        </div>
+        <div class="foot-actions">
+          <button type="button" class="link-btn danger" id="resetBtn">恢复默认设置</button>
+          <button type="button" class="link-btn danger" id="delBtn">删除这个档案</button>
+        </div>
+        <p>档案只存在这台设备的浏览器里，不会上传。</p>
       </div>
     </form>
   </dialog>
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261130c"></script>
-  <script src="js/app.js?v=20261130c"></script>
+  <script src="js/salary.js?v=20261130d"></script>
+  <script src="js/app.js?v=20261130d"></script>
 </body>
 </html>

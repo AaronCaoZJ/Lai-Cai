@@ -29,8 +29,13 @@
   const dayDiff = (a, b) => Math.round((startOfDay(b) - startOfDay(a)) / 86400000);
   const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 
-  // ─── 设置 ──────────────────────────────────────────────────────────────────
-  const STORE_KEY = "laicai.settings.v1";
+  // ─── 设置与企业档案 ────────────────────────────────────────────────────────
+  // 存在 localStorage 的 laicai.v2 里：{ prefs: 显示偏好, active: 当前档案 id, profiles: [{ id, name, ...薪资设置 }] }。
+  // 每个档案一套薪资和发放规则；到手/税前、隐私、小组件、外观这些显示偏好所有档案共用。
+  // 旧版只有一套设置（laicai.settings.v1），第一次打开时迁成一个档案。
+  const STORE_KEY = "laicai.v2", OLD_KEY = "laicai.settings.v1";
+  const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto" };
+  const PREF_KEYS = Object.keys(PREF_DEFAULTS);
   const DEFAULTS = {
     gross: 30000, city: "shanghai", months: 13, perf: 2, split: false, bonus_mode: "auto",
     hf_ee: 7, hf_er: 7, supp: 0, special: 0,
@@ -38,22 +43,42 @@
     stock: 0, stock_multiple: 1, stock_cost: 0, stock_start: "", stock_grants: "", stock_deferred: false,
     work_start: "09:30", work_end: "18:30", lunch_start: "12:00", lunch_end: "13:30",
     workdays: [1, 2, 3, 4, 5], day_basis: "actual",
-    mode: "net", privacy: false, compact: false, theme: "auto",
   };
+  const PROFILE_KEYS = Object.keys(DEFAULTS).concat("name");
+  const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o && typeof o === "object" && k in o).map((k) => [k, o[k]]));
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const makeProfile = (name, settings) => Object.assign({ id: newId() }, DEFAULTS, pick(settings, Object.keys(DEFAULTS)), { name });
 
-  function loadState() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
-      return Object.assign({}, DEFAULTS, saved && typeof saved === "object" ? saved : {});
-    } catch (e) {
-      return Object.assign({}, DEFAULTS);
+  function readJSON(key) {
+    try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { return null; }
+  }
+  function loadStore() {
+    let st = readJSON(STORE_KEY);
+    if (!st || !Array.isArray(st.profiles) || !st.profiles.length) {
+      const old = readJSON(OLD_KEY) || {};
+      const p = makeProfile("我的公司", old);
+      st = { prefs: pick(old, PREF_KEYS), active: p.id, profiles: [p] };
     }
+    st.prefs = Object.assign({}, PREF_DEFAULTS, st.prefs);
+    st.profiles = st.profiles.map((p) => Object.assign({}, DEFAULTS, p, { id: p.id || newId(), name: String(p.name || "未命名") }));
+    if (!st.profiles.some((p) => p.id === st.active)) st.active = st.profiles[0].id;
+    return st;
   }
+  let store = loadStore();
+  const activeProfile = () => store.profiles.find((p) => p.id === store.active);
+  const compose = (prefs) => Object.assign({}, store.prefs, prefs || {}, activeProfile());
+
   function saveState() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 隐私模式等：不存也能用 */ }
+    for (const k of PREF_KEYS) {
+      if (k === "compact" && params.has("widget")) continue;   // 小组件窗口的紧凑模式不带回大窗口
+      store.prefs[k] = state[k];
+    }
+    Object.assign(activeProfile(), pick(state, PROFILE_KEYS));
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { /* 隐私模式等：不存也能用 */ }
   }
-  let state = loadState();
+  let state = compose();
   if (params.has("widget")) state.compact = true;   // lai_cai.py --widget 打开的小窗口
+  saveState();   // 旧版数据迁过来以后马上存成新格式
 
   // ─── 格式化 ────────────────────────────────────────────────────────────────
   const num = (v, d = 0) => (v === "" || v == null || isNaN(Number(v)) ? d : Number(v));
@@ -887,7 +912,107 @@
     applyChrome();
     if (opts.chromeOnly) { tick(true); return; }
     recompute();
+    renderProfiles();
     if (sheetBuilt) syncSheet();
+  }
+
+  // ─── 企业档案：切换、新建、复制、删除、导入导出 ──────────────────────────
+  // fresh：store 已经被改过（比如导入覆盖了当前档案），不要再把屏幕上的旧设置存回去
+  function activate(id, fresh) {
+    if (!fresh) saveState();
+    store.active = id;
+    state = compose(pick(state, PREF_KEYS));
+    if (params.has("widget")) state.compact = true;
+    saveState();
+    applyChrome();
+    recompute();
+    renderProfiles();
+    if (sheetBuilt) syncSheet();
+  }
+  function uniqueName(base) {
+    const names = new Set(store.profiles.map((p) => p.name));
+    if (!names.has(base)) return base;
+    for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
+  }
+  function createProfile(copy) {
+    saveState();
+    const p = copy ? makeProfile(uniqueName(`${state.name} 副本`), state) : makeProfile(uniqueName("新档案"), {});
+    store.profiles.push(p);
+    activate(p.id);
+    openSheet();
+    const name = $("f_name");
+    if (name) { name.focus(); name.select(); }
+  }
+  function deleteProfile() {
+    if (store.profiles.length < 2) { alert("至少要留一个档案。"); return; }
+    if (!confirm(`删除档案「${state.name}」？删除后找不回来。`)) return;
+    const prefs = pick(state, PREF_KEYS);
+    store.profiles = store.profiles.filter((p) => p.id !== store.active);
+    store.active = store.profiles[0].id;
+    state = compose(prefs);
+    saveState();
+    applyChrome();
+    recompute();
+    renderProfiles();
+    if (sheetBuilt) syncSheet();
+  }
+  function exportProfiles() {
+    saveState();
+    const data = { app: "laicai", version: 2, exported_at: new Date().toISOString(), profiles: store.profiles };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    const t = now();
+    a.href = URL.createObjectURL(blob);
+    a.download = `laicai-档案-${t.getFullYear()}${pad(t.getMonth() + 1)}${pad(t.getDate())}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+  }
+  function importProfiles(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      let data;
+      try { data = JSON.parse(reader.result); } catch (e) { alert("文件不是有效的 JSON。"); return; }
+      const list = Array.isArray(data) ? data : data && data.profiles;
+      if (!Array.isArray(list) || !list.length) { alert("文件里没有找到档案。"); return; }
+      saveState();
+      let added = 0, replaced = 0, first = null;
+      for (const raw of list) {
+        if (!raw || typeof raw !== "object") continue;
+        const name = String(raw.name || "导入的档案").slice(0, 40);
+        const same = store.profiles.find((p) => p.name === name);
+        if (same) { Object.assign(same, DEFAULTS, pick(raw, Object.keys(DEFAULTS))); replaced++; first = first || same.id; }
+        else { const p = makeProfile(name, raw); store.profiles.push(p); added++; first = first || p.id; }
+      }
+      if (!first) { alert("文件里没有找到档案。"); return; }
+      activate(first, true);
+      alert(`导入完成：新增 ${added} 个档案` + (replaced ? `，覆盖了 ${replaced} 个同名档案` : "") + "。");
+    };
+    reader.readAsText(file);
+  }
+
+  function renderProfiles() {
+    setText($("profileName"), state.name || "未命名");
+    const menu = $("profileMenu");
+    if (menu.hidden) return;
+    menu.innerHTML = store.profiles.map((p) => {
+      const cfg = S.CITIES[p.city] || S.CITIES.shanghai;
+      const on = p.id === store.active;
+      return `<button type="button" role="menuitemradio" aria-checked="${on}" data-id="${esc(p.id)}">` +
+        `<span class="pm-check" aria-hidden="true">${on ? "✓" : ""}</span>` +
+        `<span class="pm-text"><span class="pm-name">${esc(p.name)}</span>` +
+        `<span class="pm-sub">${cfg.name_cn} · <span class="pm-money">月薪 ${fmt0(num(p.gross))}</span> · ${num(p.months, 12)} 薪${num(p.perf) ? ` + ${num(p.perf)} 个月年终` : ""}</span></span></button>`;
+    }).join("") +
+      `<div class="pm-sep" role="separator"></div>` +
+      `<button type="button" role="menuitem" data-act="new"><span class="pm-check" aria-hidden="true">＋</span><span class="pm-text"><span class="pm-name">新建档案</span></span></button>` +
+      `<button type="button" role="menuitem" data-act="edit"><span class="pm-check" aria-hidden="true">⚙︎</span><span class="pm-text"><span class="pm-name">编辑当前档案…</span></span></button>`;
+  }
+  function toggleMenu(open) {
+    const menu = $("profileMenu"), btn = $("profileBtn");
+    open = open == null ? menu.hidden : open;
+    menu.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+    if (open) { renderProfiles(); const cur = menu.querySelector('[aria-checked="true"]'); if (cur) cur.focus(); }
   }
 
   // ─── 设置面板 ──────────────────────────────────────────────────────────────
@@ -895,6 +1020,9 @@
   const cityHasSupp = (s) => (S.CITIES[s.city] || {}).supp_max > 0;
   const hasLumpSetting = (s) => num(s.months) > 12 || num(s.perf) > 0;
   const FIELDS = [
+    { group: "档案", note: "每个档案一套薪资和发放规则，点左上角的档案名切换。档案只存在这台设备的浏览器里，换设备用下面的导出、导入。", items: [
+      { key: "name", label: "档案名称", hint: "比如公司名，只有你自己看得到", type: "text" },
+    ] },
     { group: "薪资", note: `年终奖、股票的单独计税政策执行到 ${S.POLICY_END}。${S.POLICY_END_YEAR} 年及以前，年终奖按上面选的方式计税（自动 = 单独计税和并入综合所得里取税少的）；${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。`, items: [
       { key: "gross", label: "税前月薪", type: "number", suffix: "元", min: 1 },
       { key: "city", label: "城市", type: "segmented", options: Object.entries(S.CITIES).map(([k, c]) => [k, c.name_cn]) },
@@ -955,6 +1083,8 @@
           h += `<span class="switch"><input id="f_${f.key}" type="checkbox" role="switch" data-key="${f.key}"><span></span></span>`;
         } else if (f.type === "segmented") {
           h += `<div class="segmented" role="radiogroup" id="f_${f.key}">${f.options.map(([v, l]) => `<button type="button" role="radio" data-key="${f.key}" data-val="${v}">${l}</button>`).join("")}</div>`;
+        } else if (f.type === "text") {
+          h += `<input id="f_${f.key}" type="text" data-key="${f.key}" maxlength="40" autocomplete="off">`;
         } else if (f.type === "time") {
           h += `<input id="f_${f.key}" type="time" data-key="${f.key}">`;
         } else if (f.type === "month") {
@@ -990,6 +1120,10 @@
     const f = FIELDS.flatMap((g) => g.items).find((x) => x.key === key);
     if (!f) return;
     if (f.type === "toggle") setState({ [key]: el.checked });
+    else if (f.type === "text") {
+      const v = el.value.trim();
+      if (v) setState({ [key]: v.slice(0, 40) });
+    }
     else if (f.type === "number") {
       if (el.value === "" && !["stock_start", "stock_grants"].includes(key)) return;
       setState({ [key]: el.value === "" ? "" : Number(el.value) });
@@ -1036,9 +1170,29 @@
   $("sheetBody").addEventListener("click", onSheetClick);
   $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) $("sheet").close(); });
   $("resetBtn").addEventListener("click", () => {
-    if (!confirm("恢复默认设置？月薪、发放规则等都会清掉。")) return;
-    state = Object.assign({}, DEFAULTS);
+    if (!confirm(`把档案「${state.name}」的设置恢复成默认？月薪、发放规则等都会清掉，名字保留。`)) return;
+    Object.assign(state, DEFAULTS);
     setState({});
+  });
+  $("dupBtn").addEventListener("click", () => createProfile(true));
+  $("delBtn").addEventListener("click", deleteProfile);
+  $("exportBtn").addEventListener("click", exportProfiles);
+  $("importBtn").addEventListener("click", () => $("importFile").click());
+  $("importFile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) importProfiles(f); e.target.value = ""; });
+  $("profileBtn").addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
+  $("profileMenu").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    toggleMenu(false);
+    if (b.dataset.id) { if (b.dataset.id !== store.active) activate(b.dataset.id); }
+    else if (b.dataset.act === "new") createProfile(false);
+    else if (b.dataset.act === "edit") openSheet();
+  });
+  document.addEventListener("click", (e) => {
+    if (!$("profileMenu").hidden && !e.target.closest("#profileMenu")) toggleMenu(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("profileMenu").hidden) { toggleMenu(false); $("profileBtn").focus(); }
   });
   document.addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1059,6 +1213,7 @@
 
   // ─── 启动 ──────────────────────────────────────────────────────────────────
   applyChrome();
+  renderProfiles();
   recompute();
   if (!model) openSheet();
   setInterval(tick, 100);

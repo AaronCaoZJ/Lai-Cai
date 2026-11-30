@@ -141,6 +141,39 @@ h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
   box-shadow: 0 2px 6px rgba(255, 94, 58, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .brand-name { font-weight: 600; font-size: 17px; letter-spacing: 0.02em; line-height: 1.2; }
+.brand { position: relative; }
+.brand-text { min-width: 0; }
+.brand-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.profile-pill {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 180px;
+  border: 0; cursor: pointer; padding: 2px 8px 2px 10px; border-radius: 999px;
+  background: var(--fill); color: var(--text); font-size: 12px; font-weight: 500; line-height: 1.5;
+  transition: background 0.2s;
+}
+.profile-pill:hover, .profile-pill[aria-expanded="true"] { background: var(--fill-2); }
+.profile-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-pill svg { width: 10px; height: 10px; flex: none; color: var(--text-2); }
+.profile-menu {
+  position: absolute; top: calc(100% + 10px); left: 0; z-index: 40;
+  width: 290px; max-width: calc(100vw - 32px); max-height: 60vh; overflow-y: auto;
+  padding: 6px; border-radius: 14px;
+  /* 不用毛玻璃：顶栏本身有 backdrop-filter，嵌在里面的菜单模糊不到顶栏外面的内容，会直接透出来 */
+  background: var(--card);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22), 0 0 0 0.5px var(--line);
+  animation: menuIn 0.18s var(--ease);
+}
+@keyframes menuIn { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.profile-menu button {
+  display: flex; align-items: flex-start; gap: 8px; width: 100%; text-align: left;
+  border: 0; background: transparent; cursor: pointer; padding: 7px 10px; border-radius: 9px; color: var(--text);
+}
+.profile-menu button:hover, .profile-menu button:focus-visible { background: var(--accent); color: #fff; outline: none; }
+.profile-menu button:hover .pm-sub, .profile-menu button:focus-visible .pm-sub { color: rgba(255, 255, 255, 0.8); }
+.pm-check { width: 16px; flex: none; font-size: 13px; line-height: 20px; text-align: center; }
+.pm-text { display: flex; flex-direction: column; min-width: 0; }
+.pm-name { font-size: 14px; font-weight: 500; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-sub { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-sep { height: 1px; background: var(--line); margin: 5px 8px; }
 .brand-clock { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .top-actions { display: flex; align-items: center; gap: 6px; }
 
@@ -435,6 +468,9 @@ details[open] .chev { transform: rotate(-135deg); }
 .sheet-body { overflow-y: auto; padding: 8px 16px 8px; -webkit-overflow-scrolling: touch; }
 .sheet-foot { padding: 4px 16px 18px; text-align: center; }
 .sheet-foot p { margin: 6px 0 0; font-size: 12px; color: var(--text-3); }
+.foot-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; }
+.row-ctl input[type="text"] { font: inherit; font-size: 15px; color: var(--text); background: transparent; border: 0; text-align: right; width: 180px; padding: 6px 0; }
+.row-ctl input[type="text"]:focus { outline: none; color: var(--accent); }
 .group-title { font-size: 13px; color: var(--text-2); text-transform: uppercase; margin: 18px 16px 6px; letter-spacing: 0.02em; }
 .group { background: var(--card); border-radius: 12px; overflow: hidden; }
 .group-note { font-size: 12px; color: var(--text-3); margin: 6px 16px 0; }
@@ -507,6 +543,9 @@ body.private .chart .axis.y,
 body.private table.data td,
 body.private .ring-legend b#ringV3 { filter: blur(9px); transition: filter 0.3s; }
 body.private .tooltip { display: none; }
+body.private #profileName,
+body.private .profile-menu [data-id] .pm-name,
+body.private .profile-menu .pm-money { filter: blur(6px); }
 
 body.compact .page > :not(.hero):not(.banner) { display: none; }
 body.compact .page { max-width: 760px; }
@@ -537,6 +576,8 @@ body.compact .top-actions .segmented { display: inline-flex; }
   #compactBtn { display: none; }
 }
 @media (max-width: 420px) {
+  .brand-name { display: none; }
+  .profile-pill { max-width: 112px; }
   .brand-clock .wk, .brand-clock .yr { display: none; }
   .top-actions { gap: 2px; }
   .icon-btn { width: 30px; height: 30px; }
