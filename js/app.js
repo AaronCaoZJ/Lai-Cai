@@ -104,7 +104,6 @@
   const num = (v, d = 0) => (v === "" || v == null || isNaN(Number(v)) ? d : Number(v));
   const fmt0 = (v) => Math.round(v).toLocaleString("en-US");
   const fmt2 = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const fmt4 = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
   const yuan = (v) => "¥" + fmt0(v);
   const wan = (v) => (Math.abs(v) >= 10000 ? (v / 10000).toFixed(Math.abs(v) >= 1e6 ? 0 : 1) + " 万" : fmt0(v));
   const pct = (v, d = 1) => (v * 100).toFixed(d) + "%";
@@ -492,11 +491,16 @@
   }
 
   // ─── 数字滚轮 ──────────────────────────────────────────────────────────────
+  // 滚动数字。rate = 每秒增加多少：某一位每秒变超过 1.5 次就不做滚动动画（直接换），免得糊成一片
   class Odometer {
-    constructor(el) { this.el = el; this.sig = null; this.cols = []; }
-    set(str) {
+    constructor(el) { this.el = el; this.sig = null; this.cols = []; this.rate = null; }
+    set(str, rate = 0) {
       const sig = str.replace(/\d/g, "0");
-      if (sig !== this.sig) this.build(str, sig);
+      if (sig !== this.sig) { this.build(str, sig); this.rate = null; }
+      if (rate !== this.rate) {
+        this.rate = rate;
+        for (const c of this.cols) c.col.classList.toggle("fast", rate / c.place > 1.5);
+      }
       let k = 0;
       for (const ch of str) {
         if (/\d/.test(ch)) {
@@ -511,17 +515,20 @@
       this.el.textContent = "";
       this.cols = [];
       const dot = str.indexOf(".");
+      const intEnd = dot >= 0 ? dot : str.length;
       [...str].forEach((ch, i) => {
         const dec = dot >= 0 && i > dot;
         if (/\d/.test(ch)) {
+          // 这一位代表多少钱：小数点后第 k 位 = 10^-k，整数部分按右边还有几位数字算
+          const place = dec ? Math.pow(10, -(i - dot)) : Math.pow(10, str.slice(i + 1, intEnd).replace(/\D/g, "").length);
           const col = document.createElement("span");
-          col.className = "odo-col" + (dec ? " odo-dec" : "") + (dec && i >= str.length - 2 ? " fast" : "");
+          col.className = "odo-col" + (dec ? " odo-dec" : "");
           const strip = document.createElement("span");
           strip.className = "odo-strip";
           for (let n = 0; n < 10; n++) { const s = document.createElement("span"); s.textContent = n; strip.appendChild(s); }
           col.appendChild(strip);
           this.el.appendChild(col);
-          this.cols.push({ strip, d: null });
+          this.cols.push({ col, strip, d: null, place });
         } else {
           const s = document.createElement("span");
           s.className = "odo-static" + (dec || ch === "." ? " odo-dec" : "");
@@ -592,7 +599,7 @@
     setText($("heroLabel"), model.sg
       ? `今日已赚 · 折人民币${model.preview ? "（实习预演）" : ""}`
       : `今日已赚 · ${MODE_LABEL[mode]}${model.preview ? "（入职预演）" : ""}`);
-    odo.set(fmt4(snap.today(mode)));
+    odo.set(fmt2(snap.today(mode)), snap.wd && snap.st === "work" ? snap.perSec(mode) : 0);   // 到分就够了
 
     const perSec = snap.perSec(mode);
     const dayFull = snap.daily(mode);

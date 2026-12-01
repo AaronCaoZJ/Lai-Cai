@@ -60,7 +60,11 @@ const close = (page) => page.context().close();
 test("渲染：桌面浅色、深色和手机都正常，没有横向溢出", async () => {
   for (const [vp, scheme] of [[{ width: 1280, height: 900 }, "light"], [{ width: 1280, height: 900 }, "dark"], [{ width: 390, height: 844 }, "light"]]) {
     const p = await open({ vp, scheme });
-    assert.match(await p.locator("#odometer").getAttribute("aria-label"), /^\d[\d,]*\.\d{4}$/);
+    assert.match(await p.locator("#odometer").getAttribute("aria-label"), /^\d[\d,]*\.\d{2}$/, "只显示到分");
+    // 上班中每秒几分钱：分那一位跳得快，直接换；角和元照常滚动
+    const fast = await p.evaluate(() => [...document.querySelectorAll("#odometer .odo-col")].map((c) => c.classList.contains("fast")));
+    assert.deepEqual(fast.slice(-2), [false, true]);
+    assert.ok(!fast.slice(0, -1).some(Boolean));
     assert.match(await text(p, "tYear"), /¥/);
     assert.equal(await p.locator("#monthlyChart .axis.x text").count(), 12);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
