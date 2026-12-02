@@ -251,6 +251,22 @@ LAICAI_USERS = "Aaron, friend"
     assert.deepEqual(await info(A), { name: "本地档案", gross: 41000, synced: false });
     assert.equal(await A.evaluate(() => !!(localStorage.getItem("laicai.session") || localStorage.getItem("laicai.v2.account"))), false);
   });
+  step("市场估值：主站转发蛋卷的指数估值，只接受 GET，第二次走缓存；页面上的估值表能用它画出来", async () => {
+    const url = `http://127.0.0.1:${PORT}/api/laicai/market/valuation`;
+    const r = await fetch(url);
+    assert.equal(r.status, 200, "要能连上 danjuanfunds.com");
+    const j = await r.json();
+    assert.deepEqual(j.items.map((x) => x.name), ["沪深300", "中证500", "创业板指", "科创50", "中证红利", "恒生指数", "恒生科技", "标普500", "纳指100"]);
+    for (const x of j.items) {
+      assert.ok(x.pe > 0 && x.pe_pct >= 0 && x.pe_pct <= 100 && /^\d{4}-\d\d-\d\d$/.test(x.as_of), JSON.stringify(x));
+    }
+    assert.equal((await fetch(url, { method: "POST" })).status, 405);
+    const t0 = Date.now(); assert.equal((await fetch(url)).status, 200); assert.ok(Date.now() - t0 < 1000, "第二次没走缓存");
+    const P = await device("市场");
+    await P.click(".tabs-top [data-view=market]");
+    await P.waitForFunction(() => document.querySelectorAll("#mkVal tbody tr").length === 9, null, { timeout: 60000 });
+    await P.context().close();
+  });
 
   let failed = 0;
   for (const s of steps) {

@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261201c">
+  <link rel="stylesheet" href="css/style.css?v=20261202a">
 </head>
 <body>
   <header class="topbar">
@@ -33,6 +33,11 @@
         </div>
         <div class="profile-menu" id="profileMenu" role="menu" aria-label="企业档案" hidden></div>
       </div>
+      <!-- 两个入口：收入（下面的看板）和市场（js/market.js）。手机上这一组在屏幕底部（.tabs-bottom） -->
+      <nav class="tabs tabs-top" aria-label="入口">
+        <button type="button" data-view="income" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><span>收入</span></button>
+        <button type="button" data-view="market" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg><span>市场</span></button>
+      </nav>
       <div class="top-actions">
         <div class="segmented" id="modeSeg" role="radiogroup" aria-label="计算口径">
           <button type="button" data-mode="net" role="radio" title="扣掉五险一金和个税，实际打到卡里的工资（快捷键 1）">到手</button>
@@ -48,6 +53,10 @@
       </div>
     </div>
   </header>
+  <nav class="tabs tabs-bottom" aria-label="入口">
+    <button type="button" data-view="income" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><span>收入</span></button>
+    <button type="button" data-view="market" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg><span>市场</span></button>
+  </nav>
 
   <main class="page" id="page">
     <div class="banner" id="banner" hidden></div>
@@ -216,6 +225,64 @@
     <footer class="foot" id="foot"></footer>
   </main>
 
+  <!-- 市场：公开数据的「体温计」，只解释、不推荐。数据和规则在 js/market.js -->
+  <main class="page market" id="marketPage" aria-label="市场" hidden>
+    <section class="mk-hero" aria-label="市场体温">
+      <div class="hero-glow" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="mk-hero-top">
+        <span class="mk-hero-label">市场体温</span>
+        <span class="mk-status"><span id="mkStatus">正在取数…</span><button type="button" class="mk-refresh" id="mkRefresh" title="重新取数" aria-label="重新取数"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button></span>
+      </div>
+      <h2 class="mk-hero-title">三地股市贵不贵</h2>
+      <p class="mk-hero-sub">看市盈率在它自己近 10 年里的位置：越靠右，比过去越贵；左边 20% 以内算便宜，右边 20% 以内算偏贵。</p>
+      <div class="mk-temps" id="mkTemps"><p class="mk-loading">正在取数…</p></div>
+      <ul class="mk-lines" id="mkLines"></ul>
+    </section>
+
+    <section class="mk-sec" aria-labelledby="mkIdxTitle">
+      <div class="mk-sec-head"><h2 id="mkIdxTitle">今天的指数</h2><p class="card-sub" id="mkIdxNote"></p></div>
+      <div class="mk-idxs" id="mkIndices"><p class="mk-loading">正在取数…</p></div>
+    </section>
+
+    <section class="mk-sec" aria-labelledby="mkValTitle">
+      <div class="mk-sec-head"><h2 id="mkValTitle">股票贵不贵</h2><p class="card-sub">市盈率 = 股价 ÷ 每股一年赚的钱，相当于「按现在的利润，多少年回本」。不同指数之间不能直接比（科技公司天生比银行高），要和它自己的过去比。</p></div>
+      <div class="mk-two">
+        <div class="card mk-valcard" id="mkVal"><p class="mk-loading">正在取数…</p></div>
+        <div id="mkErp"></div>
+      </div>
+    </section>
+
+    <section class="mk-sec" aria-labelledby="mkRateTitle">
+      <div class="mk-sec-head"><h2 id="mkRateTitle">钱松不松</h2><p class="card-sub">利率是钱的价格。钱便宜时，资金更愿意去股市；钱贵时，存款和债券更有吸引力，股票的估值容易被压。</p></div>
+      <div class="mk-grid" id="mkRates"><p class="mk-loading">正在取数…</p></div>
+    </section>
+
+    <section class="mk-sec" aria-labelledby="mkEcoTitle">
+      <div class="mk-sec-head"><h2 id="mkEcoTitle">经济冷不冷</h2><p class="card-sub">工厂有没有订单、物价涨得快不快。都是每月公布一次，卡片上写的是数据所属的月份。</p></div>
+      <h3 class="mk-sub">中国</h3>
+      <div class="mk-grid" id="mkEcoCn"><p class="mk-loading">正在取数…</p></div>
+      <h3 class="mk-sub">美国</h3>
+      <div class="mk-grid" id="mkEcoUs"><p class="mk-loading">正在取数…</p></div>
+    </section>
+
+    <section class="mk-sec" aria-labelledby="mkOutTitle">
+      <div class="mk-sec-head"><h2 id="mkOutTitle">汇率、油价和情绪</h2></div>
+      <div class="mk-grid" id="mkOut"><p class="mk-loading">正在取数…</p></div>
+    </section>
+
+    <section class="card mk-glossary" aria-labelledby="mkGloTitle">
+      <h2 id="mkGloTitle">怎么读这一页</h2>
+      <dl>
+        <dt>同比</dt><dd>和去年同一个月比。CPI 同比 0.7%，就是东西比去年同月贵了 0.7%。</dd>
+        <dt>分位</dt><dd>现在的数字比过去多少时间高。分位 70%，就是过去 10 年里有 70% 的时间比现在低，现在算偏高。</dd>
+        <dt>百分点</dt><dd>两个百分数之差的单位。利率从 1.5% 涨到 2.0%，是涨了 0.5 个百分点，不是 0.5%。</dd>
+        <dt>股息率</dt><dd>一年的分红 ÷ 股价，类似存款利息。</dd>
+        <dt>蓝色和橙色</dt><dd>蓝色表示数字在低处，橙色表示在高处。高低不等于好坏，好坏要看指标，写在每张卡片的「现在」里。</dd>
+      </dl>
+      <p class="mk-disclaimer">这一页只解释公开数据是什么意思，不预测涨跌，也不给买卖建议。数字来自腾讯行情、东方财富数据中心和蛋卷基金，每张卡片都写了日期；周末和节假日显示最近一个交易日的数。</p>
+    </section>
+  </main>
+
   <dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
     <form method="dialog" class="sheet-inner" id="sheetForm" novalidate>
       <div class="sheet-head">
@@ -262,9 +329,10 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261201c"></script>
-  <script src="js/icons.js?v=20261201c"></script>
-  <script src="js/sync.js?v=20261201c"></script>
-  <script src="js/app.js?v=20261201c"></script>
+  <script src="js/salary.js?v=20261202a"></script>
+  <script src="js/icons.js?v=20261202a"></script>
+  <script src="js/sync.js?v=20261202a"></script>
+  <script src="js/market.js?v=20261202a"></script>
+  <script src="js/app.js?v=20261202a"></script>
 </body>
 </html>

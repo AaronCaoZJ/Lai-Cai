@@ -13,6 +13,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { startServer, ROOT } = require("./server");
+const { routeMarket } = require("./market-fixtures");
 
 const NOW = "2026-11-30T15:05:39";   // 周一下午，上海默认档案
 const tests = [];
@@ -21,7 +22,7 @@ let browser, server;
 
 // 打开看板。profiles / prefs 写进 localStorage（只在这个页面第一次加载时写，刷新后保留页面自己存的）
 async function open(opts = {}) {
-  const { now = NOW, profiles, prefs, oldSettings, vp, scheme = "light", fx = 5.5, fxDown = false, sw = false, sub = "" } = opts;
+  const { now = NOW, profiles, prefs, oldSettings, vp, scheme = "light", fx = 5.5, fxDown = false, sw = false, sub = "", hash = "", market = {} } = opts;
   const ctx = await browser.newContext({ viewport: vp || { width: 1280, height: 900 }, colorScheme: scheme, acceptDownloads: true });
   await ctx.route(/open\.er-api\.com|frankfurter/, (route) => {
     if (fxDown) return route.abort();
@@ -31,6 +32,8 @@ async function open(opts = {}) {
       body: JSON.stringify(er ? { result: "success", rates: { CNY: fx }, time_last_update_unix: 1796000000 } : { rates: { CNY: fx }, date: "2026-11-30" }),
     });
   });
+  // 「市场」页的行情和宏观接口一律用假数据（tests/ui/market-fixtures.js），不连外网
+  const hits = await routeMarket(ctx, market);
   const seed = {};
   if (profiles || prefs) seed["laicai.v2"] = JSON.stringify({ prefs: prefs || {}, active: (profiles || [{ id: "a" }])[0].id, profiles: profiles || [{ id: "a", name: "测试" }] });
   if (oldSettings) seed["laicai.settings.v1"] = JSON.stringify(oldSettings);
@@ -44,8 +47,9 @@ async function open(opts = {}) {
   page.on("pageerror", (e) => page.errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/net::ERR_|Failed to load resource/.test(m.text())) page.errors.push(m.text()); });
   page.on("dialog", (d) => { page.lastDialog = d.message(); d.accept(); });
-  await page.goto(`${server.url}${sub}/index.html?now=${now}${sw ? "" : "&nosw"}`);
+  await page.goto(`${server.url}${sub}/index.html?now=${now}${sw ? "" : "&nosw"}${hash}`);
   await page.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  page.hits = hits;
   return page;
 }
 const text = (page, id) => page.evaluate((id) => document.getElementById(id).innerText.replace(/\s+/g, " ").trim(), id);
@@ -339,6 +343,113 @@ test("离线可用：挂在 /Lai-Cai/ 下，装好缓存后断网刷新照常打
     return r;
   });
   assert.deepEqual(bypass, ["走了网络", "走了网络", "走了网络"]);
+  noErrors(p); await close(p);
+});
+
+
+// ─── 市场 ────────────────────────────────────────────────────────────────────
+const marketReady = (p) => p.waitForFunction(() => /更新于/.test(document.getElementById("mkStatus").textContent), null, { timeout: 20000 });
+const cardText = (p, title) => p.evaluate((t) => {
+  const c = [...document.querySelectorAll("#marketPage .mk-card")].find((c) => c.querySelector("h3").textContent === t);
+  return c ? c.innerText.replace(/\s+/g, " ") : "（没有这张卡片）";
+}, title);
+test("市场：入口切换、三地估值温度、指数、各指标的数字和「现在」的说法", async () => {
+  const p = await open();
+  assert.equal(await p.evaluate(() => document.body.dataset.view), "income");
+  assert.equal(await p.locator("#marketPage").isVisible(), false);
+  await p.click(".tabs-top [data-view=market]");
+  await marketReady(p);
+  assert.equal(await p.locator("#page").isVisible(), false);
+  assert.equal(await p.locator("#modeSeg").isVisible(), false, "市场页不显示收入的口径切换");
+  assert.equal(await p.locator(".tabs-top [data-view=market]").getAttribute("aria-current"), "page");
+  assert.match(await p.locator("#mkStatus").innerText(), /^更新于 \d\d:\d\d$/);
+  // 主卡：三地估值温度
+  const temps = await p.$$eval("#mkTemps .mk-temp", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
+  assert.deepEqual(temps, ["A 股 沪深 300 · 13.6 倍 中等 70%", "港股 恒生指数 · 10.2 倍 中等 43%", "美股 标普 500 · 22.9 倍 中等 25%"]);
+  const lines = await text(p, "mkLines");
+  assert.match(lines, /中国 10 年国债 1\.50%，接近近 10 年最低；美国 5\.00%，接近近 10 年最高，美联储还在加息/);
+  assert.match(lines, /中国工厂在收缩（PMI 49\.4），物价偏低（CPI 0\.7%）；美国工厂在扩张（PMI 55\.4），物价偏高（CPI 3\.7%）/);
+  assert.match(lines, /人民币今年对美元升值约 5\.3%；布伦特原油 96\.3 美元\/桶，偏高/);
+  // 指数：今年涨跌从去年最后一个交易日算
+  const idx = await p.$$eval("#mkIndices .mk-idx", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
+  assert.equal(idx.length, 8);
+  assert.match(idx[1], /^沪深300 A股 4,100\.00 今日 −0\.15% 今年 \+2\.5%/);
+  assert.match(idx[6], /^标普500 美股 7,404\.20 今日 \+0\.81% 今年 \+8\.2%/);
+  // 估值表：9 个指数，分位和说法；短历史的注明起始年份
+  const rows = await p.$$eval("#mkVal tbody tr", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
+  assert.equal(rows.length, 9);
+  assert.match(rows[2], /^创业板指 28\.0 倍 8% 便宜 1\.26%$/);
+  assert.match(rows[3], /^科创50（2019 年起） 103\.9 倍 78% 中等/);
+  assert.match(rows[4], /^中证红利 9\.3 倍 88% 偏贵 4\.43%$/);
+  assert.match(await cardText(p, "股票和国债比，哪个回报高"), /5\.83 个百分点.*沪深 300 每 100 元赚 7\.33 元，国债每年 1\.50%/);
+  // 各指标卡片
+  assert.match(await cardText(p, "中国 10 年国债利率"), /很低 .*1\.50 %.*现在：接近近 10 年最低。钱很便宜/);
+  assert.match(await cardText(p, "贷款市场报价利率（1 年期 LPR）"), /现在：自 2025 年 5 月下调到 3\.00% 以来没有变过/);
+  assert.match(await cardText(p, "活钱增长（M1 同比）"), /活钱偏少 .*现在：活钱增长比总的钱（M2）慢 2\.7 个百分点/);
+  assert.match(await cardText(p, "美联储利率（上限）"), /在收紧 .*现在：2026 年 9 月加息到 4\.00%（之前 3\.75%）/);
+  assert.match(await cardText(p, "制造业 PMI"), /小幅收缩 .*49\.4 2026 年 11 月.*现在：低于 50，已经连续 2 个月收缩/);
+  assert.match(await cardText(p, "工厂出厂价（PPI 同比）"), /涨得快 .*它比居民物价（0\.7%）高出 5\.0 个百分点/);
+  assert.match(await cardText(p, "美国失业率"), /4\.1 % 2026 年 11 月 · 当月新增就业 16\.5 万人.*半年前是 4\.3%，在下降/);
+  assert.match(await cardText(p, "美元兑人民币"), /人民币升值 .*6\.6500.*今年 −5\.0%.*升值约 5\.3%/);
+  assert.match(await cardText(p, "借钱买 A 股的规模（融资余额）"), /情绪热 .*2\.19 万亿元.*占流通市值 2\.45%.*接近近 10 年最高/);
+  // 「高了、低了」默认收起，点开能看
+  const how = p.locator(".mk-card:has(h3:text-is('工厂出厂价（PPI 同比）')) details");
+  await how.locator("summary").click();
+  assert.match(await how.innerText(), /高了：看原因/);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
+  // 刷新后还在市场页；切回收入、刷新后在收入页；网址 #market 直接打开市场页
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal(await p.evaluate(() => document.body.dataset.view), "market");
+  await p.click(".tabs-top [data-view=income]");
+  assert.equal(await p.locator("#page").isVisible(), true);
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal(await p.evaluate(() => document.body.dataset.view), "income");
+  noErrors(p); await close(p);
+  const q = await open({ hash: "#market", scheme: "dark" });
+  await marketReady(q);
+  assert.equal(await q.locator("#marketPage").isVisible(), true);
+  noErrors(q); await close(q);
+});
+
+test("市场：手机上入口在底部；估值接口挂了只影响估值；5 分钟内重开不重复请求，点刷新才重取", async () => {
+  const p = await open({ vp: { width: 390, height: 844 }, market: { valuationDown: true } });
+  assert.equal(await p.locator(".tabs-top").isVisible(), false);
+  assert.equal(await p.locator(".tabs-bottom").isVisible(), true);
+  await p.click(".tabs-bottom [data-view=market]");
+  await marketReady(p);
+  assert.match(await text(p, "mkVal"), /指数估值暂时取不到/);
+  assert.match(await text(p, "mkTemps"), /指数估值暂时取不到/);
+  assert.match(await text(p, "mkStatus"), /有 1 项暂时取不到最新的/);
+  assert.ok(await p.locator("#mkRates .mk-card").count() >= 5, "利率卡片没出来");
+  assert.equal(await p.locator("#mkIndices .mk-idx").count(), 8);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
+  // 底部的入口不挡内容：页面最后一块能滚到入口上方
+  await p.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  const [lastBottom, barTop] = await p.evaluate(() => [document.querySelector(".mk-glossary").getBoundingClientRect().bottom, document.querySelector(".tabs-bottom").getBoundingClientRect().top]);
+  assert.ok(lastBottom <= barTop, `最后一块被底部入口挡住：${lastBottom} > ${barTop}`);
+  const before = Object.assign({}, p.hits);
+  await p.click(".tabs-bottom [data-view=income]");
+  await p.click(".tabs-bottom [data-view=market]");
+  await p.waitForTimeout(500);
+  assert.deepEqual(p.hits, before, "5 分钟内重开又请求了");
+  await p.click("#mkRefresh");
+  await marketReady(p);
+  await p.waitForFunction(() => !/正在更新/.test(document.getElementById("mkStatus").textContent));
+  assert.ok(p.hits.qt > before.qt && p.hits.dc > before.dc, "点刷新没有重取");
+  noErrors(p); await close(p);
+});
+
+test("市场：断网时用上次存下的数字，并说明不是最新的", async () => {
+  const p = await open({ hash: "#market" });
+  await marketReady(p);
+  const ctx = p.context();
+  await ctx.unrouteAll();
+  await ctx.route(/qt\.gtimg\.cn|ifzq\.gtimg\.cn|eastmoney\.com|market\/valuation|er-api|frankfurter/, (r) => r.abort());
+  await p.click("#mkRefresh");
+  await p.waitForFunction(() => /更新于/.test(document.getElementById("mkStatus").textContent) && !/正在/.test(document.getElementById("mkStatus").textContent));
+  assert.match(await text(p, "mkStatus"), /有 6 项暂时取不到最新的/);
+  assert.equal(await p.locator("#mkIndices .mk-idx").count(), 8, "旧数字没用上");
+  assert.match(await text(p, "mkVal"), /暂时取不到最新的，用的是上次的/);
   noErrors(p); await close(p);
 });
 

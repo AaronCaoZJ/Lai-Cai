@@ -2005,6 +2005,26 @@
     }).observe($("monthlyChart"));
   }
 
+  // ─── 两个入口：收入（这个看板）和市场（js/market.js） ───────────────────────
+  // 记住上次看的是哪个；网址带 #market / #income 时按网址来。手机上入口在屏幕底部，电脑上在顶栏。
+  function setView(v, initial) {
+    if (v !== "market") v = "income";
+    document.body.dataset.view = v;
+    $("page").hidden = v !== "income";
+    $("marketPage").hidden = v !== "market";
+    for (const b of document.querySelectorAll(".tabs [data-view]")) b.setAttribute("aria-current", b.dataset.view === v ? "page" : "false");
+    try { localStorage.setItem("laicai.view", v); } catch (e) { /* 记不住也没关系 */ }
+    if (v === "market" && window.LaiCaiMarket) window.LaiCaiMarket.show();
+    if (!initial) window.scrollTo(0, 0);
+  }
+  for (const nav of document.querySelectorAll(".tabs")) {
+    nav.addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
+  }
+  let firstView = "income";
+  try { firstView = localStorage.getItem("laicai.view") || "income"; } catch (e) { /* 默认收入 */ }
+  if (location.hash === "#market" || location.hash === "#income") firstView = location.hash.slice(1);
+  setView(firstView, true);
+
   // ─── 启动 ──────────────────────────────────────────────────────────────────
   applyChrome();
   renderProfiles();
@@ -2040,5 +2060,5 @@
   if (params.has("settings")) openSheet();
 
   // 调试 / 测试用
-  window.LaiCai = { get model() { return model; }, snapshot: () => model && snapshot(model, now()), setState, checkUpdate };
+  window.LaiCai = { get model() { return model; }, snapshot: () => model && snapshot(model, now()), setState, checkUpdate, setView };
 })();

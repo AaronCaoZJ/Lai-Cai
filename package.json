@@ -6,7 +6,8 @@
     "test": "npm run test:parity && npm run test:ui",
     "test:parity": "python3 tests/parity.py",
     "test:ui": "node tests/ui/run.js",
-    "test:sync": "node tests/sync/run.js"
+    "test:sync": "node tests/sync/run.js",
+    "test:market-live": "node tests/market/live.js"
   },
   "devDependencies": {
     "playwright": "1.63.0"
