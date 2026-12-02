@@ -998,9 +998,15 @@ body.compact .top-actions .segmented { display: inline-flex; }
   :root:not([data-theme="light"]) .tabs-top button[aria-current="page"] { background: #636366; }
 }
 .tabs-bottom { display: none; }
+/* 顶栏分三栏，左右等宽：入口永远在正中，切到「市场」时两边藏掉的按钮不会把它挤偏 */
+.topbar-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.top-actions { justify-self: end; }
+/* 页面长短不同时，滚动条出现或消失不让内容左右晃 */
+html { scrollbar-gutter: stable; }
 body[data-view="market"] #modeSeg, body[data-view="market"] #privacyBtn, body[data-view="market"] #profileBtn { display: none; }
 @media (max-width: 720px) {
   .tabs-top { display: none; }
+  .topbar-inner { grid-template-columns: minmax(0, 1fr) auto; }
   .tabs-bottom {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; border-radius: 0; gap: 0;
     padding: 4px max(12px, env(safe-area-inset-left)) calc(4px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-right));

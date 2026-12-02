@@ -357,8 +357,15 @@ test("市场：入口切换、三地估值温度、指数、各指标的数字�
   const p = await open();
   assert.equal(await p.evaluate(() => document.body.dataset.view), "income");
   assert.equal(await p.locator("#marketPage").isVisible(), false);
+  // 入口在顶栏正中，切换前后位置不变（两边藏掉的按钮不会把它挤偏）
+  const tabsAt = () => p.evaluate(() => { const t = document.querySelector(".tabs-top").getBoundingClientRect(), b = document.querySelector(".topbar-inner").getBoundingClientRect();
+    return [Math.round(t.left), Math.round(t.left + t.width / 2 - (b.left + b.width / 2))]; });
+  const tabsBefore = await tabsAt();
+  assert.equal(tabsBefore[1], 0, "入口不在正中");
+  await p.evaluate(() => scrollTo(0, 600));
   await p.click(".tabs-top [data-view=market]");
   await marketReady(p);
+  assert.deepEqual(await tabsAt(), tabsBefore, "切换后入口位置变了");
   assert.equal(await p.locator("#page").isVisible(), false);
   assert.equal(await p.locator("#modeSeg").isVisible(), false, "市场页不显示收入的口径切换");
   assert.equal(await p.locator(".tabs-top [data-view=market]").getAttribute("aria-current"), "page");
@@ -416,8 +423,12 @@ test("市场：入口切换、三地估值温度、指数、各指标的数字�
   // 刷新后还在市场页；切回收入、刷新后在收入页；网址 #market 直接打开市场页
   await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
   assert.equal(await p.evaluate(() => document.body.dataset.view), "market");
+  await p.evaluate(() => scrollTo(0, 300));
   await p.click(".tabs-top [data-view=income]");
   assert.equal(await p.locator("#page").isVisible(), true);
+  await p.click(".tabs-top [data-view=market]");
+  assert.equal(await p.evaluate(() => scrollY), 300, "切回市场没回到原来的位置");
+  await p.click(".tabs-top [data-view=income]");
   await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
   assert.equal(await p.evaluate(() => document.body.dataset.view), "income");
   noErrors(p); await close(p);
