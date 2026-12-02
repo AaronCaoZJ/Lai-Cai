@@ -392,6 +392,22 @@ test("市场：入口切换、三地估值温度、指数、各指标的数字�
   assert.match(await cardText(p, "美国失业率"), /4\.1 % 2026 年 11 月 · 当月新增就业 16\.5 万人.*半年前是 4\.3%，在下降/);
   assert.match(await cardText(p, "美元兑人民币"), /人民币升值 .*6\.6500.*今年 −5\.0%.*升值约 5\.3%/);
   assert.match(await cardText(p, "借钱买 A 股的规模（融资余额）"), /情绪热 .*2\.19 万亿元.*占流通市值 2\.45%.*接近近 10 年最高/);
+  // 同一行的卡片：数字、位置条、「现在」、来源、卡片底部都在同一高度（每张卡固定 8 块 + subgrid）
+  const misaligned = await p.evaluate(() => {
+    const bad = [];
+    for (const g of document.querySelectorAll(".mk-grid")) {
+      const rows = {};
+      for (const c of g.querySelectorAll(":scope > .mk-card")) (rows[Math.round(c.getBoundingClientRect().top)] ||= []).push(c);
+      for (const cs of Object.values(rows)) {
+        const ys = cs.map((c) => [".mk-value", ".mk-gslot", ".mk-now", ".mk-src"].map((q) => Math.round(c.querySelector(q).getBoundingClientRect().top)).concat(Math.round(c.getBoundingClientRect().bottom)).join("/"));
+        if (new Set(ys).size > 1) bad.push(cs.map((c) => c.querySelector("h3").textContent).join("、") + "：" + ys.join(" ≠ "));
+      }
+    }
+    return bad;
+  });
+  assert.deepEqual(misaligned, [], "同一行的卡片没对齐");
+  assert.match(await cardText(p, "布伦特原油"), /今日最低 94\.62 今天的区间里的位置 最高 96\.55/);
+  assert.match(await cardText(p, "美联储利率（上限）"), /的时间比现在低/);
   // 「高了、低了」默认收起，点开能看
   const how = p.locator(".mk-card:has(h3:text-is('工厂出厂价（PPI 同比）')) details");
   await how.locator("summary").click();

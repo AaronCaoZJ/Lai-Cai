@@ -147,7 +147,7 @@
       return {
         idx,
         fx: { last: fxLast, chg: num(fx[13]), date: fx[21] || (fxRows ? fxRows[fxRows.length - 1][0] : ""), ...(fxRows ? stats(fxRows, fxLast) : {}) },
-        oil: { last: num(oil[0]), chg: num(oil[1]), prev: num(oil[7]), date: oil[12] || "", time: oil[6] || "" },
+        oil: { last: num(oil[0]), chg: num(oil[1]), hi: num(oil[4]), lo: num(oil[5]), prev: num(oil[7]), date: oil[12] || "", time: oil[6] || "" },
         stale: !!q.stale,
       };
     },
@@ -179,7 +179,7 @@
         const [pmi, cpi, ppi, money, lpr] = await Promise.all([
           month("RPT_ECONOMY_PMI", "MAKE_INDEX"), month("RPT_ECONOMY_CPI", "NATIONAL_SAME"), month("RPT_ECONOMY_PPI", "BASE_SAME"),
           month("RPT_ECONOMY_CURRENCY_SUPPLY", "CURRENCY_SAME,BASIC_CURRENCY_SAME"),
-          dc("RPTA_WEB_RATE", { columns: "TRADE_DATE,LPR1Y,LPR5Y", sort: "TRADE_DATE", size: 60 }).then((r) => r.data),
+          dc("RPTA_WEB_RATE", { columns: "TRADE_DATE,LPR1Y,LPR5Y", sort: "TRADE_DATE", size: 130 }).then((r) => r.data),
         ]);
         const s = (rows, k, dk = "REPORT_DATE") => rows.filter((r) => num(r[k]) !== null).map((r) => [ymd(r[dk]), num(r[k])]);
         return { pmi: s(pmi, "MAKE_INDEX"), cpi: s(cpi, "NATIONAL_SAME"), ppi: s(ppi, "BASE_SAME"), m1: s(money, "CURRENCY_SAME"), m2: s(money, "BASIC_CURRENCY_SAME"), lpr: s(lpr, "LPR1Y", "TRADE_DATE"), lpr5: s(lpr, "LPR5Y", "TRADE_DATE") };
@@ -214,29 +214,30 @@
 
   // ─── 画 ───────────────────────────────────────────────────────────────────
   // 一张指标卡。o: { title, plain, value, unit, date, note, gauge:{pct,lo,hi,loTxt,hiTxt}, level, word, now, high, low, src }
+  // 每张卡固定 8 块（标题、说明、数字、日期、位置条、现在、高低说明、来源），没有的块留空：
+  // 同一行的卡片用 CSS subgrid 共用这 8 行的行高，数字、位置条、「现在」在同一高度上，卡片底部也对齐。
   function card(o) {
     const c = h("article", "mk-card");
     c.dataset.level = o.level || "mid";
     const head = h("div", "mk-card-head");
     head.append(h("h3", null, o.title));
     if (o.word) head.append(h("span", "mk-badge", o.word));
-    c.append(head);
-    if (o.plain) c.append(h("p", "mk-plain", o.plain));
     const v = h("div", "mk-value");
     v.append(h("b", null, o.value));
     if (o.unit) v.append(h("small", null, o.unit));
-    c.append(v);
-    c.append(h("div", "mk-date", [o.date, o.note].filter(Boolean).join(" · ")));
-    if (o.gauge && o.gauge.pct !== null && o.gauge.pct !== undefined) c.append(gauge(o.gauge));
-    if (o.now) { const p = h("p", "mk-now"); p.append(h("b", null, "现在："), o.now); c.append(p); }
+    const slot = h("div", "mk-gslot");
+    if (o.gauge && o.gauge.pct !== null && o.gauge.pct !== undefined) slot.append(gauge(o.gauge));
+    const now = h("p", "mk-now");
+    if (o.now) now.append(h("b", null, "现在："), o.now);
+    let how = h("div", "mk-how");
     if (o.high || o.low) {
-      const d = h("details", "mk-how");
-      d.append(h("summary", null, "高了、低了分别说明什么"));
-      if (o.high) { const p = h("p"); p.append(h("b", null, "高了："), o.high); d.append(p); }
-      if (o.low) { const p = h("p"); p.append(h("b", null, "低了："), o.low); d.append(p); }
-      c.append(d);
+      how = h("details", "mk-how");
+      how.append(h("summary", null, "高了、低了分别说明什么"));
+      if (o.high) { const p = h("p"); p.append(h("b", null, "高了："), o.high); how.append(p); }
+      if (o.low) { const p = h("p"); p.append(h("b", null, "低了："), o.low); how.append(p); }
     }
-    if (o.src) c.append(h("div", "mk-src", "来源：" + o.src));
+    c.append(head, h("p", "mk-plain", o.plain || ""), v, h("div", "mk-date", [o.date, o.note].filter(Boolean).join(" · ")),
+      slot, now, how, h("div", "mk-src", o.src ? "来源：" + o.src : ""));
     return c;
   }
   function gauge(g) {
@@ -254,9 +255,17 @@
   function fail(el, what) {
     el.replaceChildren(h("p", "mk-fail", `${what}暂时取不到，稍后会自动再试。`));
   }
+  // 序列（新→旧）在近 10 年里的位置；历史不满 10 年的（比如 LPR 2019 年才改革）写从哪年起
   const seriesGauge = (series, v, fmt, unit = "") => {
+    series = series.filter((r) => r[0] >= yearsAgo(series[0][0], 10));
     const vals = series.map((r) => r[1]);
-    return { pct: rank(vals, v), loTxt: `最低 ${fmt(Math.min(...vals))}${unit}`, hiTxt: `最高 ${fmt(Math.max(...vals))}${unit}` };
+    const oldest = series[series.length - 1][0];
+    const span = (Date.parse(series[0][0]) - Date.parse(oldest)) / (365.25 * 86400e3);
+    const pct = rank(vals, v);
+    return {
+      pct, loTxt: `最低 ${fmt(Math.min(...vals))}${unit}`, hiTxt: `最高 ${fmt(Math.max(...vals))}${unit}`,
+      label: `${span >= 9.5 ? "近 10 年" : `${oldest.slice(0, 4)} 年以来`} ${Math.round(pct)}% 的时间比现在低`,
+    };
   };
 
   // 指数行情
@@ -376,6 +385,7 @@
         title: "贷款市场报价利率（1 年期 LPR）",
         plain: "银行给最好的客户贷款的利率，企业贷款、消费贷都参照它（房贷看 5 年期）。每月 20 日公布。",
         value: f(v, 2), unit: "%", date: `${md(d)}公布 · 5 年期 ${f(C.lpr5[0] ? C.lpr5[0][1] : null, 2)}%`,
+        gauge: seriesGauge(C.lpr, v, (x) => f(x, 2), "%"),
         level: "mid", word: ch && ch.to < ch.from ? "上次是下调" : ch ? "上次是上调" : "",
         now: ch ? `自 ${ym(ch.date)}${ch.to < ch.from ? "下调" : "上调"}到 ${f(ch.to, 2)}% 以来没有变过。${ch.to < ch.from ? "降息让贷款更便宜，是在鼓励借钱消费和投资。" : ""}` : "近几年没有变化。",
         high: "贷款贵，企业和个人借钱的意愿会下降。",
@@ -417,7 +427,7 @@
       cards.push(card({
         title: "美联储利率（上限）",
         plain: "美国的基准利率。美联储加息是给经济「踩刹车」（压通胀），降息是「踩油门」（救经济）。",
-        value: f(v, 2), unit: "%", date: ym(d),
+        value: f(v, 2), unit: "%", date: ym(d), gauge: seriesGauge(U.fed, v, (x) => f(x, 2), "%"),
         level: ch && ch.to > ch.from ? "high" : ch && ch.to < ch.from ? "low" : "mid",
         word: ch && ch.to > ch.from ? "在收紧" : ch && ch.to < ch.from ? "在放松" : "",
         now: ch ? `${ym(ch.date)}${ch.to > ch.from ? "加息" : "降息"}到 ${f(ch.to, 2)}%（之前 ${f(ch.from, 2)}%）。${ch.to > ch.from ? "加息让全球的钱变贵，美元走强，对股市估值不利。" : "降息让钱变便宜，通常对股市有利，但如果是因为经济变差而降息，就要另当别论。"}` : "",
@@ -541,6 +551,8 @@
         title: "布伦特原油",
         plain: "国际油价的主要参考，单位是美元/桶。",
         value: f(o.last, 2), unit: "美元/桶", date: `${md(o.date)} ${o.time} · 今日 ${pctTxt(o.chg, 2)}`,
+        // 取不到油价的历史（腾讯、东方财富都没有能在浏览器里直接读的），只能画今天的区间
+        gauge: o.hi !== null && o.lo !== null && o.hi > o.lo ? { pct: ((o.last - o.lo) / (o.hi - o.lo)) * 100, loTxt: `今日最低 ${f(o.lo, 2)}`, hiTxt: `最高 ${f(o.hi, 2)}`, label: "今天的区间里的位置" } : null,
         level: o.last > 90 ? "high" : o.last < 60 ? "low" : "mid", word: o.last > 90 ? "偏高" : o.last < 60 ? "偏低" : "中等",
         now: o.last > 90 ? "油价偏高：石油公司赚钱；航空、化工、运输等用油大户成本上升；还会推高物价，让央行更难降息。" : o.last < 60 ? "油价偏低：用油的行业成本低，通胀压力小；石油公司利润下滑。" : "油价在常见区间（60–90 美元）。",
         high: "石油公司赚钱，用油的行业成本上升，通胀压力变大。", low: "用油的行业受益，通胀压力小，石油公司利润下滑。",
