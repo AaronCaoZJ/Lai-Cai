@@ -95,7 +95,7 @@ test("状态：上班前、午休、上班、下班、周末、晚饭", async ()
 });
 
 // ─── 法定节假日 ──────────────────────────────────────────────────────────────
-test("法定节假日：放假不计薪、调休上班、假期倒计时、可以关掉、新加坡不套用", async () => {
+test("法定节假日：放假不计薪、调休上班、假期倒计时、可以关掉、新加坡不套用中国的", async () => {
   let p = await open({ now: "2026-10-01T10:00:00" });
   let s = await snap(p);
   assert.equal(s.label, "国庆假期");
@@ -346,6 +346,104 @@ test("离线可用：挂在 /Lai-Cai/ 下，装好缓存后断网刷新照常打
   noErrors(p); await close(p);
 });
 
+
+// ─── 日历 ────────────────────────────────────────────────────────────────────
+const cal = (p) => p.evaluate(() => ({
+  week: document.getElementById("calWeekText").innerText,
+  strip: [...document.querySelectorAll("#calWeek li")].map((li) => li.dataset.s),
+  stats: document.getElementById("calStats").innerText.replace(/\s+/g, " "),
+  title: document.getElementById("calTitle").innerText,
+}));
+const day = (p, date) => p.evaluate((d) => {
+  const c = document.querySelector(`.cal-day[data-date="${d}"]`);
+  return c ? { kind: c.dataset.kind, done: c.hasAttribute("data-done"), sub: c.querySelector(".cal-sub").innerText, badge: (c.querySelector(".cal-badge") || {}).innerText || "",
+    other: (c.querySelector(".cal-o") || {}).innerText || "", tag: c.tagName } : null;
+}, date);
+test("日历：本周已上班、本月和今年的工作日、年假余额、下一个假期；翻月看放假和补班、发薪日", async () => {
+  const p = await open({ now: "2026-12-04T15:00:00", profiles: [{ id: "a", name: "x", annual_leave: 10, leaves: { "2026-12-01": "annual" } }] });
+  let c = await cal(p);
+  assert.equal(c.title, "2026 年 12 月");
+  assert.equal(c.week, "本周已上班 3 天，今天是这周最后一天班（上班中）");
+  assert.deepEqual(c.strip, ["done", "leave", "done", "done", "today", "rest", "rest"]);
+  assert.match(c.stats, /本月工作日 已上 2 \/ 共 22 天 · 请假 1 天/);
+  assert.match(c.stats, /2026 年年假 已休 1 天 · 还剩 9 天（共 10 天）/);
+  assert.match(c.stats, /下一个法定假期 元旦 · 1 月 1 日起连休 3 天 · 还有 28 天/);
+  assert.deepEqual(await day(p, "2026-12-01"), { kind: "leave", done: false, sub: "年假", badge: "假", other: "", tag: "BUTTON" });
+  assert.equal((await day(p, "2026-12-03")).done, true);
+  assert.equal((await day(p, "2026-12-07")).done, false);
+  assert.equal((await day(p, "2026-12-05")).tag, "DIV", "周末不能点");
+  // 请假的日子不算工作日：看板「本月第几个工作日」跟着变
+  assert.equal((await snap(p)).wdMonth, 22);
+  // 下班以后今天算上完
+  const q = await open({ now: "2026-12-04T19:00:00" });
+  assert.equal((await cal(q)).week, "本周已上班 5 天，这周的班上完了");
+  await close(q);
+  // 翻到 11 月：发薪日；10 月：国庆放假、10 月 10 日补班
+  await p.click("#calPrev");
+  assert.equal((await day(p, "2026-11-10")).sub, "发薪");
+  assert.equal(await p.locator("#calToday").isVisible(), true);
+  await p.click("#calPrev");
+  assert.deepEqual(await day(p, "2026-10-01"), { kind: "holiday", done: false, sub: "国庆", badge: "休", other: "", tag: "DIV" });
+  assert.deepEqual(await day(p, "2026-10-10"), { kind: "work", done: true, sub: "补班", badge: "班", other: "", tag: "BUTTON" });
+  // 翻月时日历高度不变（固定 6 行）
+  const h1 = await p.locator("#calGrid").boundingBox();
+  await p.click("#calPrev");
+  assert.equal((await p.locator("#calGrid").boundingBox()).height, h1.height);
+  await p.click("#calToday");
+  assert.equal((await cal(p)).title, "2026 年 12 月");
+  assert.equal(await p.locator("#calToday").isVisible(), false);
+  noErrors(p); await close(p);
+});
+
+test("日历：点工作日请假（连续几个工作日、跳过周末），看板跟着变、刷新还在、整段取消；新加坡公共假期和叠加显示", async () => {
+  let p = await open({ now: "2026-12-04T15:00:00", profiles: [{ id: "a", name: "x", annual_leave: 5 }] });
+  await p.click('.cal-day[data-date="2026-12-10"]');
+  assert.equal(await p.locator("#calPop").isVisible(), true);
+  await p.click("#calPop [data-act=plus]"); await p.click("#calPop [data-act=plus]");
+  assert.match(await p.locator("#calPop").innerText(), /请假\s*−?\s*3\s*\+?\s*个工作日\s*到 12 月 14 日/);
+  await p.click('#calPop [data-leave="annual"]');
+  assert.equal(await p.locator("#calPop").isVisible(), false);
+  for (const d of ["2026-12-10", "2026-12-11", "2026-12-14"]) assert.equal((await day(p, d)).kind, "leave", d);
+  assert.equal((await day(p, "2026-12-12")).kind, "rest");
+  assert.match((await cal(p)).stats, /已休 0 天 · 已安排 3 天 · 还剩 2 天（共 5 天）/);
+  assert.match((await cal(p)).stats, /下一次请假 12 月 10 日起年假 3 天 · 还有 6 天/);
+  assert.equal((await snap(p)).wdMonth, 20);
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal((await day(p, "2026-12-11")).kind, "leave", "刷新后请假没了");
+  await p.click('.cal-day[data-date="2026-12-11"]');
+  await p.click("#calPop [data-act=clearRun]");
+  for (const d of ["2026-12-10", "2026-12-11", "2026-12-14"]) assert.equal((await day(p, d)).kind, "work", d);
+  // 今天请病假：看板显示「病假中」，今天不计薪；点外面关掉小窗
+  await p.click('.cal-day[data-date="2026-12-04"]');
+  await p.click('#calPop [data-leave="sick"]');
+  const s = await snap(p);
+  assert.equal(s.label, "病假中"); assert.equal(s.today, 0);
+  assert.equal(await text(p, "evWeekendLabel"), "病假中");
+  await p.click('.cal-day[data-date="2026-12-08"]');
+  await p.click("#calTitle");
+  assert.equal(await p.locator("#calPop").isVisible(), false);
+  noErrors(p); await close(p);
+
+  // 新加坡：国庆日落在周日，周一补假；叠加中国的法定假日
+  p = await open({ now: "2026-08-10T11:00:00", profiles: [{ id: "a", name: "实习", region: "sg", sg_gross: 3000 }] });
+  assert.equal((await snap(p)).label, "国庆日假期");
+  assert.deepEqual(await day(p, "2026-08-10"), { kind: "holiday", done: false, sub: "国庆日补假", badge: "休", other: "", tag: "DIV" });
+  assert.match((await cal(p)).stats, /下一个公共假期 屠妖节 · 11 月 7 日起连休 3 天/);
+  await p.click(".cal-other");
+  for (let i = 0; i < 2; i++) await p.click("#calNext");
+  assert.deepEqual(await day(p, "2026-10-01"), { kind: "work", done: false, sub: "", badge: "", other: "中 · 国庆", tag: "BUTTON" });
+  noErrors(p); await close(p);
+  p = await open({ now: "2027-02-08T10:00:00", profiles: [{ id: "a", name: "实习", region: "sg", sg_gross: 3000 }] });
+  assert.equal((await snap(p)).label, "农历新年假期");
+  await close(p);
+
+  // 手机：本周在最上面，没有横向溢出
+  p = await open({ now: "2026-12-04T15:00:00", vp: { width: 390, height: 844 } });
+  const [weekTop, gridTop] = await p.evaluate(() => [document.getElementById("calWeek").getBoundingClientRect().top, document.getElementById("calGrid").getBoundingClientRect().top]);
+  assert.ok(weekTop < gridTop, "手机上本周应该在月历上面");
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
+  noErrors(p); await close(p);
+});
 
 // ─── 市场 ────────────────────────────────────────────────────────────────────
 const marketReady = (p) => p.waitForFunction(() => /更新于/.test(document.getElementById("mkStatus").textContent), null, { timeout: 20000 });
