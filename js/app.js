@@ -1604,29 +1604,46 @@
     renderSavChange(series, B, cm);
     renderSavMix(br, B, curs, mixed);
 
-    // 账户：按类别分组，组头写这一类的合计和占比；欠款单独一组。点一行展开这个账户的明细（单独更新、补记、走势）
+    // 账户：一类一块。块头写这一类的合计、占总资产几成（下面一根细条），块里每个账户两行：
+    // 上面名字 / 余额，下面货币、利率 / 折合主货币和占比；欠款单独一块。点一行展开明细（单独更新、补记、走势）
     if (savOpen && !S.accounts.some((a) => a.id === savOpen)) savOpen = null;
     const groups = SAV_GROUPS.map((g) => ({ key: g.key, name: g.name, color: g.color, list: br.accs.filter((x) => x.b >= 0 && savGroup(x.a.kind) === g) }))
       .concat([{ key: "debt", name: "负债", color: "var(--sav-debt)", list: br.accs.filter((x) => x.b < 0) }])
       .filter((g) => g.list.length);
     groups.forEach((g) => { g.sum = g.list.reduce((t, x) => t + x.b, 0); g.list.sort((a, b) => Math.abs(b.b) - Math.abs(a.b)); });
     groups.sort((a, b) => (a.key === "debt") - (b.key === "debt") || b.sum - a.sum);
-    const showHeads = groups.length > 1;
     const row = ({ a, b }) => {
-      const open = a.id === savOpen, lastK = Object.keys(a.history).sort().pop();
-      const tag = [showHeads ? "" : SAV_KINDS[a.kind], a.cur !== "CNY" ? CUR[a.cur].name : ""].filter(Boolean).join(" · ");   // 分了组就不再写类型
+      const open = a.id === savOpen, ks = Object.keys(a.history).sort(), lastK = ks[ks.length - 1], prevK = ks[ks.length - 2], debt = a.kind === "debt";
+      // 左边小字：外币折合多少、利率、好久没记；右边小字：比上一次记录多了少了（欠款写多欠 / 还了）
+      // 放不下的整项不显示（不截半个词），所以要紧的放前面：好久没记、外币折合、利率
+      const meta = [lastK && lastK < cm ? `上次 ${ymLabel(lastK)}` : "", a.cur !== B ? `<span class="money">≈ ${money(b, B)}</span>` : "", a.rate > 0 ? `利率 ${+a.rate.toFixed(3)}%` : ""]
+        .filter(Boolean).map((x) => `<span>${x}</span>`).join("");
+      let chg = "";
+      if (prevK) {
+        const d = a.history[lastK] - a.history[prevK], when = monthsBetween(prevK, lastK) === 1 ? "较上月" : `较 ${ymLabel(prevK)}`;
+        chg = !d ? `${when}没变` : debt ? `${when}${d < 0 ? "多欠" : "还了"} <span class="money">${money(Math.abs(d), a.cur)}</span>` : `${when} <span class="money">${signCur(d, a.cur)}</span>`;
+        chg = `<span class="sav-chg" data-dir="${!d ? "flat" : (d > 0) !== debt ? "up" : "down"}">${chg}</span>`;
+      }
+      const ch = Array.from(a.name.trim())[0] || "账";
       return `<li class="sav-acc${open ? " open" : ""}" data-id="${esc(a.id)}"><button type="button" class="sav-acc-row" aria-expanded="${open}">` +
-        `<span class="sav-an">${esc(a.name)}</span><span class="sav-kind"${tag ? "" : " hidden"}>${tag}</span>` +
-        `<span class="sav-rate">${a.rate > 0 ? `年利率 ${+a.rate.toFixed(3)}%` : ""}</span>` +
-        `<span class="sav-amt"><b class="money">${money(a.amount, a.cur)}</b>${a.cur !== B ? `<small class="money">约 ${money(b, B)}</small>` : ""}</span>` +
-        `<span class="sav-share">${b > 0 ? pctOf(b, br.assets) : ""}</span>` +
-        `<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>` +
+        `<span class="sav-av" data-ch="${esc(/[a-z]/i.test(ch) ? ch.toUpperCase() : ch)}" aria-hidden="true"></span>` +
+        `<span class="sav-an">${esc(a.name)}</span><b class="sav-amt money">${money(a.amount, a.cur)}</b>` +
+        `<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>` +
+        `<span class="sav-l2"><span class="sav-meta">${meta}</span><span class="sav-side">${chg}</span></span></button>` +
         (open ? savAccountDetail(a, cm, lastK) : "") + `</li>`;
     };
-    setHTML($("savAccounts"), groups.map((g) =>
-      (showHeads ? `<li class="sav-ghead" id="savg-${g.key}"><i style="background:${g.color}"></i><span>${g.name}</span>` +
-        `<b class="money">${money(g.key === "debt" ? g.sum : g.sum, B)}</b><em>${g.key === "debt" ? "" : pctOf(g.sum, br.assets)}</em></li>` : "") +
-      g.list.map(row).join("")).join(""));
+    // 桌面上分左右两列：按顺序放进当前矮的那一列（块头算 2.5 行），手机上按 order 排回原来的顺序
+    const cols = [[], []], h = [0, 0];
+    groups.forEach((g, i) => { const c = h[1] < h[0] ? 1 : 0; cols[c].push([g, i]); h[c] += 2.5 + g.list.length; });
+    const block = ([g, i]) => {
+      const debt = g.key === "debt", share = debt ? 0 : g.sum / br.assets;
+      return `<div class="sav-grp" id="savg-${g.key}" style="--gc:${g.color};order:${i}">` +
+        `<div class="sav-grp-head"><i></i><span class="sav-grp-n">${g.name}</span><span class="sav-grp-c">${g.list.length} 个账户</span>` +
+        `<b class="sav-grp-sum money">${money(g.sum, B)}</b></div>` +
+        (debt ? "" : `<div class="sav-grp-bar"><span><i style="width:${(Math.max(share, 0.004) * 100).toFixed(1)}%"></i></span><em>${pctOf(g.sum, br.assets)}</em></div>`) +
+        `<ul class="sav-grp-list">${g.list.map(row).join("")}</ul></div>`;
+    };
+    setHTML($("savAccounts"), cols.filter((c) => c.length).map((c) => `<div class="sav-gcol">${c.map(block).join("")}</div>`).join(""));
 
     // 每月合计（只读；旧版留下的合计可以删）
     setHTML($("savHistory"), `<table class="data sav-hist"><thead><tr><th>月份</th><th class="num">合计</th><th class="num">存下</th><th></th></tr></thead><tbody>` +
@@ -1717,7 +1734,7 @@
     savFlowData = { nodes, br, B };
     drawSavFlow();
     setHTML($("savCats"), dim === "acc" ? "" : nodes.map((n) =>
-      `<${dim === "group" ? `button type="button" data-g="${n.key}"` : "div"} class="sav-cat"><span class="sav-cat-k"><i style="background:${n.color}"></i>${n.name}<em>${pctOf(n.v, br.assets)}</em></span>` +
+      `<${dim === "group" ? `button type="button" data-g="${n.key}"` : "div"} class="sav-cat" style="--gc:${n.color}"><span class="sav-cat-k"><i></i>${n.name}<em>${pctOf(n.v, br.assets)}</em></span>` +
       `<b class="money">${money(n.v, B)}</b>${n.small ? `<small class="money">${n.small}</small>` : ""}</${dim === "group" ? "button" : "div"}>`).join(""));
     $("savCats").hidden = dim === "acc";
     const fx = $("savFx");

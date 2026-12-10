@@ -523,7 +523,7 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   assert.equal(await text(p, "savCats"), "新元 52% ¥55,000 S$10,000 人民币 48% ¥50,000");   // 大的在前
   await p.click("#savDim [data-dim=group]");
   const rows = async () => (await p.locator("#savAccounts .sav-acc-row").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
-  assert.deepEqual(await rows(), ["DBS 活钱 · 新元 S$10,000 约 ¥55,000 52%", "银行卡 活钱 年利率 1.5% ¥50,000 48%"]);
+  assert.deepEqual(await rows(), ["DBS S$10,000 ≈ ¥55,000", "银行卡 ¥50,000 利率 1.5%"]);
   // 每个账户单独补记 11 月 → 看出 12 月存了多少、按这个速度哪个月到目标
   const addMonth = async (name, k, v) => {
     const acc = p.locator(".sav-acc", { hasText: name });
@@ -603,7 +603,18 @@ test("存款：分类、负债和应收；变化卡每一类多了少了；资�
   await p.click("#savDim [data-dim=group]");
   await p.click('#savCats [data-g="other"]');           // 点一类：跳到账户列表里这一组
   assert.ok(await p.evaluate(() => document.getElementById("savg-other").classList.contains("flash")));
-  assert.match(await text(p, "savAccounts"), /负债 −¥6,300 信用卡 −¥6,300/);
+  assert.match(await text(p, "savAccounts"), /负债 1 个账户 −¥6,300 信用卡 −¥6,300 较上月多欠 ¥2,100/);
+  // 账户一类一块：块头写几个账户、合计、占比；手机上一列，按合计从大到小，负债在最后
+  const blocks = () => p.evaluate(() => [...document.querySelectorAll("#savAccounts .sav-grp")]
+    .map((b) => ({ id: b.id, top: Math.round(b.getBoundingClientRect().top), left: Math.round(b.getBoundingClientRect().left) }))
+    .sort((a, b) => a.top - b.top || a.left - b.left));
+  assert.deepEqual((await blocks()).map((b) => b.id), ["savg-fixed", "savg-current", "savg-invest", "savg-other", "savg-debt"]);
+  assert.match(await p.locator("#savg-current .sav-grp-head").innerText(), /活钱\s*2 个账户\s*¥99,550/);
+  assert.equal(await p.locator("#savg-current .sav-grp-bar em").innerText(), "31%");
+  assert.match(await text(p, "savAccounts"), /招行卡 ¥55,000 较上月 \+¥7,000 DBS S\$8,100 ≈ ¥44,550 较上月 \+S\$500/);
+  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#savg-current .sav-av"), "::before").content), '"招"', "账户前面是首字图标");
+  const rowH = await p.evaluate(() => [...document.querySelectorAll(".sav-acc-row")].map((r) => Math.round(r.getBoundingClientRect().height)));
+  assert.equal(new Set(rowH).size, 1, `账户每一行一样高：${rowH}`);
   // 手机上「更新余额」常驻在底部；改的时候变成「保存」。信用卡的欠款显示成正数
   assert.equal(await p.locator("#savEditBtn").isVisible(), false);
   assert.equal(await p.locator("#savCta").isVisible(), true);
@@ -621,6 +632,8 @@ test("存款：分类、负债和应收；变化卡每一类多了少了；资�
 
   p = await open({ now: "2026-12-10T15:00:00", savings, hash: "#savings" });
   assert.equal(await p.locator("#savCta").isVisible(), false, "桌面上不要底部大按钮");
+  const desk = await p.evaluate(() => [...document.querySelectorAll("#savAccounts .sav-grp")].map((b) => Math.round(b.getBoundingClientRect().left)));
+  assert.equal(new Set(desk).size, 2, "桌面上账户分左右两列");
   assert.equal(await p.locator("#savEditBtn").isVisible(), true);
   noErrors(p); await close(p);
 });

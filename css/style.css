@@ -1456,7 +1456,6 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-base { stroke: var(--line); }
 .sav-bars .up { fill: var(--s-hf); }
 .sav-bars .down { fill: var(--s-tax); }
-.sav-accounts { list-style: none; margin: 8px 0 0; padding: 0; }
 .sav-hero .sav-upd { margin-left: 10px; font-size: var(--fs-md); color: rgba(245, 245, 247, 0.5); }
 .sav-hero .sav-nudge { display: inline-block; font-size: var(--fs-md); padding: 3px 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); color: rgba(245, 245, 247, 0.85); }
 .sav-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
@@ -1505,25 +1504,43 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-cats::-webkit-scrollbar { display: none; }
 .sav-cat {
   flex: 1 0 136px; scroll-snap-align: start; display: grid; gap: 2px; text-align: left; font: inherit; color: inherit;
-  background: var(--card-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gc) 18%, var(--card)), color-mix(in srgb, var(--gc) 8%, var(--card)));
+  border: 1px solid color-mix(in srgb, var(--gc) 30%, transparent); border-radius: 14px; padding: 10px 12px;
 }
-button.sav-cat { cursor: pointer; }
-button.sav-cat:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+button.sav-cat { cursor: pointer; transition: border-color 0.15s; }
+button.sav-cat:hover { border-color: var(--gc); }
 .sav-cat-k { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); color: var(--text-2); white-space: nowrap; }
-.sav-cat-k i, .sav-ghead i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.sav-cat-k i { width: 10px; height: 10px; border-radius: 3px; flex: none; background: var(--gc); }
 .sav-cat-k em { font-style: normal; margin-left: auto; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .sav-cat > b { font-family: var(--font-num); font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 .sav-cat small { font-size: var(--fs-xs); color: var(--text-3); }
 .sav-mix-card .sav-fx { margin: 10px 0 0; }
-/* 账户列表的组头 */
-.sav-ghead { display: flex; align-items: center; gap: 8px; padding: 14px 0 4px; font-size: var(--fs-md); font-weight: 600; color: var(--text-2); border-top: 1px solid var(--line); border-radius: 8px; }
-.sav-ghead:first-child { border-top: 0; padding-top: 4px; }
-.sav-ghead b { margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; }
-.sav-ghead em { font-style: normal; font-weight: 400; width: 3em; margin-right: 30px; text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.sav-ghead + .sav-acc { border-top: 0; }
-.sav-ghead.flash { animation: sav-flash 1.4s var(--ease); }
-@keyframes sav-flash { 0%, 35% { background: color-mix(in srgb, var(--accent) 14%, transparent); } 100% { background: transparent; } }
-body.private .sav-flow .sf-m, body.private .sav-cat > b, body.private .sav-ghead b { filter: blur(8px); }
+/* 账户：一类一块（块头：类名、几个账户、合计，下面一根占比细条；块里每个账户两行，金额一列右对齐） */
+.sav-accounts { margin: 14px 0 0; display: flex; flex-direction: column; gap: 12px; }
+.sav-gcol { display: contents; }
+@media (min-width: 900px) {
+  .sav-accounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .sav-gcol { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+}
+.sav-grp {
+  --gt: color-mix(in srgb, var(--gc) 9%, var(--card));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gc) 20%, var(--card)) 0, var(--gt) 96px) var(--gt);
+  border: 1px solid color-mix(in srgb, var(--gc) 30%, transparent); border-radius: 18px; padding: 14px 16px 4px; scroll-margin: 90px;
+}
+.sav-grp.flash { animation: sav-flash 1.4s var(--ease); }
+@keyframes sav-flash { 0%, 35% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--gc) 45%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+.sav-grp-head { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.sav-grp-head > i { width: 12px; height: 12px; border-radius: 4px; background: var(--gc); flex: none; }
+.sav-grp-n { font-size: var(--fs-lg); font-weight: 600; }
+.sav-grp-c { font-size: var(--fs-sm); color: var(--text-2); }
+.sav-grp-sum { margin-left: auto; font-family: var(--font-num); font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.sav-grp-bar { display: flex; align-items: center; gap: 10px; margin: 9px 0 2px; }
+.sav-grp-bar span { flex: 1; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--gc) 20%, transparent); overflow: hidden; }
+.sav-grp-bar span i { display: block; height: 100%; border-radius: inherit; background: var(--gc); }
+.sav-grp-bar em { font-style: normal; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+.sav-grp-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.sav-grp .sav-acc { border-top-color: color-mix(in srgb, var(--gc) 22%, transparent); }
+body.private .sav-flow .sf-m, body.private .sav-cat > b, body.private .sav-grp-sum { filter: blur(8px); }
 .sav-cta { display: none; }
 .sav-sub { font-size: var(--fs-md); color: var(--text-2); margin: -2px 0 8px; }
 .sav-sub b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1531,27 +1548,39 @@ body.private .sav-flow .sf-m, body.private .sav-cat > b, body.private .sav-ghead
 .sav-acc { border-top: 1px solid var(--line); }
 .sav-acc-row {
   width: 100%; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto 3em 18px; gap: 12px; align-items: center; padding: 10px 0; font-size: var(--fs-md);
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 16px; grid-template-areas: "i n a c" "i l l c"; column-gap: 10px; row-gap: 3px; align-items: baseline;
+  padding: 11px 8px; margin: 0 -8px; border-radius: 12px; transition: background 0.15s;
 }
-.sav-acc-row:hover .sav-an { color: var(--accent); }
-.sav-acc-row .chev { width: 16px; height: 16px; color: var(--text-3); transition: transform 0.2s var(--ease); }
+.sav-acc-row:hover { background: color-mix(in srgb, var(--gc, var(--accent)) 8%, transparent); }
+.sav-acc-row:active { background: color-mix(in srgb, var(--gc, var(--accent)) 14%, transparent); }
+.sav-av {
+  grid-area: i; align-self: center; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center;
+  background: var(--gc, var(--accent)); color: #fff; font-size: var(--fs-lg); font-weight: 600; line-height: 1;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+}
+.sav-av::before { content: attr(data-ch); }   /* 首字只是图标，不算进文字 */
+.sav-an { grid-area: n; font-size: var(--fs-lg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sav-amt { grid-area: a; justify-self: end; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sav-l2 { grid-area: l; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--fs-sm); line-height: 1.35; color: var(--text-3); }
+/* 左边小字一行：放不下的项整项挤到第二行，被藏起来 */
+.sav-meta { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; height: 1.35em; overflow: hidden; }
+.sav-meta > span { white-space: nowrap; }
+.sav-meta > span + span::before { content: "·"; display: inline-block; width: 1.1em; text-align: center; }
+.sav-side { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sav-chg[data-dir="up"] .money, .sav-chg[data-dir="down"] .money { color: var(--text-2); font-weight: 600; }
+.sav-acc-row .chev { grid-area: c; align-self: center; width: 16px; height: 16px; color: var(--text-3); transition: transform 0.2s var(--ease); }
 .sav-acc.open .sav-acc-row .chev { transform: rotate(180deg); }
-.sav-amt { display: grid; justify-items: end; line-height: 1.25; }
-.sav-amt b { font-variant-numeric: tabular-nums; font-weight: 600; }
-.sav-amt small { font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
-.sav-detail { background: var(--card-2); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; display: grid; gap: 10px; }
+.sav-detail { background: var(--card); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; display: grid; gap: 10px; }
 .sav-d-now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: var(--fs-md); color: var(--text-2); }
 .sav-d-now .sav-in { width: 11em; }
 .sav-spark { width: 100%; height: 44px; }
 .sav-spark polyline { fill: none; stroke: var(--s-hf); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .sav-detail .sav-hist { margin: 0; }
+.sav-detail .sav-hist th, .sav-detail .sav-hist td { white-space: nowrap; }
 .sav-detail .sav-add { margin: 0; }
 .sav-detail .sav-add .sav-in { width: 10em; }
 .sav-acc-del { margin-left: auto; font-size: var(--fs-md); }
 .pill-btn.sm { font-size: var(--fs-md); padding: 5px 14px; }
-.sav-an { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sav-kind { font-size: var(--fs-sm); color: var(--text-2); background: var(--fill); border-radius: 6px; padding: 1px 7px; }
-.sav-rate, .sav-share { font-size: var(--fs-sm); color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
 
 .sav-hist { margin-top: 8px; }
 .sav-hist th small { display: block; font-size: var(--fs-xs); color: var(--text-3); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 10em; }
@@ -1588,7 +1617,6 @@ body.private .sav-flow .sf-m, body.private .sav-cat > b, body.private .sav-ghead
   .sav-stat:first-child > b { font-size: var(--fs-num-s); }
   .sav-stat > b { font-size: var(--fs-xl); }
   .sav-stat:first-child:last-child { grid-column: 1 / -1; }
-  .sav-ghead em { margin-right: 28px; width: 2.6em; }
   .sav-hist th, .sav-hist td { padding: 8px 6px; }
   .sav-hero-body { grid-template-columns: 1fr; }
   .sav-hero { padding: 20px 20px; border-radius: 26px; }
@@ -1600,9 +1628,9 @@ body.private .sav-flow .sf-m, body.private .sav-cat > b, body.private .sav-ghead
   .sav-row .sav-del { grid-area: del; }
   .sav-row .sav-in:nth-of-type(1) { grid-area: amt; }
   .sav-row .sav-in:nth-of-type(2) { grid-area: rate; }
-  .sav-acc-row { grid-template-columns: minmax(0, 1fr) auto 2.6em 16px; grid-template-areas: "n a s c" "k r r ."; row-gap: 2px; }
-  .sav-an { grid-area: n; } .sav-amt { grid-area: a; } .sav-share { grid-area: s; } .sav-acc-row .chev { grid-area: c; }
-  .sav-kind { grid-area: k; justify-self: start; } .sav-rate { grid-area: r; }
+  .sav-grp { padding: 12px 14px 2px; }
+  .sav-detail { margin: 0 -4px 12px; padding: 12px 10px; }
+  .sav-detail .sav-hist th, .sav-detail .sav-hist td { padding: 8px 4px; }
   .sav-d-now .sav-in, .sav-detail .sav-add .sav-in { width: 100%; }
 }
 
