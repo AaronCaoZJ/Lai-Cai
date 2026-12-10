@@ -436,21 +436,50 @@ test("离线可用：挂在 /Lai-Cai/ 下，装好缓存后断网刷新照常打
 
 // ─── 到手核对、存款 ──────────────────────────────────────────────────────────
 const fillTab = async (p, sel, v) => { await p.fill(sel, String(v)); await p.press(sel, "Tab"); await p.waitForTimeout(150); };
-test("逐月到手：本月过了发薪日才画成深色（已到手），之前是浅色的预计；年终奖按它到账那天算", async () => {
+test("逐月到手：工资到账了才画成深色（默认次月 10 号发上个月的），之前是浅色的预计；年终奖按它到账那天算；倒计时和日历跟着", async () => {
   const cols = (p) => p.$$eval("#monthlyChart .col", (els) => Object.fromEntries(els.map((e) => [e.dataset.m, e.classList.contains("future") ? "预计" : e.querySelector(".fut") ? "部分" : "到手"])));
-  let p = await open({ now: "2026-12-05T15:00:00" });   // 发薪日 10 号，还没到
+  // 默认：每月 10 号发上个月的工资。12 月 5 日：11 月的工资还没到
+  let p = await open({ now: "2026-12-05T15:00:00" });
   let c = await cols(p);
-  assert.equal(c["11"], "到手"); assert.equal(c["12"], "预计", "12 月还没发薪，应该是浅色");
-  await p.hover('#monthlyChart .hit[data-m="12"]');
-  assert.match(await p.locator("#tooltip h4").innerText(), /12 月 · 本月 · 预计/);
-  assert.match(await p.locator("#monthlyLegend").innerText(), /浅色 = 预计 · 每月 10 号发薪/);
+  assert.equal(c["10"], "到手"); assert.equal(c["11"], "预计", "11 月的工资 12 月 10 号才发");
+  assert.match(await p.locator("#monthlyLegend").innerText(), /浅色 = 预计 · 工资次月 10 号发/);
+  assert.match(await p.locator("#evPaySub").innerText(), /11 月工资/);
   await close(p);
-  p = await open({ now: "2026-12-10T15:00:00" });       // 发薪日当天：工资和第 13 薪都到了
+  // 12 月 10 日：11 月的到了；12 月才过了一半，12 月的工资 1 月 10 号才到，是预计；第 13 薪设的是 12 月发，今天跟着到了
+  p = await open({ now: "2026-12-10T15:00:00" });
+  c = await cols(p);
+  assert.equal(c["11"], "到手"); assert.equal(c["12"], "部分", "12 月的工资还没发，只有第 13 薪那段是深色");
+  await p.hover('#monthlyChart .hit[data-m="12"]');
+  assert.match(await p.locator("#tooltip h4").innerText(), /12 月 · 本月 · 预计 1 月 10 日发工资（一次性收入已到账）/);
+  assert.match(await p.locator("#evPayMain").innerText(), /今天发薪/);
+  assert.match(await p.locator("#evPaySub").innerText(), /11 月工资/);
+  await close(p);
+  p = await open({ now: "2026-12-10T15:00:00", profiles: [{ id: "a", name: "x", months: 12, perf: 0 }] });
+  c = await cols(p);
+  assert.equal(c["12"], "预计", "12 月还没过完，应该是浅色");
+  await p.hover('#monthlyChart .hit[data-m="12"]');
+  assert.match(await p.locator("#tooltip h4").innerText(), /12 月 · 本月 · 预计 1 月 10 日到账/);
+  await close(p);
+  p = await open({ now: "2026-12-11T09:00:00" });
+  assert.match(await p.locator("#evPayMain").innerText(), /1 月 10 日/);
+  assert.match(await p.locator("#evPaySub").innerText(), /12 月工资/);
+  await p.click("#calNext");   // 日历翻到 1 月：10 号是发薪日（发 12 月的）
+  assert.equal(await p.locator('.cal-day[data-date="2027-01-10"] .cal-sub').innerText().catch(() => ""), "发薪");
+  noErrors(p); await close(p);
+  // 发当月工资的：12 月 10 号发 12 月的，当天就是深色
+  p = await open({ now: "2026-12-10T15:00:00", profiles: [{ id: "a", name: "x", pay_month: "this" }] });
   c = await cols(p);
   assert.equal(c["12"], "到手");
+  assert.match(await p.locator("#monthlyLegend").innerText(), /工资当月 10 号发/);
   await close(p);
-  // 次年年初发：第 13 薪 1 月 10 日跟工资一起到，年终奖春节前（2027-01-30）才到 → 1 月这根只有年终奖那段还是浅色
+  // 次年年初发：第 13 薪 1 月 10 日到，年终奖春节前（2027-01-30）才到，1 月的工资 2 月 10 日到 → 1 月 15 日这根还是浅色
   p = await open({ now: "2027-01-15T15:00:00", profiles: [{ id: "a", name: "x", bonus_next_year: true, fixed_month: 1, perf_month: "cny" }] });
+  c = await cols(p);
+  assert.equal(c["1"], "预计");
+  await p.hover('#monthlyChart .hit[data-m="1"]');
+  assert.match(await p.locator("#tooltip h4").innerText(), /1 月 · 本月 · 预计 2 月 10 日/);
+  await close(p);
+  p = await open({ now: "2027-01-15T15:00:00", profiles: [{ id: "a", name: "x", pay_month: "this", bonus_next_year: true, fixed_month: 1, perf_month: "cny" }] });
   c = await cols(p);
   assert.equal(c["1"], "部分");
   await p.hover('#monthlyChart .hit[data-m="1"]');

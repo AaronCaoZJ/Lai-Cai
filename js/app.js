@@ -42,7 +42,9 @@
     sg_gross: 3000, fx_manual: "", end: "",
     gross: 30000, city: "shanghai", months: 13, perf: 2, split: false, bonus_mode: "auto",
     hf_ee: 7, hf_er: 7, supp: 0, special: 0,
-    pay_day: 10, bonus_next_year: false, fixed_month: 12, perf_month: "", entry: "", prorate: true,
+    pay_day: 10,
+    pay_month: "next",                               // 发薪日发的是哪个月的工资：next = 上个月的（1 月 10 号发 12 月的），this = 当月的（月底发当月）
+    bonus_next_year: false, fixed_month: 12, perf_month: "", entry: "", prorate: true,
     stock: 0, stock_multiple: 1, stock_cost: 0, stock_start: "", stock_grants: "", stock_deferred: false,
     holidays: true,                                  // 中国大陆档案按国务院放假安排（含调休上班）
     work_start: "09:30", work_end: "18:30", lunch_start: "12:00", lunch_end: "13:30",
@@ -288,7 +290,7 @@
     return {
       s, sg: { sgd, rate, endY, endM, ended, totalMonths, source: fxSource(s) },
       cfg: SG_CFG, base: S.makeInputs({ gross, city: "sg" }), plan: S.makePlan({ entry_year: ey, entry_month: em }),
-      sch, payDay: clamp(Math.round(num(s.pay_day, 10)), 1, 31), hasEntry, ey, em, entryDate, preview,
+      sch, payDay: clamp(Math.round(num(s.pay_day, 10)), 1, 31), payLag: s.pay_month === "this" ? 0 : 1, hasEntry, ey, em, entryDate, preview,
       year: preview ? ey : ended ? endY : t.getFullYear(), yearRes, rows: null, dayKey: t.toDateString(),
     };
   }
@@ -358,7 +360,7 @@
       rows = [];   // 和 S.project 一样逐年算，只是每年带上那一年请假扣的钱
       for (let k = 0; k < years; k++) rows.push(yearRes(ey + k).row);
     }
-    return { s, cfg, base, plan, sch, payDay, hasEntry, ey, em, entryDate, preview, year, yearRes, rows, dayKey: t.toDateString() };
+    return { s, cfg, base, plan, sch, payDay, payLag: s.pay_month === "this" ? 0 : 1, hasEntry, ey, em, entryDate, preview, year, yearRes, rows, dayKey: t.toDateString() };
   }
 
   // 一天的上班时段：上下班时间，减去不计薪的休息（午休，可选晚饭），休息超出上班时段的部分不算，重叠的合并。
@@ -550,6 +552,12 @@
     }
     return new Date(y, p.month - 1, Math.min(M.payDay, daysInMonth(y, p.month)));
   }
+  // 某个月的工资哪天到账：发上个月工资的（默认），12 月的工资次年 1 月发薪日才到
+  function salaryPayDate(M, y, m) {
+    const k = y * 12 + (m - 1) + (M.payLag || 0), yy = Math.floor(k / 12), mm = (k % 12) + 1;
+    return new Date(yy, mm - 1, Math.min(M.payDay, daysInMonth(yy, mm)));
+  }
+  const payDayText = (M) => `工资${M.payLag ? "次月" : "当月"}${M.payDay >= 31 ? "月底" : ` ${M.payDay} 号`}发`;
   const partName = (r, p) => (p.part === "perf" ? "年终奖" : Math.abs(r.extra_months - 1) < 1e-9 ? "第 13 薪" : "第 13 薪起的固定部分");
 
   // ─── 某一刻的快照 ──────────────────────────────────────────────────────────
@@ -988,19 +996,18 @@
 
     // 发薪日
     let pay = null;
-    for (let k = 0; k < 16 && !pay; k++) {
-      const y = from.getFullYear() + Math.floor((from.getMonth() + k) / 12);
-      const m = ((from.getMonth() + k) % 12) + 1;
-      const d = new Date(y, m - 1, Math.min(model.payDay, daysInMonth(y, m)));
+    for (let k = -model.payLag; k < 16 && !pay; k++) {
+      const i = from.getFullYear() * 12 + from.getMonth() + k, y = Math.floor(i / 12), m = (i % 12) + 1;
+      const d = salaryPayDate(model, y, m);
       const res = model.yearRes(y);
       const pt = res && part(res, m);
       if (d >= from && pt) pay = { d, pt };
     }
     if (pay) {
-      const n = dayDiff(today, pay.d);
+      const n = dayDiff(today, pay.d), lagged = model.payLag && pay.pt.lump;
       setHTML($("evPayMain"), n === 0 ? "今天发薪 🎉" : `${mdStr(pay.d)}<small>还有 ${n} 天</small>`);
-      setHTML($("evPaySub"), parts(`预计到账 <b>${yuan(pay.pt.net)}</b> · ` +
-        (pay.pt.lump ? `含一次性 ${yuan(pay.pt.lump)}` : `${pay.pt.x.month} 月工资`)));
+      setHTML($("evPaySub"), parts(`预计到账 <b>${yuan(lagged ? pay.pt.salNet : pay.pt.net)}</b> · ` +
+        (pay.pt.lump && !lagged ? `含一次性 ${yuan(pay.pt.lump)}` : `${pay.pt.x.month} 月工资`)));
     } else {
       setHTML($("evPayMain"), "—"); setHTML($("evPaySub"), parts(""));
     }
@@ -1119,7 +1126,9 @@
   function payMarks(y) {
     const out = {}, res = model.yearRes(y);
     if (!res) return out;
-    for (let m = 1; m <= 12; m++) if (part(res, m)) out[ymd(new Date(y, m - 1, Math.min(model.payDay, daysInMonth(y, m))))] = "发薪";
+    for (let m = 1; m <= 12; m++) if (part(res, m)) out[ymd(salaryPayDate(model, y, m))] = "发薪";
+    const prev = model.payLag ? model.yearRes(y - 1) : null;
+    if (prev && part(prev, 12)) out[ymd(salaryPayDate(model, y - 1, 12))] = "发薪";
     try {
       for (const it of payments(model, res)) {
         const k = ymd(it.date), name = it.p.part === "perf" ? "年终奖" : "13 薪";
@@ -2015,7 +2024,7 @@
     const hasActual = actual.some((v) => v != null);
     // 深色 = 已经到手：工资过了那个月的发薪日才算（本月还没到发薪日就还是预计）；年终奖、第 13 薪按各自到账那天算
     const today = startOfDay(now()), pays = payments(model, res);
-    const salPaid = (m) => !model.preview && today >= new Date(y, m - 1, Math.min(model.payDay, daysInMonth(y, m)));
+    const salPaid = (m) => !model.preview && today >= salaryPayDate(model, y, m);
     const lumpPaid = (m) => !model.preview && pays.filter((it) => it.p.month === m).every((it) => today >= startOfDay(it.date));
 
     const showTax = !model.sg;
@@ -2025,7 +2034,7 @@
     setHTML($("monthlyLegend"),
       `<span><i style="background:var(--s-net)"></i>工资到手</span>` +
       (hasLump ? `<span><i style="background:var(--s-lump)"></i>一次性到手</span>` : "") +
-      `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计 · ${model.payDay >= 31 ? "月底" : `每月 ${model.payDay} 号`}发薪</span>` +
+      `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计 · ${payDayText(model)}</span>` +
       (hasActual ? `<span><i class="act"></i>实际到账</span>` : "") +
       (showTax ? `<span><i style="background:var(--s-tax)"></i>每月个税 · 全年 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b></span>` : ""));
 
@@ -2096,7 +2105,7 @@
       if (!d) return;
       box.querySelectorAll(".col").forEach((c) => c.classList.toggle("dim", Number(c.dataset.m) !== m));
       const pending = !salPaid(m) || (d.lumpNet > 0 && !lumpPaid(m));
-      tip.innerHTML = `<h4>${y} 年 ${m} 月${m === cur ? " · 本月" : ""}${pending ? (m === cur && salPaid(m) ? " · 一次性收入还没到账" : " · 预计") : m === cur ? ` · ${model.payDay >= 31 ? "月底" : `${model.payDay} 号`}已发` : ""}</h4>` +
+      tip.innerHTML = `<h4>${y} 年 ${m} 月${m === cur ? " · 本月" : ""}${!pending ? "" : salPaid(m) ? " · 一次性收入还没到账" : ` · 预计 ${md2(salaryPayDate(model, y, m))}${d.lumpNet > 0 && lumpPaid(m) ? "发工资（一次性收入已到账）" : "到账"}`}</h4>` +
         `<div class="tr"><span>税前工资</span><b>${fmt0(d.gross + d.ded)}</b></div>` +
         (d.ded ? `<div class="tr"><span>${d.lv ? `${d.lv.names} ${d.lv.days} 天` : "请假扣款"}</span><b>−${fmt0(d.ded)}</b></div>` : "") +
         (d.lump ? `<div class="tr"><span>一次性收入</span><b>${fmt0(d.lump)}</b></div>` : "") +
@@ -2938,7 +2947,8 @@
       { key: "bonus_mode", label: "年终奖计税", hint: `${S.POLICY_END_YEAR} 年及以前有效`, type: "segmented", options: [["auto", "自动"], ["separate", "单独"], ["merged", "并入"]], show: hasLumpSetting },
     ] },
     { group: "发放时间", items: [
-      { key: "pay_day", label: "每月发薪日", type: "number", suffix: "日", min: 1, max: 31 },
+      { key: "pay_day", label: "每月发薪日", hint: "工资到账那天；月底发填 31", type: "number", suffix: "日", min: 1, max: 31 },
+      { key: "pay_month", label: "那天发的是", hint: "比如 1 月 10 号发 12 月的工资，选「上个月的」", type: "segmented", options: [["next", "上个月的"], ["this", "当月的"]] },
       { key: "bonus_next_year", label: "年终什么时候发", hint: "次年年初发的，算进次年的收入和个税", type: "segmented", options: [["false", "当年年底"], ["true", "次年年初"]], show: hasLumpSetting },
       { key: "fixed_month", label: "第 13 薪在几月发", type: "select", options: MONTH_OPTS, show: (s) => isCN(s) && num(s.months) > 12 },
       { key: "perf_month", label: "年终奖在几月发", type: "select", options: [["", "同第 13 薪"], ...MONTH_OPTS, ["cny", "次年春节前"]], show: (s) => isCN(s) && num(s.perf) > 0 },
