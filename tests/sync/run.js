@@ -126,6 +126,19 @@ LAICAI_USERS = "Aaron, friend"
     assert.equal((await info(B)).gross, 61000);
     assert.match(await status(B), /另一台设备先改过/);
   });
+  step("存款和到手核对跟着账号到另一台设备", async () => {
+    await A.click("#savStart");
+    await A.fill('.sav-row[data-i="0"] [data-f=amount]', "88888");
+    await A.click("#savSave");
+    const k = await A.evaluate(() => document.querySelector('#checkTable input[data-k$=".net"]:not([disabled])').dataset.k);
+    await A.fill(`#checkTable [data-k="${k}"]`, "12345"); await A.press(`#checkTable [data-k="${k}"]`, "Tab");
+    await settle(A);
+    assert.match(await status(A), /已同步/);
+    await B.reload(); await B.waitForFunction(() => window.LaiCai && window.LaiCai.model); await B.waitForTimeout(1500);
+    assert.equal(await B.locator("#savTotal").innerText(), "¥88,888");
+    assert.equal(await B.inputValue(`#checkTable [data-k="${k}"]`), "12345");
+    assert.ok(!sql("SELECT data FROM laicai")[0].data.includes("88888"), "密文里有明文");
+  });
   step("朋友的账号和这边隔离", async () => {
     C = await device("朋友");
     assert.equal(await login(C, "friend", "hunter22"), "");

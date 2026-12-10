@@ -1269,3 +1269,133 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
   .cal-badge { top: 3px; right: 3px; font-size: 9px; }
   .cal-week .g { width: 32px; height: 32px; }
 }
+
+/* ─── 到手核对 ─────────────────────────────────────────── */
+.year-nav { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.year-nav .icon-btn:disabled { opacity: 0.3; cursor: default; }
+.year-nav .icon-btn .ic { width: 18px; height: 18px; }
+.check-summary { margin: -4px 0 12px; font-size: 15px; line-height: 1.6; }
+.check-summary b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.check-table th small { display: block; font-size: 11px; color: var(--text-3); font-weight: 400; }
+.check-table tbody th { text-align: left; color: var(--text); font-weight: 500; }
+.check-table td.num { font-variant-numeric: tabular-nums; }
+.check-table td.more { width: 1%; }
+.check-table th:nth-child(2), .check-table td:nth-child(2) { width: 22%; }
+.check-table th:nth-child(4), .check-table td:nth-child(4) { width: 20%; }
+.check-in {
+  width: 9.5em; max-width: 100%; font: inherit; font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text);
+  background: var(--fill); border: 1px solid transparent; border-radius: 8px; padding: 5px 8px;
+}
+.check-in[type="text"] { text-align: left; width: 100%; }
+.check-in:focus { outline: none; border-color: var(--accent); background: var(--card); }
+.check-in:disabled { opacity: 0.45; }
+.check-table tr[data-filled] .check-in { background: color-mix(in srgb, var(--s-net) 10%, transparent); }
+.diff { font-variant-numeric: tabular-nums; font-weight: 600; font-style: normal; }
+.diff.ok { color: var(--good); font-weight: 500; }
+.diff.small { color: var(--text-2); font-weight: 500; }
+.diff.big { color: var(--s-tax); }
+table.data.check-table .check-detail td { background: var(--card-2); text-align: left; white-space: normal; padding: 12px; }
+.check-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; }
+.check-fields label { display: grid; gap: 3px; font-size: 12px; color: var(--text-2); min-width: 0; }
+.check-fields label > span { color: var(--text); font-weight: 500; }
+.check-fields label small { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.check-fields .check-in { width: 100%; }
+.check-fields .note { grid-column: 1 / -1; }
+.check-why { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-2); display: grid; gap: 4px; }
+.chart .act line { stroke: var(--text); stroke-width: 2; }
+.chart .act circle { fill: var(--card); stroke: var(--text); stroke-width: 2; }
+.legend i.act, .tooltip .tr i.act { background: none; border: 2px solid var(--text); border-radius: 50%; width: 9px; height: 9px; box-sizing: border-box; }
+body.private .check-summary b, body.private .check-in, body.private .check-fields small, body.private .money,
+body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts b, body.private .sav-edit input, body.private .sav-chart { filter: blur(8px); }
+
+/* ─── 存款 ─────────────────────────────────────────────── */
+.sav-card .card-head .link-btn { margin-left: auto; font-size: 14px; }
+.sav-empty p { margin: 0 0 8px; color: var(--text-2); font-size: 14px; max-width: 46em; }
+.sav-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px 36px; align-items: start; }
+.sav-k { font-size: 13px; color: var(--text-2); font-weight: 500; }
+.sav-total { font-family: var(--font-num); font-size: 40px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+.sav-total small { font-size: 0.55em; color: var(--text-2); font-weight: 500; margin-right: 2px; }
+.sav-lines { display: grid; gap: 4px; font-size: 14px; color: var(--text-2); }
+.sav-lines b, .sav-goal b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sav-goal { background: var(--card-2); border-radius: 16px; padding: 14px 16px; }
+.sav-goal p { margin: 6px 0 0; font-size: 13px; color: var(--text-2); }
+.sav-goal-pct { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: 13px; color: var(--text-2); }
+.sav-goal-pct > b { font-family: var(--font-num); font-size: 28px; color: var(--s-hf); }
+.meter.sav { background: color-mix(in srgb, var(--s-hf) 18%, transparent); }
+.meter.sav i { background: var(--s-hf); }
+.sav-chart { position: relative; height: 220px; margin: 18px 0 6px; }
+.sav-chart.empty { height: auto; }
+.sav-chart > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sav-chart-empty { margin: 0; font-size: 13px; color: var(--text-3); }
+.sav-chart .grid line { stroke: var(--line); }
+.sav-chart .axis text, .sav-chart .sav-band { font-size: 11px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.sav-area { fill: color-mix(in srgb, var(--s-hf) 16%, transparent); }
+.sav-line { fill: none; stroke: var(--s-hf); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.sav-dots circle { fill: var(--card); stroke: var(--s-hf); stroke-width: 2; }
+.sav-base { stroke: var(--line); }
+.sav-bars .up { fill: var(--s-hf); }
+.sav-bars .down { fill: var(--s-tax); }
+.sav-accounts { list-style: none; margin: 8px 0 0; padding: 0; }
+.sav-accounts li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto 3em; gap: 12px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.sav-an { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sav-kind { font-size: 12px; color: var(--text-2); background: var(--fill); border-radius: 6px; padding: 1px 7px; }
+.sav-rate, .sav-share { font-size: 12px; color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
+.sav-accounts b { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.sav-history { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.sav-history summary { cursor: pointer; color: var(--accent); font-size: 14px; font-weight: 500; }
+.sav-hist { margin-top: 8px; }
+.sav-hist th small { display: block; font-size: 11px; color: var(--text-3); font-weight: 400; }
+.sav-hist tbody th { text-align: left; font-weight: 500; color: var(--text); }
+.sav-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.sav-add input[type="month"], .sav-goal-edit input[type="month"] { font: inherit; font-size: 14px; color: var(--text); background: var(--fill); border: 1px solid transparent; border-radius: 8px; padding: 4px 8px; }
+.sav-edit { display: grid; gap: 10px; }
+.sav-rows { display: grid; gap: 8px; }
+.sav-row { display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1.2fr) minmax(0, 0.8fr) auto; gap: 8px; align-items: center; }
+.sav-row input[type="text"], .sav-row select {
+  font: inherit; font-size: 14px; color: var(--text); background: var(--fill); border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; min-width: 0;
+}
+.sav-in { display: inline-flex; align-items: center; gap: 4px; background: var(--fill); border-radius: 8px; padding: 0 8px; min-width: 0; color: var(--text-2); font-size: 13px; }
+.sav-in input { font: inherit; font-size: 14px; color: var(--text); background: none; border: 0; padding: 6px 0; width: 100%; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.sav-in input:focus, .sav-row input[type="text"]:focus, .sav-row select:focus { outline: none; }
+.sav-in:focus-within, .sav-row input[type="text"]:focus, .sav-row select:focus { box-shadow: 0 0 0 1.5px var(--accent); }
+.sav-del { font-size: 18px; color: var(--text-3); }
+.sav-edit > .link-btn { justify-self: start; font-size: 14px; }
+.sav-goal-edit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; }
+.sav-goal-edit label { display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
+.sav-goal-edit .sav-in { padding: 0 8px; }
+.sav-note { margin: 0; font-size: 12px; color: var(--text-3); }
+.sav-actions { display: flex; justify-content: flex-end; gap: 14px; align-items: center; }
+.pill-btn { border: 0; border-radius: 99px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; font-weight: 600; padding: 8px 22px; cursor: pointer; }
+
+@media (max-width: 720px) {
+  /* 手机上每个月排成两行：月份 + 实际到账；算的 + 差额 + 明细 */
+  .check-table, .check-table tbody { display: block; width: 100%; }
+  .check-table thead { display: none; }
+  .check-table tbody tr:not(.check-detail) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "m in in" "e d more";
+    align-items: center; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line);
+  }
+  .check-table tbody tr > * { border: 0; padding: 0; width: auto !important; }
+  .check-table tbody th { grid-area: m; }
+  .check-table tbody td:nth-child(2) { grid-area: e; text-align: left; color: var(--text-2); }
+  .check-table tbody td:nth-child(2)::before { content: "算的 "; }
+  .check-table tbody td:nth-child(3) { grid-area: in; }
+  .check-table tbody td:nth-child(4) { grid-area: d; }
+  .check-table tbody td.more { grid-area: more; }
+  .check-table tr.check-detail { display: block; }
+  .check-table tr.check-detail td { display: block; padding: 12px; border-radius: 12px; margin: 4px 0 8px; }
+  .check-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .check-in { width: 8.5em; }
+  .sav-top { grid-template-columns: 1fr; }
+  .sav-total { font-size: 34px; }
+  .sav-goal-edit { grid-template-columns: 1fr; }
+  .sav-row { grid-template-columns: minmax(0, 1fr) 7.5em 30px; grid-template-areas: "name kind del" "amt rate rate"; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .sav-row [data-f="name"] { grid-area: name; }
+  .sav-row [data-f="kind"] { grid-area: kind; }
+  .sav-row .sav-del { grid-area: del; }
+  .sav-row .sav-in:nth-of-type(1) { grid-area: amt; }
+  .sav-row .sav-in:nth-of-type(2) { grid-area: rate; }
+  .sav-accounts li { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "n b s" "k r r"; row-gap: 2px; }
+  .sav-an { grid-area: n; } .sav-accounts b { grid-area: b; } .sav-share { grid-area: s; }
+  .sav-kind { grid-area: k; justify-self: start; } .sav-rate { grid-area: r; }
+}

@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261204a">
+  <link rel="stylesheet" href="css/style.css?v=20261210a">
 </head>
 <body>
   <header class="topbar">
@@ -238,6 +238,57 @@
       <div class="flow-extra" id="flowExtra"></div>
     </section>
 
+    <!-- 到手核对：每月实际到账和算出来的比（js/app.js「到手核对」） -->
+    <section class="card check-card" id="checkCard" data-mod-body="check">
+      <div class="card-head">
+        <div>
+          <h2>到手核对</h2>
+          <p class="card-sub" id="checkSub"></p>
+        <p class="card-sub card-sum" id="sum-check"></p></div>
+        <div class="year-nav">
+          <button type="button" class="icon-btn" id="checkPrev" aria-label="上一年"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+          <span id="checkYear">—</span>
+          <button type="button" class="icon-btn" id="checkNext" aria-label="下一年"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+        </div>
+      <button type="button" class="collapse-btn icon" data-mod="check" aria-expanded="true" aria-controls="checkCard" aria-label="折叠或展开"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      <p class="check-summary" id="checkSummary"></p>
+      <div class="table-wrap"><table class="data check-table" id="checkTable"></table></div>
+    </section>
+
+    <!-- 存款：各账户余额、每月记录、目标（js/app.js「存款」） -->
+    <section class="card sav-card" id="savCard" data-mod-body="savings">
+      <div class="card-head">
+        <div>
+          <h2>存款</h2>
+          <p class="card-sub">各个账户的余额加起来，按月记下来：每月存下多少、利息多少、离目标还差多少</p>
+        <p class="card-sub card-sum" id="sum-savings"></p></div>
+        <button type="button" class="link-btn strong" id="savEditBtn">更新余额</button>
+      <button type="button" class="collapse-btn icon" data-mod="savings" aria-expanded="true" aria-controls="savCard" aria-label="折叠或展开"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      <div id="savView">
+        <div class="sav-empty" id="savEmpty" hidden>
+          <p>把银行卡、余额宝、定期这些账户现在的余额记下来，每月更新一次，这里就能算出每月存下多少、占到手的几成、利息多少，以及离存款目标还差多少。</p>
+          <button type="button" class="link-btn strong" id="savStart">添加第一个账户</button>
+        </div>
+        <div id="savFilled">
+          <div class="sav-top">
+            <div class="sav-main">
+              <div class="sav-k">存款合计</div>
+              <div class="sav-total money" id="savTotal">—</div>
+              <div class="sav-lines" id="savLines"></div>
+            </div>
+            <div class="sav-goal" id="savGoal"></div>
+          </div>
+          <div class="sav-chart" id="savChart"></div>
+          <ul class="sav-accounts" id="savAccounts"></ul>
+          <details class="sav-history">
+            <summary>每月记录 · 可以改、可以补记以前的月份</summary>
+            <div id="savHistory"></div>
+          </details>
+        </div>
+      </div>
+      <form class="sav-edit" id="savEditForm" hidden novalidate></form>
+    </section>
+
     <!-- 逐年推算 -->
     <section class="card years-card" id="yearsCard" data-mod-body="years" hidden>
       <div class="card-head">
@@ -365,10 +416,10 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261204a"></script>
-  <script src="js/icons.js?v=20261204a"></script>
-  <script src="js/sync.js?v=20261204a"></script>
-  <script src="js/market.js?v=20261204a"></script>
-  <script src="js/app.js?v=20261204a"></script>
+  <script src="js/salary.js?v=20261210a"></script>
+  <script src="js/icons.js?v=20261210a"></script>
+  <script src="js/sync.js?v=20261210a"></script>
+  <script src="js/market.js?v=20261210a"></script>
+  <script src="js/app.js?v=20261210a"></script>
 </body>
 </html>

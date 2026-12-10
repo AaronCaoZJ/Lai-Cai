@@ -347,6 +347,89 @@ test("离线可用：挂在 /Lai-Cai/ 下，装好缓存后断网刷新照常打
 });
 
 
+// ─── 到手核对、存款 ──────────────────────────────────────────────────────────
+const fillTab = async (p, sel, v) => { await p.fill(sel, String(v)); await p.press(sel, "Tab"); await p.waitForTimeout(150); };
+test("到手核对：填实发出差额、汇总、明细逐项对和原因；柱状图标出实际到账；刷新还在；以后的月份不能填；新加坡按新元", async () => {
+  let p = await open({ now: "2026-12-10T15:00:00" });
+  assert.match(await text(p, "checkSummary"), /还没有填/);
+  await fillTab(p, '#checkTable [data-k="1.net"]', 24157.5);
+  await fillTab(p, '#checkTable [data-k="2.net"]', 23000);
+  const row = (m) => p.evaluate((m) => document.querySelector(`#checkTable tr[data-m="${m}"] .diff`).innerText, m);
+  assert.equal(await row(1), "✓ 一致");
+  assert.equal(await row(2), "−¥912.50");
+  assert.equal(await text(p, "checkSummary"), "已核对 2 个月：实际到账 ¥47,158，算的是 ¥48,070，少 ¥913（1.9%）。差得最多的是 2 月（−¥912.50），点「明细」逐项对一对。");
+  assert.equal(await p.locator("#monthlyChart .act").count(), 2, "柱状图上没标实际到账");
+  // 明细：应发对得上、社保不一样 → 给出社保的常见原因
+  await p.click('.check-more[data-m="2"]');
+  assert.match(await p.locator("#checkTable .check-why").innerText(), /实发差得比较多/);
+  await fillTab(p, '#checkTable [data-k="2.gross"]', 30000);
+  await fillTab(p, '#checkTable [data-k="2.si"]', 2850);
+  await fillTab(p, '#checkTable [data-k="2.note"]', "社保基数按最低交");
+  const why = await p.locator("#checkTable .check-why").innerText();
+  assert.match(why, /社保不一样/); assert.doesNotMatch(why, /应发不一样/);
+  assert.match(await p.locator("#checkTable .check-detail").innerText(), /算的 ¥30,000\.00[\s\S]*✓ 一致[\s\S]*算的 ¥3,150\.00[\s\S]*−¥300/);
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal(await p.inputValue('#checkTable [data-k="2.net"]'), "23000");
+  await p.click('.check-more[data-m="2"]');
+  assert.equal(await p.inputValue('#checkTable [data-k="2.note"]'), "社保基数按最低交");
+  await p.click("#checkNext");
+  assert.equal(await text(p, "checkYear"), "2027 年");
+  assert.equal(await p.locator("#checkTable input:not([disabled])").count(), 0, "还没到的月份不该能填");
+  noErrors(p); await close(p);
+
+  p = await open({ now: "2027-03-20T14:00:00", profiles: [{ id: "a", name: "实习", region: "sg", sg_gross: 3000, entry: "2027-01", end: "2027-06" }] });
+  await p.waitForFunction(() => LaiCai.model.sg.rate === 5.5);
+  assert.match(await p.locator('#checkTable tr[data-m="1"]').innerText(), /S\$3,000\.00/);
+  await fillTab(p, '#checkTable [data-k="1.net"]', 3000);
+  assert.equal(await p.evaluate(() => document.querySelector('#checkTable tr[data-m="1"] .diff').innerText), "✓ 一致");
+  assert.equal(await p.locator("#checkTable .check-more").count(), 0, "新加坡没有明细");
+  noErrors(p); await close(p);
+});
+
+test("存款：添加账户、利息、补记以前的月份、每月存下多少、目标进度和预计哪个月达到；刷新还在", async () => {
+  const p = await open({ now: "2026-12-10T15:00:00" });
+  assert.equal(await p.locator("#savEmpty").isVisible(), true);
+  await p.click("#savStart");
+  await p.fill('.sav-row[data-i="0"] [data-f=amount]', "50000");
+  await p.fill('.sav-row[data-i="0"] [data-f=rate]', "1.5");
+  await p.click("#savAddAcc");
+  await p.fill('.sav-row[data-i="1"] [data-f=name]', "余额宝");
+  await p.selectOption('.sav-row[data-i="1"] [data-f=kind]', "mmf");
+  await p.fill('.sav-row[data-i="1"] [data-f=amount]', "30000");
+  await p.fill("#savGoalAmt", "200000");
+  await p.click("#savSave");
+  assert.equal(await text(p, "savTotal"), "¥80,000");
+  let lines = await text(p, "savLines");
+  assert.match(lines, /下个月再更新一次余额/);
+  assert.match(lines, /一年利息约 ¥750，每天 ¥2\.05/);
+  assert.equal((await p.locator("#savAccounts li").allInnerTexts()).map((x) => x.replace(/\s+/g, " ")).join(" | "), "银行卡 活期 年利率 1.5% ¥50,000 63% | 余额宝 货币基金 ¥30,000 38%");
+  // 补记 11 月：看出 12 月存了多少，目标按这个速度哪个月能到
+  await p.click(".sav-history summary");
+  await p.fill("#savAddMonth", "2026-11");
+  await p.fill("#savAddAmt", "72000");
+  await p.click("#savAddBtn");
+  lines = await text(p, "savLines");
+  assert.match(lines, /比上月 \+¥8,000，相当于本月工资到手的 \d+%/);
+  const goal = await text(p, "savGoal");
+  assert.match(goal, /目标 ¥200,000 40% 还差 ¥120,000/);
+  assert.match(goal, /按最近平均每月存 ¥8,000，大约 2028 年 3 月达到/);
+  assert.equal(await p.locator("#savChart svg .sav-dots circle").count(), 2);
+  // 本月的合计不能直接改（按账户余额算），以前的可以
+  assert.equal(await p.locator('#savHistory [data-hist="2026-12"]').count(), 0);
+  await p.fill('#savHistory [data-hist="2026-11"]', "70000"); await p.press('#savHistory [data-hist="2026-11"]', "Tab");
+  assert.match(await text(p, "savLines"), /比上月 \+¥10,000/);
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal(await text(p, "savTotal"), "¥80,000");
+  assert.match(await text(p, "savLines"), /比上月 \+¥10,000/);
+  // 改余额：取消不改，保存才改
+  await p.click("#savEditBtn");
+  await p.fill('.sav-row[data-i="0"] [data-f=amount]', "1");
+  await p.click("#savCancel");
+  assert.equal(await text(p, "savTotal"), "¥80,000");
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
+  noErrors(p); await close(p);
+});
+
 // ─── 日历 ────────────────────────────────────────────────────────────────────
 const cal = (p) => p.evaluate(() => ({
   week: document.getElementById("calWeekText").innerText,

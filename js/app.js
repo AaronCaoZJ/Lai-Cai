@@ -50,7 +50,11 @@
     workdays: [1, 2, 3, 4, 5], day_basis: "actual",
     annual_leave: 0,                                 // 每年几天年假：日历上算还剩几天；0 = 不统计
     leaves: null,                                    // 请假：{ "2026-12-24": "annual", … }，类型见 LEAVES；跟着档案同步
+    payslips: null,                                  // 到手核对：{ "2026-11": { net, gross, si, hf, tax, note } }，填的是工资条 / 到账的实际数
   };
+  const SAV_KINDS = { current: "活期", fixed: "定期", mmf: "货币基金", wealth: "理财", invest: "基金股票", other: "其他" };
+  // 档案里的「记录」（不是设置）：恢复默认、复制档案时不跟着变；家庭共享时只带 leaves（对方算今天上不上班要用），不带工资条
+  const RECORD_KEYS = ["leaves", "payslips"];
   const PROFILE_KEYS = Object.keys(DEFAULTS).concat("name");
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o && typeof o === "object" && k in o).map((k) => [k, o[k]]));
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -83,7 +87,26 @@
     }
     st.profiles = st.profiles.map((p) => Object.assign({}, DEFAULTS, p, { id: p.id || newId(), name: String(p.name || "未命名") }));
     if (!st.profiles.some((p) => p.id === st.active)) st.active = st.profiles[0].id;
+    st.savings = cleanSavings(st.savings);
     return st;
+  }
+  // 存款（账号级，不分企业档案）：{ accounts: [{ id, name, kind, amount, rate }], history: { "2026-12": 合计 }, goal: { amount, date }, plan }
+  // 跟着登录同步，不参与家庭共享。从文件、云端读进来的都先过一遍这里
+  function cleanSavings(x) {
+    const o = x && typeof x === "object" ? x : {};
+    const n = (v) => (v === "" || v == null || !isFinite(Number(v)) ? null : Number(v));
+    const accounts = (Array.isArray(o.accounts) ? o.accounts : []).filter((a) => a && typeof a === "object").slice(0, 50).map((a) => ({
+      id: String(a.id || "").slice(0, 20) || Math.random().toString(36).slice(2, 9),
+      name: String(a.name || "账户").slice(0, 30), kind: SAV_KINDS[a.kind] ? a.kind : "other",
+      amount: n(a.amount) || 0, rate: n(a.rate),
+    }));
+    const history = {};
+    for (const [k, v] of Object.entries(o.history && typeof o.history === "object" ? o.history : {})) {
+      if (/^\d{4}-(0[1-9]|1[0-2])$/.test(k) && n(v) !== null) history[k] = n(v);
+    }
+    const g = o.goal && typeof o.goal === "object" ? o.goal : {};
+    const goal = n(g.amount) > 0 ? { amount: n(g.amount), date: /^\d{4}-(0[1-9]|1[0-2])$/.test(g.date || "") ? g.date : "" } : null;
+    return { accounts, history, goal, plan: n(o.plan) > 0 ? n(o.plan) : null };
   }
   let store = loadStore();
   const activeProfile = () => store.profiles.find((p) => p.id === store.active);
@@ -745,6 +768,8 @@
       },
       flow: () => t("flowHero").replace(/\s*¥[\d,]+(\s*\/\s*月)?$/, "").trim(),
       calendar: () => t("calWeekText"),
+      check: () => t("checkSummary").replace(/[，。].*$/, ""),
+      savings: () => (store.savings.accounts.length ? `合计 ${t("savTotal")}` : "还没记"),
       years: () => (model.rows ? `${model.rows[0].year}–${model.rows[model.rows.length - 1].year} 年合计到手 ${yuan(model.rows.reduce((a, x) => a + x.r.total_net, 0))}` : ""),
     };
     for (const k of folded) if (sums[k] && $("sum-" + k)) setText($("sum-" + k), sums[k]());
@@ -1155,6 +1180,319 @@
     renderCalendar(snapshot(model, now()));
   }
 
+
+  // ─── 到手核对 ──────────────────────────────────────────────────────────────
+  // 每月把工资条或到账短信上的实际数填进来，和这里算的比。「实发」一项就够；明细（应发、社保、公积金、个税）填了就逐项对，
+  // 哪一项不一样就给出常见原因。存在当前档案的 payslips 里（跟着同步，不给家庭共享的对方）。新加坡档案按新元只比实发。
+  const ymKey = (y, m) => `${y}-${pad(m)}`;
+  const slipsOf = (s = state) => (s.payslips && typeof s.payslips === "object" ? s.payslips : {});
+  const slipNum = (sl, k) => (sl && sl[k] !== "" && sl[k] != null && isFinite(Number(sl[k])) ? Number(sl[k]) : null);
+  let checkYear = null;            // 正在看的年份；null = 跟着看板
+  const checkOpen = new Set();     // 展开了明细的月份
+  const CHECK_PARTS = [
+    ["gross", "税前应发", "应发不一样：可能是绩效、加班费、补贴或请假扣款；调过薪的话，设置里的月薪也要改。"],
+    ["si", "社保（个人）", "社保不一样：社保基数每年 7 月左右调整，也有公司按最低基数交；这里按月薪在当地上下限之间算。"],
+    ["hf", "公积金（个人）", "公积金不一样：比例或基数不同（设置里可以改比例），基数也是每年 7 月左右调整。"],
+    ["tax", "个税", "个税不一样：看看设置里的专项附加扣除填对没有；年中入职、公司换了预扣口径也会不同。全年多退少补，次年 3–6 月汇算。"],
+  ];
+  // 某月算出来的数（人民币；新加坡档案换成新元，只有实发）
+  function expectedOf(res, m) {
+    const d = part(res, m);
+    if (!d) return null;
+    if (model.sg) return { net: d.net / model.sg.rate, lump: 0 };
+    const si = res.r.si;
+    return { net: d.net, gross: d.gross + d.lump, si: si.social, hf: si.housing_ee, tax: d.tax, lump: d.lump };
+  }
+  const diffClass = (d, base) => (Math.abs(d) < 1 ? "ok" : Math.abs(d) < Math.max(10, Math.abs(base) * 0.01) ? "small" : "big");
+  const signMoney = (d, cur) => `${d > 0 ? "+" : d < 0 ? "−" : ""}${cur}${fmt2(Math.abs(d)).replace(/\.00$/, "")}`;
+  // 看板上要用的：某年各月填了的实发（人民币）
+  function actualNet(y, m) {
+    const v = slipNum(slipsOf()[ymKey(y, m)], "net");
+    return v == null ? null : model.sg ? v * model.sg.rate : v;
+  }
+
+  function renderCheck() {
+    const t = startOfDay(now()), cur = model.sg ? "S$" : "¥";
+    const years = [];
+    for (let y = model.year - 4; y <= model.year + 1; y++) if (model.yearRes(y)) years.push(y);
+    const y = checkYear && years.includes(checkYear) ? checkYear : model.year;
+    const res = model.yearRes(y);
+    setText($("checkYear"), `${y} 年`);
+    $("checkPrev").disabled = !years.includes(y - 1);
+    $("checkNext").disabled = !years.includes(y + 1);
+    setText($("checkSub"), model.sg ? "把每月到账的新元填进来，和这里算的比" : "把工资条或银行到账的实发填进来，和这里算的比；点「明细」可以逐项对");
+    if (!res) { $("checkTable").innerHTML = ""; setHTML($("checkSummary"), "这一年还没有工资。"); return; }
+    const last = y < t.getFullYear() ? 12 : y > t.getFullYear() ? 0 : t.getMonth() + 1;   // 到这个月为止可以填
+    const slips = slipsOf();
+    let rows = "", n = 0, sumA = 0, sumE = 0, worst = null;
+    const input = (m, k, v, ph, dis, label) => `<input class="check-in" type="${k === "note" ? "text" : "number"}" ${k === "note" ? 'maxlength="60"' : 'inputmode="decimal" step="any"'}` +
+      ` data-k="${m}.${k}" value="${v == null ? "" : esc(v)}" placeholder="${ph}"${dis ? " disabled" : ""} aria-label="${label}">`;
+    for (let m = 1; m <= 12; m++) {
+      const e = expectedOf(res, m);
+      if (!e) continue;
+      const sl = slips[ymKey(y, m)] || {}, a = slipNum(sl, "net"), can = m <= last;
+      let diffCell = `<td class="num diff">—</td>`;
+      if (a != null) {
+        const d = a - e.net, c = diffClass(d, e.net);
+        n++; sumA += a; sumE += e.net;
+        if (c === "big" && (!worst || Math.abs(d) > Math.abs(worst.d))) worst = { m, d };
+        diffCell = `<td class="num diff ${c}">${c === "ok" ? "✓ 一致" : signMoney(d, cur)}</td>`;
+      }
+      const open = checkOpen.has(m) && !model.sg;
+      rows += `<tr data-m="${m}"${a != null ? " data-filled" : ""}><th scope="row">${m} 月${e.lump ? `<small>含一次性</small>` : ""}</th>` +
+        `<td class="num">${cur}${fmt2(e.net)}</td><td>${input(m, "net", a, can ? "填实发" : "还没到", !can, `${m} 月实际到账`)}</td>${diffCell}` +
+        `<td class="more">${!model.sg && can ? `<button type="button" class="link-btn check-more" data-m="${m}" aria-expanded="${open}">明细</button>` : ""}</td></tr>`;
+      if (open) {
+        const why = [];
+        let fields = CHECK_PARTS.map(([k, name, reason]) => {
+          const v = slipNum(sl, k);
+          let dd = "";
+          if (v != null) {
+            const d = v - e[k], c = diffClass(d, e[k]);
+            dd = `<em class="diff ${c}">${c === "ok" ? "✓ 一致" : signMoney(d, "¥")}</em>`;
+            if (c !== "ok") why.push(reason);
+          }
+          return `<label><span>${name}</span><small>算的 ¥${fmt2(e[k])}</small>${input(m, k, v, "工资条上的数", false, `${m} 月${name}`)}${dd}</label>`;
+        }).join("");
+        fields += `<label class="note"><span>备注</span>${input(m, "note", sl.note || null, "比如：含 10 月补发的加班费", false, `${m} 月备注`)}</label>`;
+        if (!why.length && a != null && diffClass(a - e.net, e.net) === "big") why.push("实发差得比较多：把工资条上的应发、社保、公积金、个税填进上面几格，看是哪一项不一样。");
+        rows += `<tr class="check-detail"><td colspan="5"><div class="check-fields">${fields}</div>` +
+          (why.length ? `<ul class="check-why">${why.map((x) => `<li>${x}</li>`).join("")}</ul>` : "") + `</td></tr>`;
+      }
+    }
+    $("checkTable").innerHTML = `<thead><tr><th>月份</th><th class="num">算的到手</th><th>实际到账</th><th class="num">差额</th><th></th></tr></thead><tbody>${rows}</tbody>`;
+    let sum;
+    if (!n) sum = `还没有填。拿到工资条或到账短信后，把实发金额填进对应的月份，这里会和算出来的比。`;
+    else {
+      const D = sumA - sumE;
+      sum = `已核对 <b>${n}</b> 个月：实际到账 <b class="money">${cur}${fmt0(sumA)}</b>，算的是 <b class="money">${cur}${fmt0(sumE)}</b>` +
+        (Math.abs(D) < n ? "，都对得上 ✓" : `，${D > 0 ? "多" : "少"} <b class="money">${cur}${fmt0(Math.abs(D))}</b>（${(Math.abs(D) / sumE * 100).toFixed(1)}%）`) +
+        (worst ? `。差得最多的是 ${worst.m} 月（<span class="money">${signMoney(worst.d, cur)}</span>）${model.sg ? "" : "，点「明细」逐项对一对"}` : "") + "。";
+    }
+    setHTML($("checkSummary"), sum);
+  }
+  // 存一格。等焦点移到下一格以后再重画，重画完把焦点放回去（不然 Tab 到下一格会丢焦点）
+  function setSlip(y, m, k, raw) {
+    const all = Object.assign({}, slipsOf()), key = ymKey(y, m), cur = Object.assign({}, all[key] || {});
+    if (k === "note") { const v = String(raw).trim().slice(0, 60); if (v) cur.note = v; else delete cur.note; }
+    else { const v = String(raw).trim() === "" ? null : Number(raw); if (v == null || !isFinite(v)) delete cur[k]; else cur[k] = Math.round(v * 100) / 100; }
+    if (Object.keys(cur).length) all[key] = cur; else delete all[key];
+    setTimeout(() => {
+      const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
+      setState({ payslips: all });
+      const el = f && $("checkTable").querySelector(`[data-k="${f}"]`);
+      if (el) el.focus();
+    }, 0);
+  }
+
+  // ─── 存款 ──────────────────────────────────────────────────────────────────
+  // 各个账户的余额加起来就是存款；每次更新余额，就把这个月的合计记下来（history），所以能看出每月存下多少。
+  // 以前的月份可以补记。利息按各账户填的年利率估；目标填了就算还差多少、按最近的速度哪个月能到。
+  let savEdit = null;              // 正在编辑：账户、目标的草稿
+  const monthOf = (d) => ymKey(d.getFullYear(), d.getMonth() + 1);
+  const ymLabel = (k) => { const [y, m] = k.split("-").map(Number); return `${y !== now().getFullYear() ? y + " 年 " : ""}${m} 月`; };
+  const monthsBetween = (a, b) => { const [y1, m1] = a.split("-").map(Number), [y2, m2] = b.split("-").map(Number); return (y2 - y1) * 12 + (m2 - m1); };
+  const savTotal = () => store.savings.accounts.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+  const savSeries = () => Object.keys(store.savings.history).sort().map((k) => [k, store.savings.history[k]]);
+  // 最近每月平均多存多少：最近一次记录和 6 个月内最早一次记录相比，按相隔的月数平均
+  function savPace() {
+    const s = savSeries();
+    if (s.length < 2) return null;
+    const last = s[s.length - 1];
+    const first = s.find((x) => monthsBetween(x[0], last[0]) <= 6) || s[s.length - 2];
+    const gap = monthsBetween(first[0], last[0]);
+    return gap > 0 ? { per: (last[1] - first[1]) / gap, from: first[0], to: last[0] } : null;
+  }
+  // 这个月到手（填了实际的用实际，没填用算的），人民币
+  function netThisMonth() {
+    const t = now(), y = t.getFullYear(), m = t.getMonth() + 1, res = model.yearRes(y), d = res && part(res, m);
+    if (!d) return null;
+    const a = actualNet(y, m);
+    // 填了实际到账用实际的；没填的话，这个月有年终奖就只拿工资比（不然一次性收入把比例拉得很低）
+    if (a != null) return { net: a, what: "实际到手" };
+    return d.lumpNet > 0 ? { net: d.salNet, what: "工资到手" } : { net: d.net, what: "到手" };
+  }
+
+  function renderSavings() {
+    const S = store.savings, cm = monthOf(now()), total = savTotal(), series = savSeries();
+    $("savView").hidden = !!savEdit;
+    $("savEditForm").hidden = !savEdit;
+    setText($("savEditBtn"), S.accounts.length ? "更新余额" : "添加账户");
+    $("savEditBtn").hidden = !!savEdit;
+    if (savEdit) return;
+    const empty = !S.accounts.length && !series.length;
+    $("savFilled").hidden = empty;
+    $("savEmpty").hidden = !empty;
+    if (empty) return;
+
+    setHTML($("savTotal"), `<small>¥</small>${fmt0(total)}`);
+    const lines = [];
+    const recIdx = series.findIndex((x) => x[0] === cm);
+    if (recIdx > 0) {
+      const [pk, pv] = series[recIdx - 1], d = series[recIdx][1] - pv, gap = monthsBetween(pk, cm);
+      let l = `比${gap === 1 ? "上月" : ymLabel(pk)} <b class="money">${signMoney(d, "¥")}</b>`;
+      const net = netThisMonth();
+      if (gap === 1 && net && net.net > 0 && d > 0) l += `，相当于本月${net.what}的 <b>${Math.round(d / net.net * 100)}%</b>`;
+      lines.push(l);
+    } else if (recIdx < 0 && series.length) {
+      const [lk] = series[series.length - 1];
+      lines.push(`本月还没更新余额（上次是 ${ymLabel(lk)}）。每月更新一次，就能看出每月存下多少`);
+    } else lines.push("下个月再更新一次余额，就能看出这个月存下多少");
+    if (S.plan) {
+      const prev = series.filter((x) => x[0] < cm).pop(), rec = series.find((x) => x[0] === cm);
+      if (prev && rec && monthsBetween(prev[0], cm) === 1) {
+        const d = rec[1] - prev[1];
+        lines.push(`每月计划存 <b class="money">¥${fmt0(S.plan)}</b>，本月${d >= S.plan ? "已经完成" : `完成 <b>${Math.max(0, Math.round(d / S.plan * 100))}%</b>`}`);
+      } else lines.push(`每月计划存 <b class="money">¥${fmt0(S.plan)}</b>`);
+    }
+    const yearly = S.accounts.reduce((a, x) => a + (x.rate > 0 ? (Number(x.amount) || 0) * x.rate / 100 : 0), 0);
+    if (yearly > 0) lines.push(`按填的利率，一年利息约 <b class="money">¥${fmt0(yearly)}</b>，每天 <b class="money">¥${fmt2(yearly / 365)}</b>`);
+    setHTML($("savLines"), lines.map((x) => `<div>${x}</div>`).join(""));
+
+    // 目标
+    let goal = "";
+    if (S.goal) {
+      const g = S.goal, left = g.amount - total, p = Math.max(0, Math.min(1, total / g.amount)), pace = savPace();
+      goal = `<div class="sav-k">目标 <b class="money">¥${fmt0(g.amount)}</b>${g.date ? ` · ${ymLabel(g.date)}前` : ""}</div>` +
+        `<div class="sav-goal-pct"><b>${Math.floor(p * 100)}%</b>${left > 0 ? `<span>还差 <b class="money">¥${fmt0(left)}</b></span>` : "<span>已经达到 🎉</span>"}</div>` +
+        `<div class="meter sav"><i style="width:${pct(p)}"></i></div>`;
+      const notes = [];
+      if (left > 0 && g.date) {
+        const ml = monthsBetween(cm, g.date);
+        notes.push(ml > 0 ? `要按时达到，每月要存 <b class="money">¥${fmt0(left / ml)}</b>` : "目标月份已经过了");
+      }
+      if (left > 0 && pace) {
+        if (pace.per > 0) {
+          const k = Math.ceil(left / pace.per), [y0, m0] = cm.split("-").map(Number), d = new Date(y0, m0 - 1 + k, 1);
+          notes.push(`按最近平均每月存 <b class="money">¥${fmt0(pace.per)}</b>，大约 <b>${d.getFullYear()} 年 ${d.getMonth() + 1} 月</b>达到`);
+        } else notes.push("最近存款没有增加，按这个速度达不到目标");
+      }
+      goal += notes.map((x) => `<p>${x}</p>`).join("");
+    } else goal = `<div class="sav-k">还没设目标</div><p>点「更新余额」可以设一个存款目标（比如 50 万、哪年哪月前），这里会算还差多少、哪个月能到。</p>`;
+    setHTML($("savGoal"), goal);
+
+    // 账户
+    const acc = [...S.accounts].sort((a, b) => b.amount - a.amount);
+    setHTML($("savAccounts"), acc.map((a) => `<li><span class="sav-an">${esc(a.name)}</span><span class="sav-kind">${SAV_KINDS[a.kind]}</span>` +
+      `<span class="sav-rate">${a.rate > 0 ? `年利率 ${+a.rate.toFixed(3)}%` : ""}</span><b class="money">¥${fmt0(a.amount)}</b>` +
+      `<span class="sav-share">${total > 0 && a.amount > 0 ? Math.round(a.amount / total * 100) + "%" : ""}</span></li>`).join(""));
+
+    // 每月记录（以前的月份可以改、可以补记）
+    setHTML($("savHistory"), `<table class="data sav-hist"><thead><tr><th>月份</th><th class="num">合计</th><th class="num">比上次</th><th></th></tr></thead><tbody>` +
+      [...series].reverse().map(([k, v], i, arr) => {
+        const prev = arr[i + 1], d = prev ? v - prev[1] : null, isCur = k === cm;
+        return `<tr><th scope="row">${ymLabel(k)}${isCur ? "<small>本月 = 现在各账户的合计</small>" : ""}</th>` +
+          `<td class="num">${isCur ? `¥${fmt0(v)}` : `<input class="check-in" type="number" inputmode="decimal" step="any" data-hist="${k}" value="${v}" aria-label="${ymLabel(k)}合计">`}</td>` +
+          `<td class="num">${d == null ? "" : signMoney(d, "¥").replace(/\.\d+$/, "")}</td>` +
+          `<td>${isCur ? "" : `<button type="button" class="link-btn danger" data-hist-del="${k}">删除</button>`}</td></tr>`;
+      }).join("") +
+      `</tbody></table><div class="sav-add"><input type="month" id="savAddMonth" max="${cm}" aria-label="补记的月份"><input class="check-in" type="number" inputmode="decimal" step="any" id="savAddAmt" placeholder="那个月的合计" aria-label="那个月的合计"><button type="button" class="link-btn strong" id="savAddBtn">补记</button></div>`);
+    renderSavChart(series);
+  }
+
+  // 存款走势：上面是每月合计（折线 + 面积），下面是每次比上次多存了多少（柱）
+  function renderSavChart(series) {
+    const box = $("savChart");
+    const pts = series.slice(-24);
+    if (pts.length < 2) { box.innerHTML = `<p class="sav-chart-empty">记满两个月就能看到走势。</p>`; box.classList.add("empty"); return; }
+    box.classList.remove("empty");
+    const W = Math.max(280, box.clientWidth), H = 220, ml = 44, mr = 10, mt = 14, band = 46, mb = 22 + band;
+    const iw = W - ml - mr, ih = H - mt - mb;
+    const vals = pts.map((x) => x[1]), lo0 = Math.min(...vals), hi0 = Math.max(...vals);
+    const step = niceStep(Math.max(1, hi0 - Math.min(0, lo0)) || 1);
+    const lo = Math.max(0, Math.floor(lo0 / step) * step - (lo0 > 0 ? step : 0)), hi = Math.ceil(hi0 / step) * step || step;
+    const x = (i) => ml + (pts.length === 1 ? iw / 2 : (i / (pts.length - 1)) * iw), y = (v) => mt + ih - ((v - lo) / (hi - lo || 1)) * ih;
+    let g = `<g class="grid">`, ax = `<g class="axis y">`;
+    for (let v = lo; v <= hi + 1; v += step) {
+      const yy = Math.round(y(v)) + 0.5;
+      g += `<line x1="${ml}" x2="${W - mr}" y1="${yy}" y2="${yy}"/>`;
+      ax += `<text x="${ml - 8}" y="${yy + 4}" text-anchor="end">${tickLabel(v)}</text>`;
+    }
+    g += `</g>`; ax += `</g>`;
+    const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+    const area = `${line}L${x(pts.length - 1).toFixed(1)},${mt + ih}L${x(0).toFixed(1)},${mt + ih}Z`;
+    const diffs = pts.map((p, i) => (i ? (p[1] - pts[i - 1][1]) / Math.max(1, monthsBetween(pts[i - 1][0], p[0])) : null));
+    const dmax = Math.max(1, ...diffs.filter((d) => d != null).map(Math.abs));
+    const by = H - 8 - band / 2, bw = Math.max(4, Math.min(16, iw / pts.length * 0.5));
+    let bars = "", xl = `<g class="axis x">`;
+    const every = Math.ceil(pts.length / Math.max(2, Math.floor(iw / 56)));
+    pts.forEach((p, i) => {
+      if (i % every === 0 || i === pts.length - 1) xl += `<text x="${x(i)}" y="${mt + ih + 16}" text-anchor="middle">${p[0].slice(2).replace("-", ".")}</text>`;
+      const d = diffs[i];
+      if (d == null) return;
+      const hh = Math.max(1, Math.abs(d) / dmax * (band / 2 - 4));
+      bars += `<rect class="${d >= 0 ? "up" : "down"}" x="${(x(i) - bw / 2).toFixed(1)}" y="${(d >= 0 ? by - hh : by).toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="2"><title>${ymLabel(p[0])}：${signMoney(d, "¥").replace(/\.\d+$/, "")} / 月</title></rect>`;
+    });
+    xl += `</g>`;
+    const dots = pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="${i === pts.length - 1 ? 4 : 2.5}"><title>${ymLabel(p[0])}：¥${fmt0(p[1])}</title></circle>`).join("");
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="存款走势，每月合计和每月存下多少">${g}${ax}` +
+      `<path class="sav-area" d="${area}"/><path class="sav-line" d="${line}"/><g class="sav-dots">${dots}</g>` +
+      `<line class="sav-base" x1="${ml}" x2="${W - mr}" y1="${by + 0.5}" y2="${by + 0.5}"/><text class="sav-band" x="${ml - 8}" y="${by + 4}" text-anchor="end">每月</text><g class="sav-bars">${bars}</g>${xl}</svg>`;
+  }
+
+  // 编辑账户、目标、每月计划
+  function openSavEdit() {
+    const S = store.savings;
+    savEdit = {
+      accounts: S.accounts.length ? S.accounts.map((a) => Object.assign({}, a)) : [{ id: newId(), name: "银行卡", kind: "current", amount: "", rate: null }],
+      goal: S.goal ? Object.assign({}, S.goal) : { amount: "", date: "" }, plan: S.plan || "",
+    };
+    renderSavEdit();
+    renderSavings();
+    const first = $("savEditForm").querySelector("input[data-f=amount]");
+    if (first) first.focus();
+  }
+  function renderSavEdit() {
+    const e = savEdit;
+    const opts = (v) => Object.entries(SAV_KINDS).map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${n}</option>`).join("");
+    $("savEditForm").innerHTML = `<div class="sav-k">各个账户现在的余额</div><div class="sav-rows">` +
+      e.accounts.map((a, i) => `<div class="sav-row" data-i="${i}">` +
+        `<input type="text" data-f="name" maxlength="30" value="${esc(a.name)}" placeholder="账户名" aria-label="账户名">` +
+        `<select data-f="kind" aria-label="类型">${opts(a.kind)}</select>` +
+        `<label class="sav-in"><span>¥</span><input type="number" inputmode="decimal" step="any" data-f="amount" value="${a.amount === "" ? "" : esc(a.amount)}" placeholder="余额" aria-label="余额"></label>` +
+        `<label class="sav-in"><input type="number" inputmode="decimal" step="any" data-f="rate" value="${a.rate == null ? "" : esc(a.rate)}" placeholder="年利率" aria-label="年利率"><span>%</span></label>` +
+        `<button type="button" class="icon-btn sav-del" data-del="${i}" aria-label="删除这个账户">×</button></div>`).join("") +
+      `</div><button type="button" class="link-btn" id="savAddAcc">＋ 添加账户</button>` +
+      `<div class="sav-k">目标和计划（可以不填）</div><div class="sav-goal-edit">` +
+      `<label><span>存款目标</span><span class="sav-in"><span>¥</span><input type="number" inputmode="decimal" step="any" id="savGoalAmt" value="${e.goal.amount === "" ? "" : esc(e.goal.amount)}" placeholder="比如 500000"></span></label>` +
+      `<label><span>在哪个月前</span><input type="month" id="savGoalDate" value="${esc(e.goal.date || "")}"></label>` +
+      `<label><span>每月计划存</span><span class="sav-in"><span>¥</span><input type="number" inputmode="decimal" step="any" id="savPlan" value="${e.plan === "" ? "" : esc(e.plan)}" placeholder="比如 8000"></span></label></div>` +
+      `<p class="sav-note">保存时把这个月的合计记下来。余额填负数表示欠款（比如信用卡）。年利率填了才算利息。</p>` +
+      `<div class="sav-actions"><button type="button" class="link-btn" id="savCancel">取消</button><button type="submit" class="pill-btn" id="savSave">保存</button></div>`;
+  }
+  function readSavEdit() {   // 把表单里的数读回草稿（重画前、保存前）
+    const f = $("savEditForm");
+    f.querySelectorAll(".sav-row").forEach((r) => {
+      const a = savEdit.accounts[Number(r.dataset.i)];
+      if (!a) return;
+      a.name = r.querySelector("[data-f=name]").value;
+      a.kind = r.querySelector("[data-f=kind]").value;
+      a.amount = r.querySelector("[data-f=amount]").value;
+      a.rate = r.querySelector("[data-f=rate]").value;
+    });
+    savEdit.goal = { amount: $("savGoalAmt").value, date: $("savGoalDate").value };
+    savEdit.plan = $("savPlan").value;
+  }
+  function saveSavEdit() {
+    readSavEdit();
+    const accounts = savEdit.accounts.filter((a) => String(a.name).trim() || String(a.amount).trim())
+      .map((a) => ({ id: a.id || newId(), name: String(a.name).trim() || "账户", kind: a.kind, amount: a.amount, rate: a.rate }));
+    const next = cleanSavings({ accounts, history: store.savings.history, goal: savEdit.goal, plan: savEdit.plan });
+    if (next.accounts.length) next.history[monthOf(now())] = next.accounts.reduce((a, x) => a + x.amount, 0);
+    store.savings = next;
+    savEdit = null;
+    saveState();
+    renderSavings();
+    renderSummaries(snapshot(model, now()));
+  }
+  function setSavHistory(k, v) {
+    const h = Object.assign({}, store.savings.history);
+    if (v == null) delete h[k]; else h[k] = v;
+    store.savings = cleanSavings(Object.assign({}, store.savings, { history: h }));
+    saveState();
+    renderSavings();
+  }
+
   // ─── 渲染：设置或日期变了才重画 ────────────────────────────────────────────
   function niceStep(max) {
     for (const s of [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1e6]) if (max / s <= 5.5) return s;
@@ -1178,6 +1516,8 @@
     const data = [];
     for (let m = 1; m <= 12; m++) data.push(part(res, m));
     const hasLump = data.some((d) => d && d.lumpNet > 0);
+    const actual = data.map((d, i) => (d ? actualNet(y, i + 1) : null));
+    const hasActual = actual.some((v) => v != null);
 
     const showTax = !model.sg;
     setText($("monthlyTitle"), model.sg ? `${y} 年逐月到手 · 折人民币` : `${y} 年逐月到手`);
@@ -1187,13 +1527,14 @@
       `<span><i style="background:var(--s-net)"></i>工资到手</span>` +
       (hasLump ? `<span><i style="background:var(--s-lump)"></i>一次性到手</span>` : "") +
       `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计</span>` +
+      (hasActual ? `<span><i class="act"></i>实际到账</span>` : "") +
       (showTax ? `<span><i style="background:var(--s-tax)"></i>每月个税 · 全年 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b></span>` : ""));
 
     const W = Math.max(280, box.clientWidth), H = box.clientHeight || 320;
     // 底下从上到下：月份、分隔线、每月个税（小柱 + 数字）
     const ml = 40, mr = 4, mt = 22, mb = showTax ? 76 : 30;
     const iw = W - ml - mr, ih = H - mt - mb;
-    const max = Math.max(1, ...data.filter(Boolean).map((d) => d.net));
+    const max = Math.max(1, ...data.filter(Boolean).map((d) => d.net), ...actual.filter((v) => v != null));
     const step = niceStep(max), top = Math.ceil(max / step) * step;
     const sy = (v) => mt + ih - (v / top) * ih;
     const slot = iw / 12, bw = Math.min(24, slot * 0.58);
@@ -1236,6 +1577,10 @@
         col += `<path fill="var(--s-tax)" d="${barPath(x, y0 + 25 - th, bw, th, 2)}"/>` +
           `<text class="tax-val${isCur ? " now" : ""}" x="${cx}" y="${y0 + 41}" text-anchor="middle">${taxText(d.tax)}</text>`;
       }
+      if (actual[i] != null) {
+        const ya = sy(Math.max(0, actual[i])).toFixed(1);
+        col += `<g class="act"><line x1="${x - 4}" x2="${x + bw + 4}" y1="${ya}" y2="${ya}"/><circle cx="${cx}" cy="${ya}" r="3"/></g>`;
+      }
       bars += `<g class="col${future ? " future" : ""}" data-m="${m}">${col}</g>`;
       if (isCur || (d.net === maxNet && hasL)) {
         labels += `<text class="label" x="${cx}" y="${sy(d.net) - 7}" text-anchor="middle">${tickLabel(Math.round(d.net))}</text>`;
@@ -1257,7 +1602,8 @@
         `<div class="tr"><span>个税（预扣率 ${rateStr(d.rate)}）</span><b>−${fmt0(d.tax)}</b></div>` +
         `<div class="tr sum"><span><i style="background:var(--s-net)"></i>工资到手</span><b>${fmt0(d.salNet)}</b></div>` +
         (d.lumpNet ? `<div class="tr"><span><i style="background:var(--s-lump)"></i>一次性到手</span><b>${fmt0(d.lumpNet)}</b></div>` : "") +
-        `<div class="tr"><span>合计到手</span><b>${fmt0(d.net)}</b></div>`;
+        `<div class="tr"><span>合计到手</span><b>${fmt0(d.net)}</b></div>` +
+        (actual[m - 1] != null ? `<div class="tr"><span><i class="act"></i>实际到账</span><b>${fmt0(actual[m - 1])}（${signMoney(actual[m - 1] - d.net, "")}）</b></div>` : "");
       tip.hidden = false;
       const tw = tip.offsetWidth, th = tip.offsetHeight;
       let lx = e.clientX + 14, ly = e.clientY - th - 12;
@@ -1502,6 +1848,8 @@
     renderBanner();
     renderMonthly();
     renderFlow();
+    renderCheck();
+    renderSavings();
     renderYears();
     renderDetails();
     renderFoot();
@@ -1588,7 +1936,8 @@
   }
   function createProfile(copy) {
     saveState();
-    const p = copy ? makeProfile(uniqueName(`${state.name} 副本`), state) : makeProfile(uniqueName("新档案"), {});
+    // 复制的是设置（比如拿来算另一个 offer），请假和工资条记录不带过去
+    const p = copy ? Object.assign(makeProfile(uniqueName(`${state.name} 副本`), state), { leaves: null, payslips: null }) : makeProfile(uniqueName("新档案"), {});
     store.profiles.push(p);
     activate(p.id);
     openSheet();
@@ -1610,7 +1959,7 @@
   }
   function exportProfiles() {
     saveState();
-    const data = { app: "laicai", version: 2, exported_at: new Date().toISOString(), profiles: store.profiles };
+    const data = { app: "laicai", version: 2, exported_at: new Date().toISOString(), profiles: store.profiles, savings: store.savings };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     const t = now();
@@ -1637,8 +1986,15 @@
         else { const p = makeProfile(name, raw); store.profiles.push(p); added++; first = first || p.id; }
       }
       if (!first) { alert("文件里没有找到档案。"); return; }
+      // 存款：本机还没记过才用文件里的，记过的不覆盖
+      let sav = "";
+      if (data && data.savings && !Array.isArray(data)) {
+        const inc = cleanSavings(data.savings), empty = !store.savings.accounts.length && !Object.keys(store.savings.history).length;
+        if (empty && (inc.accounts.length || Object.keys(inc.history).length)) { store.savings = inc; sav = "，存款记录也导入了"; }
+        else if (inc.accounts.length) sav = "；这台设备上已经有存款记录，文件里的没有覆盖";
+      }
       activate(first, true);
-      alert(`导入完成：新增 ${added} 个档案` + (replaced ? `，覆盖了 ${replaced} 个同名档案` : "") + "。");
+      alert(`导入完成：新增 ${added} 个档案` + (replaced ? `，覆盖了 ${replaced} 个同名档案` : "") + sav + "。");
     };
     reader.readAsText(file);
   }
@@ -1661,7 +2017,7 @@
     if (!s) return;
     try {
       // 家庭共享的开关和钥匙对跟着账号走：一台设备开启 / 停止，其他设备跟上
-      const body = { profiles: store.profiles, active: store.active, share: !!s.share, pair: s.pair || null };
+      const body = { profiles: store.profiles, active: store.active, share: !!s.share, pair: s.pair || null, savings: store.savings };
       const payload = await SYNC.encrypt(s.key, body);
       const r = await SYNC.save(s, payload, s.updated || 0);
       if (session !== s) return;
@@ -1691,6 +2047,7 @@
     const prefs = pick(state, PREF_KEYS);
     store.profiles = data.profiles.map((p) => Object.assign({}, DEFAULTS, p, { id: p.id || newId(), name: String(p.name || "未命名") }));
     store.active = store.profiles.some((p) => p.id === data.active) ? data.active : store.profiles[0].id;
+    if ("savings" in data) store.savings = cleanSavings(data.savings);     // 旧版本页面传上来的没有这一项：保留本机的
     session.updated = body.updated;
     let familyChanged = false;
     if ("share" in data || "pair" in data) {
@@ -1716,7 +2073,7 @@
     const keys = await SYNC.deriveKeys(user, password);
     const r = await SYNC.login(keys);
     saveState({ noSync: true });                         // 先把没登录时的档案存好，退出登录后还在
-    const local = { profiles: store.profiles, active: store.active };
+    const local = { profiles: store.profiles, active: store.active, savings: store.savings };
     session = { user: keys.user, auth: keys.auth, key: keys.key, updated: r.updated || 0 };
     saveSession();
     if (r.data) {
@@ -1724,7 +2081,7 @@
       setSyncStatus(`已同步 ${hhmm()}`);
     } else {
       // 账号里还没有档案：把这台设备上的档案带进账号
-      store = { prefs: store.prefs, active: local.active, profiles: local.profiles.map((p) => Object.assign({}, p)) };
+      store = { prefs: store.prefs, active: local.active, profiles: local.profiles.map((p) => Object.assign({}, p)), savings: cleanSavings(local.savings) };
       saveState({ noSync: true });
       await upload();
       renderProfiles();
@@ -1792,7 +2149,7 @@
     if (!sharing()) return;
     if (!familyFetchedAt) return syncFamily(true);          // 还没取过对方的公钥：先取，再传（否则传上去的对方解不开）
     try {
-      const profile = pick(activeProfile(), PROFILE_KEYS);
+      const profile = pick(activeProfile(), PROFILE_KEYS.filter((k) => k !== "payslips"));   // 工资条记录不给对方
       const M = buildModel(Object.assign({}, DEFAULTS, profile), now());      // 和对方那边的算法一样：默认值 + 档案
       const check = M.err ? null : { year: M.year, net: checkOf(M, M.year) };
       const sending = peersKey(), to = {};
@@ -2197,8 +2554,8 @@
   $("sheetBody").addEventListener("click", onSheetClick);
   $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) $("sheet").close(); });
   $("resetBtn").addEventListener("click", () => {
-    if (!confirm(`把档案「${state.name}」的设置恢复成默认？月薪、发放规则等都会清掉，名字保留。`)) return;
-    Object.assign(state, DEFAULTS);
+    if (!confirm(`把档案「${state.name}」的设置恢复成默认？月薪、发放规则等都会清掉，名字、请假记录和到手核对保留。`)) return;
+    Object.assign(state, DEFAULTS, pick(state, RECORD_KEYS));
     setState({});
   });
   $("dupBtn").addEventListener("click", () => createProfile(true));
@@ -2277,7 +2634,53 @@
       const nw = Math.round(entries[0].contentRect.width);
       if (model && nw && nw !== w) { w = nw; renderMonthly(); }
     }).observe($("monthlyChart"));
+    let sw = 0;
+    new ResizeObserver((entries) => {
+      const nw = Math.round(entries[0].contentRect.width);
+      if (model && nw && nw !== sw) { sw = nw; if (!savEdit && store.savings) renderSavChart(savSeries()); }
+    }).observe($("savChart"));
   }
+
+  // 到手核对：填数、展开明细、翻年份
+  $("checkTable").addEventListener("change", (e) => {
+    const k = e.target.dataset && e.target.dataset.k;
+    if (!k) return;
+    const [m, f] = k.split(".");
+    setSlip(Number($("checkYear").textContent.replace(/\D/g, "")), Number(m), f, e.target.value);
+  });
+  $("checkTable").addEventListener("click", (e) => {
+    const b = e.target.closest(".check-more");
+    if (!b) return;
+    const m = Number(b.dataset.m);
+    if (checkOpen.has(m)) checkOpen.delete(m); else checkOpen.add(m);
+    renderCheck();
+  });
+  $("checkPrev").addEventListener("click", () => { checkYear = Number($("checkYear").textContent.replace(/\D/g, "")) - 1; checkOpen.clear(); renderCheck(); });
+  $("checkNext").addEventListener("click", () => { checkYear = Number($("checkYear").textContent.replace(/\D/g, "")) + 1; checkOpen.clear(); renderCheck(); });
+  // 存款：编辑账户、补记月份
+  $("savEditBtn").addEventListener("click", openSavEdit);
+  $("savStart").addEventListener("click", openSavEdit);
+  $("savEditForm").addEventListener("submit", (e) => { e.preventDefault(); saveSavEdit(); });
+  $("savEditForm").addEventListener("click", (e) => {
+    if (e.target.closest("#savCancel")) { savEdit = null; renderSavings(); return; }
+    if (e.target.closest("#savAddAcc")) { readSavEdit(); savEdit.accounts.push({ id: newId(), name: "", kind: "current", amount: "", rate: null }); renderSavEdit(); const r = $("savEditForm").querySelectorAll(".sav-row"); r[r.length - 1].querySelector("input").focus(); return; }
+    const d = e.target.closest("[data-del]");
+    if (d) { readSavEdit(); savEdit.accounts.splice(Number(d.dataset.del), 1); renderSavEdit(); }
+  });
+  $("savHistory").addEventListener("change", (e) => {
+    const k = e.target.dataset && e.target.dataset.hist;
+    if (k) setSavHistory(k, String(e.target.value).trim() === "" ? null : Number(e.target.value));
+  });
+  $("savHistory").addEventListener("click", (e) => {
+    const del = e.target.closest("[data-hist-del]");
+    if (del) { if (confirm(`删除 ${ymLabel(del.dataset.histDel)}的记录？`)) setSavHistory(del.dataset.histDel, null); return; }
+    if (e.target.closest("#savAddBtn")) {
+      const k = $("savAddMonth").value, v = $("savAddAmt").value;
+      if (!/^\d{4}-\d\d$/.test(k) || String(v).trim() === "" || !isFinite(Number(v))) { alert("选一个月份，再填那个月的合计。"); return; }
+      if (k >= monthOf(now())) { alert("本月的合计按现在各账户的余额算，补记只能记以前的月份。"); return; }
+      setSavHistory(k, Number(v));
+    }
+  });
 
   // 日历：翻月、点日子标记请假、叠加另一个地区的假期
   $("calPrev").addEventListener("click", () => calGo(-1));
