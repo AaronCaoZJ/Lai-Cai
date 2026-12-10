@@ -94,6 +94,55 @@ test("状态：上班前、午休、上班、下班、周末、晚饭", async ()
   noErrors(p); await close(p);
 });
 
+test("晚饭和加班：合同下班后算加班，时薪摊薄；时间轴标出加班段，刻度文字不叠；打开开关自动填加班到", async () => {
+  const OT = { id: "a", name: "加班", work_end: "18:30", dinner: true, dinner_start: "18:00", dinner_end: "19:00", ot_end: "21:00" };
+  let p = await open({ now: "2026-12-02T17:00:00", profiles: [OT] });
+  let s = await p.evaluate(() => { const s = LaiCai.snapshot(); return { label: s.label, ot: s.ot, cd: s.cdSec, total: s.sch.total / 3600, base: s.sch.base / 3600 }; });
+  assert.equal(s.label, "上班中");
+  assert.equal(s.ot, false);
+  assert.equal(Math.round(s.cd), 3600);                 // 下班点 18:30 落在晚饭里，数到 18:00 去吃饭
+  assert.equal(s.total, 9);                             // 9:30–21:00，扣午休 1.5 h、晚饭 1 h
+  assert.equal(s.base, 7.5);                            // 不加班：9:30–18:30 扣午休
+  assert.match(await text(p, "heroMeta"), /不加班 ¥/);
+  await close(p);
+
+  p = await open({ now: "2026-12-02T19:30:00", profiles: [OT] });
+  s = await snap(p);
+  assert.equal(s.label, "加班中");
+  assert.equal(s.worked.toFixed(2), "7.50");            // 9:30–12:00 + 13:30–18:00 + 19:00–19:30
+  assert.match(await text(p, "heroCountdown"), /加班还剩/);
+  assert.equal(await p.evaluate(() => document.getElementById("statusPill").dataset.state), "ot");
+  assert.equal(await p.evaluate(() => document.querySelectorAll("#tlTrack .tl-ot, #tlTrack .tl-tick").length), 2);
+  noErrors(p); await close(p);
+
+  // 手机上刻度文字放不下：换短写法或藏起来，留下的互不重叠、不出界
+  for (const prof of [OT, { id: "a", name: "加班", work_end: "21:00", dinner: true, dinner_start: "18:00", dinner_end: "19:00" }]) {
+    p = await open({ now: "2026-12-02T19:30:00", profiles: [prof], vp: { width: 390, height: 844 } });
+    const r = await p.evaluate(() => {
+      const box = document.getElementById("tlLabels").getBoundingClientRect();
+      const rs = [...document.querySelectorAll("#tlLabels span:not([hidden])")].map((x) => x.getBoundingClientRect());
+      return { n: rs.length, out: rs.some((q) => q.left < box.left - 1 || q.right > box.right + 1),
+        hit: rs.some((a, i) => rs.some((b, j) => i < j && a.left < b.right && b.left < a.right)) };
+    });
+    assert.ok(r.n >= 3, "至少留下上班、午休、收工");
+    assert.equal(r.out, false, "刻度文字出界");
+    assert.equal(r.hit, false, "刻度文字重叠");
+    noErrors(p); await close(p);
+  }
+
+  // 晚饭排在下班之后：打开开关时自动填「加班到」= 晚饭后两小时
+  p = await open({ now: "2026-12-02T15:00:00" });
+  await p.click("#settingsBtn");
+  await p.click('.row[data-key="dinner"] .switch');
+  assert.equal(await p.inputValue("#f_ot_end"), "21:00");
+  assert.match(await text(p, "sheetBody"), /每天多 1\.5 小时，时薪摊薄 17%/);
+  assert.equal(await p.evaluate(() => LaiCai.model.sch.total / 3600), 9);
+  await p.fill("#f_ot_end", "");                        // 清掉：晚饭有一半在下班后，提示只扣到 18:30
+  assert.match(await text(p, "sheetBody"), /下班以后那段不算，只扣到 18:30/);
+  assert.equal(await p.evaluate(() => LaiCai.model.sch.total / 3600), 7);
+  noErrors(p); await close(p);
+});
+
 // ─── 法定节假日 ──────────────────────────────────────────────────────────────
 test("法定节假日：放假不计薪、调休上班、假期倒计时、可以关掉、新加坡不套用中国的", async () => {
   let p = await open({ now: "2026-10-01T10:00:00" });

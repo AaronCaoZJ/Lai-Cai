@@ -358,10 +358,16 @@ body.private .fam-amount, body.private .fam-sub b, body.private .fam-v { filter:
 .status-pill[data-state="lunch"] .dot { background: #ff9f0a; }
 .status-pill[data-state="before"] .dot { background: #64d2ff; }
 .status-pill[data-state="rest"] .dot { background: #bf5af2; }
+.status-pill[data-state="ot"] .dot { background: #ff6a3d; animation: pulse-ot 2s infinite; }
 @keyframes pulse {
   0% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0.55); }
   70% { box-shadow: 0 0 0 8px rgba(48, 209, 88, 0); }
   100% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0); }
+}
+@keyframes pulse-ot {
+  0% { box-shadow: 0 0 0 0 rgba(255, 106, 61, 0.55); }
+  70% { box-shadow: 0 0 0 8px rgba(255, 106, 61, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 106, 61, 0); }
 }
 .hero-countdown { font-size: 14px; color: rgba(245, 245, 247, 0.72); font-variant-numeric: tabular-nums; }
 .hero-countdown b { color: #fff; font-weight: 600; margin-left: 4px; }
@@ -416,11 +422,15 @@ body.private .mode-pop .mv, body.private .mode-pop .md b { filter: blur(8px); }
 
 .hero-meta { font-size: 14px; color: rgba(245, 245, 247, 0.72); display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .hero-meta b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hero-meta .meta-was { font-style: normal; margin-left: 6px; font-size: 12px; color: rgba(245, 245, 247, 0.55); font-variant-numeric: tabular-nums; }
 
 .timeline { margin-top: 20px; }
 .tl-track { position: relative; height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
 .tl-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 99px; background: linear-gradient(90deg, var(--tl-a), var(--tl-b)); transition: width 1s linear; }
 .tl-lunch { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.35) 0 3px, rgba(255, 255, 255, 0.08) 3px 6px); }
+/* 加班那段：竖纹，压在进度条上也看得出来；合同下班处一道亮刻度 */
+.tl-ot { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.32) 0 2px, transparent 2px 5px); }
+.tl-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, 0.85); }
 .tl-labels { position: relative; height: 16px; margin-top: 6px; font-size: 11px; color: rgba(245, 245, 247, 0.55); font-variant-numeric: tabular-nums; }
 .tl-labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .tl-labels span:first-child { transform: none; }
@@ -646,6 +656,11 @@ details[open] .chev { transform: rotate(-135deg); }
   background: var(--fill); color: var(--text); font-size: 13px; font-weight: 500;
 }
 .chips button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.row[data-key="workdays"] .row-label { flex: none; white-space: nowrap; }
+@media (max-width: 420px) {
+  .chips { gap: 3px; }
+  .chips button { width: 30px; height: 30px; }
+}
 
 /* ─── 提示框 ───────────────────────────────────────────── */
 .tooltip {

@@ -46,7 +46,7 @@
     stock: 0, stock_multiple: 1, stock_cost: 0, stock_start: "", stock_grants: "", stock_deferred: false,
     holidays: true,                                  // 中国大陆档案按国务院放假安排（含调休上班）
     work_start: "09:30", work_end: "18:30", lunch_start: "12:00", lunch_end: "13:30",
-    dinner: false, dinner_start: "18:00", dinner_end: "19:00",
+    dinner: false, dinner_start: "18:00", dinner_end: "19:00", ot_end: "",
     workdays: [1, 2, 3, 4, 5], day_basis: "actual",
     annual_leave: 0,                                 // 每年几天年假：日历上算还剩几天；0 = 不统计
     leaves: null,                                    // 请假：{ "2026-12-24": "annual", … }，类型见 LEAVES；跟着档案同步
@@ -331,9 +331,12 @@
     return { s, cfg, base, plan, sch, payDay, hasEntry, ey, em, entryDate, preview, year, yearRes, rows, dayKey: t.toDateString() };
   }
 
-  // 一天的上班时段：上下班时间，减去不计薪的休息（午休，可选晚饭），休息超出上班时段的部分不算，重叠的合并
+  // 一天的上班时段：上下班时间，减去不计薪的休息（午休，可选晚饭），休息超出上班时段的部分不算，重叠的合并。
+  // 打开「晚饭和加班」并填了「加班到」，一天就延到加班结束：off = 合同上的下班，en = 实际收工。
+  // 月薪不变，多出来的时间只会把时薪摊薄；base = 不加班时一天计薪多久（晚饭整段落在上下班之间才扣）
   function schedule(s) {
-    const st = hm(s.work_start), en = hm(s.work_end);
+    const st = hm(s.work_start), off = hm(s.work_end);
+    const en = s.dinner && s.ot_end ? Math.max(off, hm(s.ot_end)) : off;
     const raw = [["午休", s.lunch_start, s.lunch_end]];
     if (s.dinner) raw.push(["晚饭", s.dinner_start, s.dinner_end]);
     const breaks = [];
@@ -344,7 +347,13 @@
         if (last && x.a <= last.b) { last.b = Math.max(last.b, x.b); last.name += "、" + x.name; }
         else breaks.push(x);
       });
-    return { st, en, breaks, total: en - st - breaks.reduce((t, x) => t + x.b - x.a, 0) };
+    const total = en - st - breaks.reduce((t, x) => t + x.b - x.a, 0);
+    let base = total;
+    if (en > off) {
+      const dinIn = hm(s.dinner_start) >= st && hm(s.dinner_end) <= off;
+      base = schedule(Object.assign({}, s, { ot_end: "", dinner: dinIn })).total;
+    }
+    return { st, en, off, breaks, total, base };
   }
   function workedSeconds(sch, sec) {
     if (sec <= sch.st) return 0;
@@ -504,7 +513,7 @@
     const monthEarned = (mode) => Math.min(monthAmount(mode), daily(mode) * (before + frac));
 
     // 状态
-    let st, label, cdLabel, cdSec;
+    let st, label, cdLabel, cdSec, ot = false;
     const nextStart = () => {
       for (let k = (wd && sec < sch.st) ? 0 : 1; k < 15; k++) {
         const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + k);
@@ -523,7 +532,16 @@
       st = "lunch"; label = b.name === "午休" ? "午休中" : b.name === "晚饭" ? "晚饭时间" : "休息中";
       cdLabel = `${b.name}还剩`; cdSec = b.b - sec;
     }
-    else if (sec < sch.en) { st = "work"; label = hol ? "调休上班中" : "上班中"; cdLabel = "距离下班"; cdSec = sch.en - sec; }
+    else if (sec < sch.en) {
+      st = "work";
+      if (sec >= sch.off) { ot = true; label = "加班中"; cdLabel = "加班还剩"; cdSec = sch.en - sec; }
+      else {
+        label = hol ? "调休上班中" : "上班中"; cdLabel = "距离下班";
+        // 有加班时数到合同下班；下班点落在晚饭里，就数到晚饭开始
+        const b = sch.en > sch.off && sch.breaks.find((x) => x.a < sch.off && sch.off <= x.b);
+        cdSec = (b ? b.a : sch.off) - sec;
+      }
+    }
     else { st = "off"; label = "已下班"; }
     if (cdSec == null) {
       const ns = nextStart();
@@ -555,7 +573,7 @@
     }
 
     return {
-      t, sec, y, m, res, pt, wd, wdMonth, D, sch, worked, frac, before, st, label, cdLabel, cdSec,
+      t, sec, y, m, res, pt, wd, wdMonth, D, sch, worked, frac, before, st, ot, label, cdLabel, cdSec,
       monthAmount, daily, today, monthEarned, ytd,
       perSec: (mode) => daily(mode) / sch.total,
     };
@@ -660,10 +678,31 @@
       `<span class="wk">周${WEEK[t.getDay()]} </span>${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`);
   }
 
+  // 时间轴下面的刻度文字互相挤的时候：先按 data-p 从小到大用短写法摆，撞上已经摆好的就藏；
+  // 再按同样顺序试着换回完整写法，不撞才换。这样能多留几个刻度，有空位再写全
+  function fitLabels(box) {
+    const spans = [...box.children].sort((a, b) => a.dataset.p - b.dataset.p);
+    const B = box.getBoundingClientRect(), GAP = 8, placed = new Map();
+    const fits = (sp, r) => r.left >= B.left - 1 && r.right <= B.right + 1 &&
+      ![...placed].some(([o, q]) => o !== sp && r.left < q.right + GAP && q.left < r.right + GAP);
+    for (const sp of spans) {
+      sp.hidden = false;
+      sp.textContent = sp.dataset.short;
+      const r = sp.getBoundingClientRect();
+      if (fits(sp, r)) placed.set(sp, r); else sp.hidden = true;
+    }
+    for (const sp of spans) {
+      if (!placed.has(sp) || sp.dataset.full === sp.dataset.short) continue;
+      sp.textContent = sp.dataset.full;
+      const r = sp.getBoundingClientRect();
+      if (fits(sp, r)) placed.set(sp, r); else sp.textContent = sp.dataset.short;
+    }
+  }
+
   function renderHero(snap) {
     const mode = state.mode;
-    const pill = $("statusPill");
-    if (pill.dataset.state !== snap.st) pill.dataset.state = snap.st;
+    const pill = $("statusPill"), pst = snap.ot ? "ot" : snap.st;
+    if (pill.dataset.state !== pst) pill.dataset.state = pst;
     const sgEnded = model.sg && model.sg.ended;
     setText($("statusText"), sgEnded ? "实习已结束" : snap.label);
     setHTML($("heroCountdown"), sgEnded ? "" : `${snap.cdLabel}<b>${dur(snap.cdSec)}</b>`);
@@ -674,16 +713,21 @@
 
     const perSec = snap.perSec(mode);
     const dayFull = snap.daily(mode);
+    const sch = snap.sch, otDay = sch.en > sch.off;
+    // 加班不另给钱：时薪按收工时间摊薄，旁边给出不加班时的时薪
+    const otNote = otDay && sch.base > 0 ? `<i class="meta-was">不加班 ¥${fmt2((dayFull / sch.base) * 3600)}</i>` : "";
     const meta = snap.wd
-      ? `<span>每秒 <b>+¥${perSec.toFixed(4)}</b></span><span>时薪 <b>¥${fmt2(perSec * 3600)}</b></span><span>今日满勤 <b>¥${fmt2(dayFull)}</b></span>`
+      ? `<span>每秒 <b>+¥${perSec.toFixed(4)}</b></span><span>时薪 <b>¥${fmt2(perSec * 3600)}</b>${otNote}</span><span>今日满勤 <b>¥${fmt2(dayFull)}</b></span>`
       : `<span>今天不计薪</span><span>工作日满勤 <b>¥${fmt2(dayFull)}</b></span><span>时薪 <b>¥${fmt2(perSec * 3600)}</b></span>`;
     setHTML($("heroMeta"), meta + (model.sg ? `<span>1 新元 = <b>¥${model.sg.rate.toFixed(4)}</b></span>` : ""));
 
-    // 时间轴
-    const sch = snap.sch, span = sch.en - sch.st;
+    // 时间轴：休息是斜纹，加班那段是竖纹，合同下班处一道刻度
+    const span = sch.en - sch.st;
     const at = (s) => ((s - sch.st) / span) * 100;
     const fillTo = snap.wd ? at(clamp(snap.sec, sch.st, sch.en)) : 0;
-    const lunch = sch.breaks.map((b) => `<i class="tl-lunch" style="left:${at(b.a)}%;width:${at(b.b) - at(b.a)}%"></i>`).join("");
+    const lunch = (otDay ? `<i class="tl-ot" style="left:${at(sch.off)}%;width:${100 - at(sch.off)}%"></i>` : "") +
+      sch.breaks.map((b) => `<i class="tl-lunch" style="left:${at(b.a)}%;width:${at(b.b) - at(b.a)}%"></i>`).join("") +
+      (otDay ? `<i class="tl-tick" style="left:${at(sch.off)}%"></i>` : "");
     const track = $("tlTrack");
     if (!track.__built) { track.innerHTML = `<i class="tl-fill"></i>`; track.__built = true; }
     if (track.__lunch !== lunch) {
@@ -692,9 +736,16 @@
       track.__lunch = lunch;
     }
     track.querySelector(".tl-fill").style.width = fillTo + "%";
-    setHTML($("tlLabels"), `<span style="left:0">${hmStr(sch.st)}</span>` +
-      sch.breaks.map((b) => `<span style="left:${(at(b.a) + at(b.b)) / 2}%">${b.name} ${hmStr(b.a)}–${hmStr(b.b)}</span>`).join("") +
-      `<span style="left:100%">${hmStr(sch.en)}</span>`);
+    // 刻度文字：放不下先换短的，还放不下就藏起来。优先级：上班、收工、各段休息、合同下班
+    const lab = (left, p, full, short) => `<span style="left:${left}%" data-p="${p}" data-full="${full}" data-short="${short}">${full}</span>`;
+    const labels = lab(0, 0, hmStr(sch.st), hmStr(sch.st)) +
+      sch.breaks.map((b, i) => lab((at(b.a) + at(b.b)) / 2, 2 + i, `${b.name} ${hmStr(b.a)}–${hmStr(b.b)}`, b.name)).join("") +
+      (otDay ? lab(at(sch.off), 9, `下班 ${hmStr(sch.off)}`, "下班") : "") +
+      lab(100, 1, otDay ? `加班到 ${hmStr(sch.en)}` : hmStr(sch.en), hmStr(sch.en));
+    const lbox = $("tlLabels");
+    if (lbox.__h !== labels) { setHTML(lbox, labels); lbox.__fitW = 0; }
+    const lw = lbox.clientWidth;
+    if (lw && lbox.__fitW !== lw) { fitLabels(lbox); lbox.__fitW = lw; }
 
     setHTML($("motivator"), motivatorHTML(snap, mode));
 
@@ -2601,9 +2652,10 @@
       { key: "work_end", label: "下班", type: "time" },
       { key: "lunch_start", label: "午休开始", type: "time" },
       { key: "lunch_end", label: "午休结束", hint: "休息时间不计薪；不午休就设成一样", type: "time" },
-      { key: "dinner", label: "晚饭休息", hint: "加班到晚上的，晚饭这段也不计薪", type: "toggle" },
+      { key: "dinner", label: "晚饭和加班", hint: "晚饭这段不计薪；月薪不变，加班只会把时薪摊薄", type: "toggle" },
       { key: "dinner_start", label: "晚饭开始", type: "time", show: (s) => !!s.dinner },
-      { key: "dinner_end", label: "晚饭结束", type: "time", show: (s) => !!s.dinner },
+      { key: "dinner_end", label: "晚饭结束", hint: (s) => dinnerHint(s), type: "time", show: (s) => !!s.dinner },
+      { key: "ot_end", label: "加班到", hint: (s) => otHint(s), type: "time", show: (s) => !!s.dinner },
       { key: "workdays", label: "工作日", type: "chips" },
       { key: "holidays", label: (s) => (isSG(s) ? "按公共假期放假" : "按法定节假日放假"), type: "toggle",
         hint: (s) => (isSG(s) ? `内置 ${SG_HOLIDAY_YEARS.join("、")} 年新加坡人力部公布的公共假期，落在周日的次日补假` : `内置 ${HOLIDAY_YEARS.join("、")} 年国务院放假安排，含调休上班`) },
@@ -2616,6 +2668,26 @@
       { key: "theme", label: "外观", type: "segmented", options: [["auto", "自动"], ["light", "浅色"], ["dark", "深色"]] },
     ] },
   ];
+
+  // 「加班到」「晚饭」两行下面的小字：算出来的加班时长，或者时间没对上的提醒
+  function otHint(s) {
+    if (!s.ot_end) return "空 = 不加班，到「下班」就走";
+    const sch = schedule(s);
+    if (!(sch.en > sch.off)) return `比「下班」${s.work_end} 晚才算加班`;
+    const more = (sch.total - sch.base) / 3600;
+    return `每天多 ${+more.toFixed(1)} 小时${sch.total > 0 && more > 0 ? `，时薪摊薄 ${pct(1 - sch.base / sch.total, 0)}` : ""}`;
+  }
+  function dinnerHint(s) {
+    const sch = schedule(s), a = hm(s.dinner_start), b = hm(s.dinner_end);
+    if (!(b > a)) return "结束要晚于开始";
+    const endName = sch.en > sch.off ? "加班结束" : "下班";
+    const tip = sch.en > sch.off ? "" : "；留下来加班就填「加班到」";
+    if (b <= sch.st) return "在上班之前，不影响计薪";
+    if (a >= sch.en) return `整段在${endName}之后，不影响计薪${tip}`;
+    if (b > sch.en) return `${endName}以后那段不算，只扣到 ${hmStr(sch.en)}${tip}`;
+    if (a < sch.st) return `只扣上班以后那段`;
+    return "";
+  }
 
   let sheetBuilt = false;
   const val = (x) => (typeof x === "function" ? x(state) : x);
@@ -2686,7 +2758,11 @@
     if (!key) return;
     const f = FIELDS.flatMap((g) => g.items).find((x) => x.key === key);
     if (!f) return;
-    if (f.type === "toggle") setState({ [key]: el.checked });
+    if (key === "dinner" && el.checked && !state.ot_end && hm(state.dinner_end) > hm(state.work_end)) {
+      // 晚饭排在下班之后：多半是要留下来加班，先按晚饭后再干两小时填上，自己再改
+      setState({ dinner: true, ot_end: hmStr(Math.min(hm(state.dinner_end) + 7200, 23 * 3600 + 59 * 60)) });
+    }
+    else if (f.type === "toggle") setState({ [key]: el.checked });
     else if (f.type === "text") {
       const v = el.value.trim();
       if (v) setState({ [key]: v.slice(0, 40) });
