@@ -1386,12 +1386,12 @@ body.private .act-cell b, body.private .act-cell em, body.private .act-sum b, bo
 body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts b, body.private .sav-edit input, body.private .sav-chart { filter: blur(8px); }
 
 /* ─── 存款 ─────────────────────────────────────────────── */
-/* 存款页：深色主卡（合计、目标）→ 变化 + 资产组成 → 走势 → 账户（按类别分组）→ 每月合计；手机上「更新余额」常驻在底部 */
-.sav-view { display: grid; gap: 20px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
-.sav-view > * { grid-column: 1 / -1; }
+/* 存款页：深色主卡（合计、目标）→ 每月变化 | 资产组成（电脑上左右各一半，一样高）→ 账户（一类一块）；手机上「更新余额」常驻在底部 */
+.sav-view { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 900px) {
-  .sav-change-card { grid-column: span 5; }
-  .sav-mix-card { grid-column: span 7; }
+  .sav-view { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sav-view > * { grid-column: 1 / -1; }
+  .sav-view > .sav-month-card, .sav-view > .sav-mix-card { grid-column: auto; }
 }
 /* 类别色之外的几块：净资产用图表绿，负债和「其他」是两档灰，总资产节点用次要文字色 */
 .savings {
@@ -1415,7 +1415,6 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .pill-btn.on-dark { background: rgba(255, 255, 255, 0.16); color: #fff; }
 .pill-btn.on-dark:hover { background: rgba(255, 255, 255, 0.24); }
 .sav-view > .card { min-width: 0; }
-.sav-chart-card h2 { margin-bottom: 4px; }
 .sav-hero-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px 36px; align-items: center; }
 /* 目标：放在深色主卡右边 */
 .sav-hero .sav-goal { background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 20px; padding: 16px 18px; }
@@ -1470,50 +1469,48 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-stat:first-child > b { font-size: var(--fs-num-m); }
 .sav-stat small { font-size: var(--fs-sm); color: var(--text-3); }
 .sav-stat small b { color: var(--text-2); font-weight: 600; }
-.sav-cols { display: flex; gap: 6px; margin: 14px 0 0; }
-.sav-col { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; text-align: center; }
-.sav-col-up { height: var(--hu, 88px); width: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--line); }
-.sav-col-dn { height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; }
-.sav-cols.has-dn .sav-col-dn { height: var(--hd, 88px); }
-.sav-col i { display: block; width: min(56%, 44px); border-radius: 4px 4px 0 0; }
-.sav-col-dn i { border-radius: 0 0 4px 4px; }
-.sav-col-v { font-size: var(--fs-sm); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; margin: 3px 0; }
-.sav-col[data-dir="flat"] .sav-col-v { color: var(--text-3); font-weight: 400; }
-.sav-col-n { margin-top: 8px; font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; justify-self: center; }   /* 「股票和基金」比柱子宽一点也照常写完，左右几个名字都短 */
-.sav-change-card .sav-note { margin-top: 12px; }
-.sav-moved-k { margin: 18px 0 2px; }
-.sav-moved { list-style: none; margin: 0; padding: 0; font-size: var(--fs-md); }
-.sav-moved li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
-.sav-moved li:first-child { border-top: 0; }
-.sav-moved i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
-.sav-moved span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sav-moved b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sav-moved small { font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 每月变化：桌面上左边走势 / 列表，右边选中月份的变化；手机上上下排 */
+/* 上面是选中那个月：存下多少、合计；下面是走势图 / 列表。电脑上图跟着右边「资产组成」一样高 */
+.sav-month-card { display: flex; flex-direction: column; }
+.sav-month-detail { min-width: 0; margin-top: 10px; }
+.sav-month-main { min-width: 0; flex: 1 0 auto; display: flex; flex-direction: column; margin-top: 14px; }
+.sav-month-main .sav-chart { margin: 0; height: auto; min-height: 220px; flex: 1 0 auto; }
+.sav-month-main .sav-chart.empty { min-height: 0; flex: none; }
+.sav-sel-head { display: flex; align-items: center; gap: 2px; }
+.sav-sel-head h3 { order: -1; flex: 1; margin: 0; font-size: var(--fs-xl); font-weight: 600; white-space: nowrap; }
+.sav-sel-head .icon-btn .ic { width: 18px; height: 18px; }
+.sav-sel-head .icon-btn:disabled { opacity: 0.3; cursor: default; }
+.sav-month-detail .sav-stats { margin-top: 6px; justify-content: space-between; align-items: end; }
+.sav-stat-total { text-align: right; }
+.sav-stat-total > b { color: var(--text-2); }
+.sav-month-card .sav-note { margin-top: 12px; }
+.sav-hit { fill: transparent; cursor: pointer; }
+@media (hover: hover) { .sav-hit:hover { fill: color-mix(in srgb, var(--accent) 6%, transparent); } }
+.sav-guide { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
+.sav-dots circle.sel { stroke-width: 3; }
+.sav-bars rect { opacity: 0.5; }
+.sav-bars rect.sel { opacity: 1; }
+.sav-list .sav-hist { margin: 0; }
+.sav-list tbody tr { cursor: pointer; }
+@media (hover: hover) { .sav-list tbody tr:hover { background: var(--fill); } }
+.sav-list tbody tr.sel { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 /* 资产组成：桑基图 + 一排可以横着划的小卡片 */
-.sav-flow { margin: 12px 0 0; }
-.sav-flow svg { display: block; width: 100%; height: auto; overflow: visible; }
+/* 桑基图占满卡片里剩下的高度（电脑上和左边一样高），图本身按盒子的大小画 */
+.sav-mix-card { display: flex; flex-direction: column; }
+.sav-flow { position: relative; flex: 1 0 auto; min-height: 250px; margin: 12px 0 0; }
+.sav-flow svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+@media (max-width: 519px) { .sav-flow { min-height: 220px; } }
 .sf-link { opacity: 0.24; transition: opacity 0.15s; }
 .sf-link:hover { opacity: 0.42; }
 .sf-l, .sf-r, .sf-m { font-size: var(--fs-sm); }
 .sf-l { fill: var(--text-2); }
-.sf-r { fill: var(--text); }
 .sf-p { fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.sf-r { fill: var(--text-2); }
+.sf-v { font-family: var(--font-num); font-size: var(--fs-md); font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums; }
+.sf-hit { fill: transparent; cursor: pointer; }
+@media (hover: hover) { .sf-hit:hover { fill: color-mix(in srgb, var(--text) 5%, transparent); } }
 .sf-m { fill: var(--text-2); }
 .sf-m tspan { fill: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-.sav-cats { display: flex; gap: 10px; overflow-x: auto; margin: 12px -4px 0; padding: 2px 4px 4px; scroll-snap-type: x mandatory; scrollbar-width: none; }
-.sav-cats::-webkit-scrollbar { display: none; }
-.sav-cat {
-  flex: 1 0 136px; scroll-snap-align: start; display: grid; gap: 2px; text-align: left; font: inherit; color: inherit;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gc) 18%, var(--card)), color-mix(in srgb, var(--gc) 8%, var(--card)));
-  border: 1px solid color-mix(in srgb, var(--gc) 30%, transparent); border-radius: 14px; padding: 10px 12px;
-}
-button.sav-cat { cursor: pointer; transition: border-color 0.15s; }
-button.sav-cat:hover { border-color: var(--gc); }
-.sav-cat-k { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); color: var(--text-2); white-space: nowrap; }
-.sav-cat-k i { width: 10px; height: 10px; border-radius: 3px; flex: none; background: var(--gc); }
-.sav-cat-k em { font-style: normal; margin-left: auto; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.sav-cat > b { font-family: var(--font-num); font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
-.sav-cat small { font-size: var(--fs-xs); color: var(--text-3); }
 .sav-mix-card .sav-fx { margin: 10px 0 0; }
 /* 账户：一类一块（块头：类名、几个账户、合计，下面一根占比细条；块里每个账户两行，金额一列右对齐） */
 .sav-accounts { margin: 14px 0 0; display: flex; flex-direction: column; gap: 12px; }
@@ -1540,7 +1537,7 @@ button.sav-cat:hover { border-color: var(--gc); }
 .sav-grp-bar em { font-style: normal; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
 .sav-grp-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .sav-grp .sav-acc { border-top-color: color-mix(in srgb, var(--gc) 22%, transparent); }
-body.private .sav-flow .sf-m, body.private .sav-cat > b, body.private .sav-grp-sum { filter: blur(8px); }
+body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-grp-sum { filter: blur(8px); }
 .sav-cta { display: none; }
 .sav-sub { font-size: var(--fs-md); color: var(--text-2); margin: -2px 0 8px; }
 .sav-sub b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1608,15 +1605,12 @@ body.private .sav-flow .sf-m, body.private .sav-cat > b, body.private .sav-grp-s
 
 @media (max-width: 720px) {
   .sav-view { gap: 14px; }
-  .sav-col-n { font-size: var(--fs-2xs); }
   #savEditBtn { display: none; }
   .sav-cta:not([hidden]) { display: block; position: fixed; left: 16px; right: 16px; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 24; }
   .sav-cta .pill-btn { width: 100%; padding: 13px 0; font-size: var(--fs-lg); box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--accent) 60%, transparent); }
   body[data-view="savings"] .page.savings { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
-  .sav-stats { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; }
   .sav-stat:first-child > b { font-size: var(--fs-num-s); }
   .sav-stat > b { font-size: var(--fs-xl); }
-  .sav-stat:first-child:last-child { grid-column: 1 / -1; }
   .sav-hist th, .sav-hist td { padding: 8px 6px; }
   .sav-hero-body { grid-template-columns: 1fr; }
   .sav-hero { padding: 20px 20px; border-radius: 26px; }

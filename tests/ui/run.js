@@ -53,6 +53,9 @@ async function open(opts = {}) {
   return page;
 }
 const text = (page, id) => page.evaluate((id) => document.getElementById(id).innerText.replace(/\s+/g, " ").trim(), id);
+// 资产组成桑基图右边的字：「名字 占比 金额」一块接一块
+const flowLabels = (page) => page.evaluate(() => [...document.querySelectorAll("#savFlow .sf-r")]
+  .map((t, i) => [...t.childNodes].map((n) => n.textContent).join(" ") + " " + document.querySelectorAll("#savFlow .sf-v")[i].textContent).join(" "));
 const snap = (page) => page.evaluate(() => {
   const s = LaiCai.snapshot();
   return { label: s.label, wdMonth: s.wdMonth, worked: s.worked / 3600, today: s.today("gross") };
@@ -518,9 +521,10 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   assert.match(await text(p, "savChange"), /下个月再更新一次余额/);
   assert.match(lines, /利息每年约 ¥750 每天 ¥2\.05/);
   assert.match(await text(p, "savFx"), /1 新元 = ¥5\.5000/);
-  // 资产组成：按货币分，人民币、新元各一张小卡片
+  // 资产组成：按货币分，图右边写人民币、新元各多少、占几成
   await p.click("#savDim [data-dim=cur]");
-  assert.equal(await text(p, "savCats"), "新元 52% ¥55,000 S$10,000 人民币 48% ¥50,000");   // 大的在前
+  assert.equal(await flowLabels(p), "新元 52% ¥55,000 人民币 48% ¥50,000");   // 大的在前
+  assert.match(await p.evaluate(() => [...document.querySelectorAll("#savFlow title")].map((t) => t.textContent).join("\n")), /新元：¥55,000（占总资产 52%，原币 S\$10,000）/);
   await p.click("#savDim [data-dim=group]");
   const rows = async () => (await p.locator("#savAccounts .sav-acc-row").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
   assert.deepEqual(await rows(), ["DBS S$10,000 ≈ ¥55,000", "银行卡 ¥50,000 利率 1.5%"]);
@@ -536,7 +540,8 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   await addMonth("DBS", "2026-11", 9000);
   assert.equal(await text(p, "savChgTitle"), "12 月比 11 月");
   assert.match(await text(p, "savChange"), /存下 \+¥10,500 占本月到手 \d+%/);
-  assert.match(await text(p, "savChange"), /变得最多的账户 DBS \+S\$1,000 约 \+¥5,500 银行卡 \+¥5,000/);
+  assert.match(await text(p, "savChange"), /合计 ¥105,000/);
+  assert.doesNotMatch(await text(p, "savChange"), /总资产|变得最多/, "每月变化只写存下多少和合计");
   const goal = await text(p, "savGoal");
   assert.match(goal, /目标 ¥200,000 52% 还差 ¥95,000/);
   assert.match(goal, /最近平均每月存 ¥10,500 约 2027 年 10 月达到/);
@@ -548,6 +553,7 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   await dbs.locator("[data-acc-save]").click();
   assert.equal(await text(p, "savTotal"), "¥110,500");
   assert.match(await text(p, "savChange"), /存下 \+¥16,000/);
+  await p.click("#savMv [data-mv=list]");                // 每月合计在「每月变化」卡里切到列表看
   assert.match(await text(p, "savHistory"), /12 月 ¥110,500 \+¥16,000 11 月 ¥94,500/);
   // 换成新元做主货币：目标按汇率换过去
   await p.click("#savEditBtn");
@@ -569,14 +575,19 @@ test("存款：旧版只记合计的数据自动迁移，以前的合计留着�
   assert.equal(await p.locator(".tabs-bottom").isVisible(), true);
   await p.click(".tabs-bottom [data-view=savings]");
   assert.equal(await text(p, "savTotal"), "¥100,000");
-  assert.match(await text(p, "savChange"), /存下 \+¥5,000[\s\S]*分不出类别/);
+  assert.match(await text(p, "savChange"), /存下 \+¥5,000[\s\S]*合计 ¥100,000/);
+  await p.click("#savMv [data-mv=list]");
   assert.match(await text(p, "savHistory"), /12 月 ¥100,000 \+¥5,000 11 月 以前记的合计 ¥95,000 \+¥5,000 删除 10 月 以前记的合计 ¥90,000/);
+  await p.click('#savHistory tr[data-k="2026-10"] th');   // 选中以前记的合计那个月，在右边删掉
+  assert.equal(await text(p, "savChgTitle"), "10 月");
+  await p.click('#savChange [data-legacy-del="2026-10"]');
+  assert.doesNotMatch(await text(p, "savHistory"), /10 月/);
   await p.click(".sav-acc-row");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
   noErrors(p); await close(p);
 });
 
-test("存款：分类、负债和应收；变化卡每一类多了少了；资产组成桑基图和小卡片；手机上底部常驻「更新余额」", async () => {
+test("存款：分类、负债和应收；每月变化只写存下多少；资产组成桑基图右边写每类金额；手机上底部常驻「更新余额」", async () => {
   const savings = { base: "CNY", accounts: [
     { id: "a", name: "招行卡", kind: "current", cur: "CNY", history: { "2026-11": 48000, "2026-12": 55000 } },
     { id: "b", name: "定期", kind: "fixed", cur: "CNY", history: { "2026-11": 150000, "2026-12": 150000 } },
@@ -590,18 +601,18 @@ test("存款：分类、负债和应收；变化卡每一类多了少了；资�
   assert.equal(await text(p, "savSub"), "总资产 ¥320,050 负债 ¥6,300 负债率 2.0% 约 S$57,045");
   // 变化：只算两次都有记录的账户；借给小王是新记的，不算存进来
   const chg = await text(p, "savChange");
-  assert.match(chg, /存下 \+¥4,150[\s\S]*总资产 \+¥6,250 总负债 \+¥2,100/);
-  assert.equal(await p.getAttribute("#savChange .sav-cols", "aria-label"), "活钱+¥9,750，定期没有变化，股票和基金−¥3,500，其他没有变化，负债+¥2,100");
-  assert.match(chg, /信用卡 欠款多了 ¥2,100/);
+  assert.match(chg, /存下 \+¥4,150[\s\S]*合计 ¥313,750/);
   assert.match(chg, /开始记：借给小王，不算存进来的钱/);
-  // 资产组成：净资产、负债 → 总资产 → 4 类
-  assert.equal(await p.locator("#savFlow rect").count(), 2 + 1 + 4);
-  assert.equal(await text(p, "savCats"), "定期 47% ¥150,000 1 个账户 活钱 31% ¥99,550 2 个账户 股票和基金 19% ¥60,500 1 个账户 其他 3.1% ¥10,000 1 个账户");
+  // 资产组成：净资产、负债 → 总资产 → 4 类；每类多少、占几成写在图右边，不再另起一排小卡片
+  assert.equal(await p.locator("#savCats").count(), 0);
+  assert.equal(await p.locator("#savFlow rect:not(.sf-hit)").count(), 2 + 1 + 4);
+  assert.equal(await flowLabels(p), "定期 47% ¥150,000 活钱 31% ¥99,550 股票和基金 19% ¥60,500 其他 3.1% ¥10,000");
   await p.click("#savDim [data-dim=acc]");
-  assert.equal(await p.locator("#savCats").isVisible(), false);
-  assert.equal(await p.locator("#savFlow rect").count(), 2 + 1 + 5);
+  assert.equal(await p.locator("#savFlow rect:not(.sf-hit)").count(), 2 + 1 + 5);
+  assert.equal(await p.locator("#savFlow .sf-hit").count(), 0, "按账户分时不跳转");
+  assert.equal(await p.locator("#savFlow .sf-v").count(), 5);
   await p.click("#savDim [data-dim=group]");
-  await p.click('#savCats [data-g="other"]');           // 点一类：跳到账户列表里这一组
+  await p.click('#savFlow .sf-hit[data-g="other"]');      // 点图右边的一类：跳到账户列表里这一组
   assert.ok(await p.evaluate(() => document.getElementById("savg-other").classList.contains("flash")));
   assert.match(await text(p, "savAccounts"), /负债 1 个账户 −¥6,300 信用卡 −¥6,300 较上月多欠 ¥2,100/);
   // 账户一类一块：块头写几个账户、合计、占比；手机上一列，按合计从大到小，负债在最后
@@ -638,13 +649,40 @@ test("存款：分类、负债和应收；变化卡每一类多了少了；资�
   noErrors(p); await close(p);
 });
 
+test("存款：每月变化——点走势图上的月份、左右翻、切到列表点一行，上面跟着换成那个月比上一次", async () => {
+  const p = await open({ now: "2026-12-10T15:00:00", hash: "#savings", savings: { base: "CNY", kv: 2, accounts: [
+    { id: "a", name: "招行", kind: "current", cur: "CNY", history: { "2026-09": 1000, "2026-10": 3000, "2026-11": 4000, "2026-12": 4500 } },
+  ] } });
+  assert.equal(await p.locator("#savHistCard").count(), 0, "每月合计不再单独一张卡");
+  assert.equal(await text(p, "savChgTitle"), "12 月比 11 月");
+  assert.equal(await p.locator("#savNextM").isDisabled(), true);
+  await p.click('#savChart [data-k="2026-10"]');
+  assert.equal(await text(p, "savChgTitle"), "10 月比 9 月");
+  assert.match(await text(p, "savChange"), /存下 \+¥2,000[\s\S]*合计 ¥3,000/);
+  assert.equal(await p.locator("#savChart .sav-dots circle.sel").count(), 1);
+  await p.click("#savPrevM");
+  assert.equal(await text(p, "savChgTitle"), "9 月");
+  assert.match(await text(p, "savChange"), /第一次记录[\s\S]*合计 ¥1,000/);
+  assert.equal(await p.locator("#savPrevM").isDisabled(), true);
+  await p.click("#savNextM");
+  assert.equal(await text(p, "savChgTitle"), "10 月比 9 月");
+  await p.click("#savMv [data-mv=list]");
+  assert.equal(await p.locator("#savChart").isVisible(), false);
+  assert.equal(await p.getAttribute("#savHistory tr.sel", "data-k"), "2026-10");
+  await p.click('#savHistory tr[data-k="2026-12"] th');
+  assert.equal(await text(p, "savChgTitle"), "12 月比 11 月");
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal(await p.locator("#savHistory").isVisible(), true, "刷新后还是列表");
+  noErrors(p); await close(p);
+});
+
 test("存款：旧的分类自动归到新的四类（货币基金、以前选的理财 → 股票和基金，借出去的 → 其他）；之后再选理财就留在理财", async () => {
   const p = await open({ now: "2026-12-10T15:00:00", hash: "#savings", savings: { base: "CNY", accounts: [
     { id: "a", name: "余额宝", kind: "mmf", cur: "CNY", history: { "2026-12": 20000 } },
     { id: "b", name: "借给小王", kind: "lent", cur: "CNY", history: { "2026-12": 5000 } },
     { id: "c", name: "银行理财", kind: "wealth", cur: "CNY", history: { "2026-12": 30000 } },
   ] } });
-  assert.equal(await text(p, "savCats"), "股票和基金 91% ¥50,000 2 个账户 其他 9.1% ¥5,000 1 个账户");
+  assert.equal(await flowLabels(p), "股票和基金 91% ¥50,000 其他 9.1% ¥5,000");
   await p.click("#savEditBtn");
   const kinds = await p.locator(".sav-row [data-f=kind]").evaluateAll((xs) => xs.map((x) => x.value));
   assert.deepEqual(kinds, ["invest", "other", "invest"]);
@@ -652,7 +690,7 @@ test("存款：旧的分类自动归到新的四类（货币基金、以前选�
   await p.selectOption('.sav-row[data-i="2"] [data-f=kind]', "wealth");   // 迁移只做一次：现在选理财，刷新后还是理财
   await p.click("#savSave");
   await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
-  assert.equal(await text(p, "savCats"), "理财 55% ¥30,000 1 个账户 股票和基金 36% ¥20,000 1 个账户 其他 9.1% ¥5,000 1 个账户");
+  assert.equal(await flowLabels(p), "理财 55% ¥30,000 股票和基金 36% ¥20,000 其他 9.1% ¥5,000");
   noErrors(p); await close(p);
 });
 
@@ -688,7 +726,7 @@ test("排版：手机上设置的名字、「A · B」短句、标签都一行�
     }
     return out;
   }, sel);
-  const short = ".row-label, .row-hint, .parts > span, .sav-stat small, .sav-col-n, .sav-cat-k, .cal-sub, .mk-range-lab span, .mk-table th";
+  const short = ".row-label, .row-hint, .parts > span, .sav-stat small, .cal-sub, .mk-range-lab span, .mk-table th";
   const profiles = [{ id: "a", name: "测试公司", entry: "2025-07", stock: 120000, dinner: true, ot_end: "20:30" }];
   for (const hash of ["#income", "#savings", "#market"]) {
     const p = await open({ now: "2026-12-10T15:05:39", vp: { width: 390, height: 844 }, profiles, prefs: { modules: { flow: true, years: true, details: true } }, savings, hash });
