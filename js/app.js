@@ -785,7 +785,6 @@
       },
       flow: () => t("flowHero").replace(/\s*¥[\d,]+(\s*\/\s*月)?$/, "").trim(),
       calendar: () => t("calWeekText"),
-      savings: () => (store.savings.accounts.length ? `合计 ${t("savTotal")}` : "还没记"),
       years: () => (model.rows ? `${model.rows[0].year}–${model.rows[model.rows.length - 1].year} 年合计到手 ${yuan(model.rows.reduce((a, x) => a + x.r.total_net, 0))}` : ""),
     };
     for (const k of folded) if (sums[k] && $("sum-" + k)) setText($("sum-" + k), sums[k]());
@@ -1415,14 +1414,11 @@
 
   function renderSavings() {
     const S = store.savings, B = S.base, other = B === "CNY" ? "SGD" : "CNY", cm = monthOf(now()), total = savTotal(), series = savSeries();
-    $("savView").hidden = !!savEdit;
-    $("savEditForm").hidden = !savEdit;
     const empty = !S.accounts.length && !series.length;
-    $("savEditBtn").hidden = !!savEdit || empty;          // 还没有账户时，正文里有「添加第一个账户」，标题栏不再放一个
-    if (savEdit) return;
-    $("savFilled").hidden = empty;
-    $("savEmpty").hidden = !empty;
-    if (empty) return;
+    $("savEditCard").hidden = !savEdit;
+    $("savEmpty").hidden = !!savEdit || !empty;
+    $("savView").hidden = !!savEdit || empty;
+    if (savEdit || empty) return;
 
     const curs = new Set(S.accounts.map((a) => a.cur));
     const mixed = curs.has(other) || B === "SGD";
@@ -1585,6 +1581,7 @@
     };
     renderSavEdit();
     renderSavings();
+    if ($("savPage").getBoundingClientRect().top < 0) window.scrollTo(0, 0);
     const first = $("savEditForm").querySelector("input[data-f=amount]");
     if (first) first.focus();
   }
@@ -2903,18 +2900,19 @@
   $("calOther").addEventListener("change", (e) => setState({ cal_other: e.target.checked }, { chromeOnly: true }));
   $("calStats").addEventListener("click", (e) => { if (e.target.closest("[data-act=cal-settings]")) openSheet(); });
 
-  // ─── 两个入口：收入（这个看板）和市场（js/market.js） ───────────────────────
+  // ─── 三个入口：收入（这个看板）、市场（js/market.js）、存款 ─────────────────
   // 记住上次看的是哪个；网址带 #market / #income 时按网址来。手机上入口在屏幕底部，电脑上在顶栏。
   // 两个页面各自记住滚到哪里，切回来还在原来的位置
   const viewScroll = {};
   function setView(v, initial) {
-    if (v !== "market") v = "income";
+    if (v !== "market" && v !== "savings") v = "income";
     const from = document.body.dataset.view;
     if (from === v && !initial) return;
     if (from) viewScroll[from] = window.scrollY;
     document.body.dataset.view = v;
     $("page").hidden = v !== "income";
     $("marketPage").hidden = v !== "market";
+    $("savPage").hidden = v !== "savings";
     for (const b of document.querySelectorAll(".tabs [data-view]")) b.setAttribute("aria-current", b.dataset.view === v ? "page" : "false");
     try { localStorage.setItem("laicai.view", v); } catch (e) { /* 记不住也没关系 */ }
     if (v === "market" && window.LaiCaiMarket) window.LaiCaiMarket.show();
@@ -2925,7 +2923,7 @@
   }
   let firstView = "income";
   try { firstView = localStorage.getItem("laicai.view") || "income"; } catch (e) { /* 默认收入 */ }
-  if (location.hash === "#market" || location.hash === "#income") firstView = location.hash.slice(1);
+  if (["#market", "#income", "#savings"].includes(location.hash)) firstView = location.hash.slice(1);
   setView(firstView, true);
 
   // ─── 启动 ──────────────────────────────────────────────────────────────────

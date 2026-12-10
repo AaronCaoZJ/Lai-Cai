@@ -411,6 +411,11 @@ test("到手核对：在逐月到手图下面的「实到」一行填，填过�
 
 test("存款：人民币和新元账户混着记，合计折成主货币；每个账户单独补记、更新；每月存下多少、利息、目标；换主货币", async () => {
   const p = await open({ now: "2026-12-10T15:00:00" });        // 汇率接口的假数据：1 新元 = 5.5 元
+  assert.equal(await p.locator("#savPage").isVisible(), false, "存款是单独的入口，不在收入页里");
+  await p.click(".tabs-top [data-view=savings]");
+  assert.equal(await p.locator("#page").isVisible(), false);
+  assert.equal(await p.locator("#modeSeg").isVisible(), false, "存款页不显示收入的口径切换");
+  assert.equal(await p.locator("#privacyBtn").isVisible(), true, "隐私模式在存款页也要能用");
   assert.equal(await p.locator("#savEmpty").isVisible(), true);
   await p.click("#savStart");
   await p.fill('.sav-row[data-i="0"] [data-f=amount]', "50000");
@@ -453,7 +458,6 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   await dbs.locator("[data-acc-save]").click();
   assert.equal(await text(p, "savTotal"), "¥110,500");
   assert.match(await text(p, "savLines"), /比上月 \+¥16,000/);
-  await p.click(".sav-history summary");
   assert.match(await text(p, "savHistory"), /12 月 ¥110,500 \+¥16,000 11 月 ¥94,500/);
   // 换成新元做主货币：目标按汇率换过去
   await p.click("#savEditBtn");
@@ -463,6 +467,7 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   assert.equal(await text(p, "savTotal"), "S$20,091");
   assert.match(await text(p, "savSub"), /约 ¥110,500/);
   await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal(await p.locator("#savPage").isVisible(), true, "刷新后还在存款页");
   assert.equal(await text(p, "savTotal"), "S$20,091");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
   noErrors(p); await close(p);
@@ -471,9 +476,10 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
 test("存款：旧版只记合计的数据自动迁移，以前的合计留着；手机上没有横向溢出", async () => {
   const p = await open({ now: "2026-12-10T15:00:00", vp: { width: 390, height: 844 },
     savings: { accounts: [{ id: "x", name: "招行", kind: "current", amount: 100000, rate: 0.05 }], history: { "2026-10": 90000, "2026-11": 95000, "2026-12": 100000 } } });
+  assert.equal(await p.locator(".tabs-bottom").isVisible(), true);
+  await p.click(".tabs-bottom [data-view=savings]");
   assert.equal(await text(p, "savTotal"), "¥100,000");
   assert.match(await text(p, "savLines"), /比上月 \+¥5,000/);
-  await p.click(".sav-history summary");
   assert.match(await text(p, "savHistory"), /12 月 ¥100,000 \+¥5,000 11 月 以前记的合计 ¥95,000 \+¥5,000 删除 10 月 以前记的合计 ¥90,000/);
   await p.click(".sav-acc-row");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");

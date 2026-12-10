@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261210c">
+  <link rel="stylesheet" href="css/style.css?v=20261210d">
 </head>
 <body>
   <header class="topbar">
@@ -33,10 +33,11 @@
         </div>
         <div class="profile-menu" id="profileMenu" role="menu" aria-label="企业档案" hidden></div>
       </div>
-      <!-- 两个入口：收入（下面的看板）和市场（js/market.js）。手机上这一组在屏幕底部（.tabs-bottom） -->
+      <!-- 三个入口：收入（下面的看板）、市场（js/market.js）、存款。手机上这一组在屏幕底部（.tabs-bottom） -->
       <nav class="tabs tabs-top" aria-label="入口">
         <button type="button" data-view="income" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><span>收入</span></button>
         <button type="button" data-view="market" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg><span>市场</span></button>
+        <button type="button" data-view="savings" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg><span>存款</span></button>
       </nav>
       <div class="top-actions">
         <div class="segmented" id="modeSeg" role="radiogroup" aria-label="计算口径">
@@ -56,6 +57,7 @@
   <nav class="tabs tabs-bottom" aria-label="入口">
     <button type="button" data-view="income" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><span>收入</span></button>
     <button type="button" data-view="market" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg><span>市场</span></button>
+    <button type="button" data-view="savings" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg><span>存款</span></button>
   </nav>
 
   <main class="page" id="page">
@@ -242,41 +244,6 @@
       <div class="flow-extra" id="flowExtra"></div>
     </section>
 
-    <!-- 存款：各账户余额、每月记录、目标（js/app.js「存款」） -->
-    <section class="card sav-card" id="savCard" data-mod-body="savings">
-      <div class="card-head">
-        <div>
-          <h2>存款</h2>
-          <p class="card-sub">各个账户的余额加起来，按月记下来：每月存下多少、利息多少、离目标还差多少</p>
-        <p class="card-sub card-sum" id="sum-savings"></p></div>
-        <button type="button" class="pill-btn sm ghost" id="savEditBtn">更新余额</button>
-      <button type="button" class="collapse-btn icon" data-mod="savings" aria-expanded="true" aria-controls="savCard" aria-label="折叠或展开"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
-      <div id="savView">
-        <div class="sav-empty" id="savEmpty" hidden>
-          <p>把银行卡、余额宝、定期这些账户现在的余额记下来，每月更新一次，这里就能算出每月存下多少、占到手的几成、利息多少，以及离存款目标还差多少。</p>
-          <button type="button" class="pill-btn" id="savStart">＋ 添加第一个账户</button>
-        </div>
-        <div id="savFilled">
-          <div class="sav-top">
-            <div class="sav-main">
-              <div class="sav-k">存款合计</div>
-              <div class="sav-total money" id="savTotal">—</div>
-              <div class="sav-sub" id="savSub" hidden></div>
-              <div class="sav-lines" id="savLines"></div>
-            </div>
-            <div class="sav-goal" id="savGoal"></div>
-          </div>
-          <div class="sav-chart" id="savChart"></div>
-          <ul class="sav-accounts" id="savAccounts"></ul>
-          <details class="sav-history">
-            <summary>每月合计</summary>
-            <div id="savHistory"></div>
-          </details>
-        </div>
-      </div>
-      <form class="sav-edit" id="savEditForm" hidden novalidate></form>
-    </section>
-
     <!-- 逐年推算 -->
     <section class="card years-card" id="yearsCard" data-mod-body="years" hidden>
       <div class="card-head">
@@ -298,6 +265,43 @@
     </section>
 
     <footer class="foot" id="foot"></footer>
+  </main>
+
+  <!-- 存款：第三个入口（js/app.js「存款」）。数据跟着账号走，不分企业档案 -->
+  <main class="page savings" id="savPage" aria-label="存款" hidden>
+    <section class="card sav-empty" id="savEmpty" hidden>
+      <h2>存款</h2>
+      <p>把银行卡、余额宝、定期、新加坡的银行这些账户现在的余额记下来（人民币、新元都行），每月更新一次，这里就能算出每月存下多少、占到手的几成、利息多少，以及离存款目标还差多少。</p>
+      <button type="button" class="pill-btn" id="savStart">＋ 添加第一个账户</button>
+    </section>
+    <div class="sav-view" id="savView" hidden>
+      <section class="sav-hero" aria-label="存款合计">
+        <div class="hero-glow" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="sav-hero-top"><span class="sav-k">存款合计</span><button type="button" class="pill-btn sm on-dark" id="savEditBtn">更新余额</button></div>
+        <div class="sav-hero-body">
+          <div class="sav-hero-main">
+            <div class="sav-total money" id="savTotal">—</div>
+            <div class="sav-sub" id="savSub" hidden></div>
+            <div class="sav-lines" id="savLines"></div>
+          </div>
+          <div class="sav-goal" id="savGoal" aria-label="存款目标"></div>
+        </div>
+      </section>
+      <section class="card sav-chart-card" aria-labelledby="savChartTitle"><h2 id="savChartTitle">走势</h2><p class="card-sub">每月合计，下面的小柱子是每月存下多少</p><div class="sav-chart" id="savChart"></div></section>
+      <section class="card" aria-labelledby="savAccTitle">
+        <h2 id="savAccTitle">账户</h2>
+        <p class="card-sub">点一个账户，看它自己的记录和走势，单独更新这个月的余额、补记以前的月份</p>
+        <ul class="sav-accounts" id="savAccounts"></ul>
+      </section>
+      <section class="card" aria-labelledby="savHistTitle">
+        <h2 id="savHistTitle">每月合计</h2>
+        <div id="savHistory"></div>
+      </section>
+    </div>
+    <section class="card sav-edit-card" id="savEditCard" hidden>
+      <h2>更新余额</h2>
+      <form class="sav-edit" id="savEditForm" novalidate></form>
+    </section>
   </main>
 
   <!-- 市场：公开数据的「体温计」，只解释、不推荐。数据和规则在 js/market.js -->
@@ -404,10 +408,10 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261210c"></script>
-  <script src="js/icons.js?v=20261210c"></script>
-  <script src="js/sync.js?v=20261210c"></script>
-  <script src="js/market.js?v=20261210c"></script>
-  <script src="js/app.js?v=20261210c"></script>
+  <script src="js/salary.js?v=20261210d"></script>
+  <script src="js/icons.js?v=20261210d"></script>
+  <script src="js/sync.js?v=20261210d"></script>
+  <script src="js/market.js?v=20261210d"></script>
+  <script src="js/app.js?v=20261210d"></script>
 </body>
 </html>
