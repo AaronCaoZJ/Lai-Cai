@@ -512,11 +512,16 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   await p.fill("#savGoalAmt", "200000");
   await p.click("#savSave");
   assert.equal(await text(p, "savTotal"), "¥105,000");
-  assert.equal(await text(p, "savSub"), "约 S$19,091 · 人民币 ¥50,000 · 新元 S$10,000（约 ¥55,000）");
+  assert.equal(await text(p, "savSub"), "约 S$19,091");
+  assert.match(await text(p, "savWhen"), /存款合计\s*12 月 10 日更新/);
   let lines = await text(p, "savLines");
-  assert.match(lines, /下个月再更新一次余额/);
+  assert.match(await text(p, "savChange"), /下个月再更新一次余额/);
   assert.match(lines, /一年利息约 ¥750，每天 ¥2\.05/);
-  assert.match(lines, /1 新元 = ¥5\.5000/);
+  assert.match(await text(p, "savFx"), /1 新元 = ¥5\.5000/);
+  // 资产组成：按货币分，人民币、新元各一张小卡片
+  await p.click("#savDim [data-dim=cur]");
+  assert.equal(await text(p, "savCats"), "新元 52% ¥55,000 S$10,000 人民币 48% ¥50,000");   // 大的在前
+  await p.click("#savDim [data-dim=group]");
   const rows = async () => (await p.locator("#savAccounts .sav-acc-row").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
   assert.deepEqual(await rows(), ["DBS 活期 · 新元 S$10,000 约 ¥55,000 52%", "银行卡 活期 年利率 1.5% ¥50,000 48%"]);
   // 每个账户单独补记 11 月 → 看出 12 月存了多少、按这个速度哪个月到目标
@@ -529,8 +534,9 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   };
   await addMonth("银行卡", "2026-11", 45000);
   await addMonth("DBS", "2026-11", 9000);
-  lines = await text(p, "savLines");
-  assert.match(lines, /比上月 \+¥10,500，相当于本月工资到手的 \d+%/);
+  assert.equal(await text(p, "savChgTitle"), "12 月比 11 月");
+  assert.match(await text(p, "savChange"), /存下 \+¥10,500 相当于本月工资到手的 \d+%/);
+  assert.match(await text(p, "savChange"), /变得最多的账户 DBS \+S\$1,000 约 \+¥5,500 银行卡 \+¥5,000/);
   const goal = await text(p, "savGoal");
   assert.match(goal, /目标 ¥200,000 52% 还差 ¥95,000/);
   assert.match(goal, /按最近平均每月存 ¥10,500，大约 2027 年 10 月达到/);
@@ -541,7 +547,7 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   await dbs.locator("[data-acc-now]").fill("11000");
   await dbs.locator("[data-acc-save]").click();
   assert.equal(await text(p, "savTotal"), "¥110,500");
-  assert.match(await text(p, "savLines"), /比上月 \+¥16,000/);
+  assert.match(await text(p, "savChange"), /存下 \+¥16,000/);
   assert.match(await text(p, "savHistory"), /12 月 ¥110,500 \+¥16,000 11 月 ¥94,500/);
   // 换成新元做主货币：目标按汇率换过去
   await p.click("#savEditBtn");
@@ -563,10 +569,59 @@ test("存款：旧版只记合计的数据自动迁移，以前的合计留着�
   assert.equal(await p.locator(".tabs-bottom").isVisible(), true);
   await p.click(".tabs-bottom [data-view=savings]");
   assert.equal(await text(p, "savTotal"), "¥100,000");
-  assert.match(await text(p, "savLines"), /比上月 \+¥5,000/);
+  assert.match(await text(p, "savChange"), /存下 \+¥5,000[\s\S]*分不出类别/);
   assert.match(await text(p, "savHistory"), /12 月 ¥100,000 \+¥5,000 11 月 以前记的合计 ¥95,000 \+¥5,000 删除 10 月 以前记的合计 ¥90,000/);
   await p.click(".sav-acc-row");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
+  noErrors(p); await close(p);
+});
+
+test("存款：分类、负债和应收；变化卡每一类多了少了；资产组成桑基图和小卡片；手机上底部常驻「更新余额」", async () => {
+  const savings = { base: "CNY", accounts: [
+    { id: "a", name: "招行卡", kind: "current", cur: "CNY", history: { "2026-11": 48000, "2026-12": 55000 } },
+    { id: "b", name: "定期", kind: "fixed", cur: "CNY", history: { "2026-11": 150000, "2026-12": 150000 } },
+    { id: "c", name: "DBS", kind: "current", cur: "SGD", history: { "2026-11": 7600, "2026-12": 8100 } },
+    { id: "d", name: "指数基金", kind: "invest", cur: "CNY", history: { "2026-11": 64000, "2026-12": 60500 } },
+    { id: "e", name: "借给小王", kind: "lent", cur: "CNY", history: { "2026-12": 10000 } },
+    { id: "f", name: "信用卡", kind: "debt", cur: "CNY", history: { "2026-11": 4200, "2026-12": 6300 } },   // 填正数也算欠款
+  ] };
+  let p = await open({ now: "2026-12-10T15:00:00", vp: { width: 390, height: 844 }, savings, hash: "#savings" });
+  assert.equal(await text(p, "savTotal"), "¥313,750");                // 5.5 万 + 15 万 + S$8,100 × 5.5 + 6.05 万 + 1 万 − 6,300
+  assert.equal(await text(p, "savSub"), "总资产 ¥320,050 · 负债 ¥6,300 · 负债率 2.0% · 约 S$57,045");
+  // 变化：只算两次都有记录的账户；借给小王是新记的，不算存进来
+  const chg = await text(p, "savChange");
+  assert.match(chg, /存下 \+¥4,150[\s\S]*总资产 \+¥6,250 总负债 \+¥2,100/);
+  assert.equal(await p.getAttribute("#savChange .sav-cols", "aria-label"), "流动资金+¥9,750，定期理财没有变化，基金股票−¥3,500，应收款没有变化，负债+¥2,100");
+  assert.match(chg, /信用卡 欠款多了 ¥2,100/);
+  assert.match(chg, /开始记：借给小王，不算存进来的钱/);
+  // 资产组成：净资产、负债 → 总资产 → 4 类
+  assert.equal(await p.locator("#savFlow rect").count(), 2 + 1 + 4);
+  assert.equal(await text(p, "savCats"), "定期理财 47% ¥150,000 1 个账户 流动资金 31% ¥99,550 2 个账户 基金股票 19% ¥60,500 1 个账户 应收款 3.1% ¥10,000 1 个账户");
+  await p.click("#savDim [data-dim=acc]");
+  assert.equal(await p.locator("#savCats").isVisible(), false);
+  assert.equal(await p.locator("#savFlow rect").count(), 2 + 1 + 5);
+  await p.click("#savDim [data-dim=group]");
+  await p.click('#savCats [data-g="lent"]');           // 点一类：跳到账户列表里这一组
+  assert.ok(await p.evaluate(() => document.getElementById("savg-lent").classList.contains("flash")));
+  assert.match(await text(p, "savAccounts"), /负债 −¥6,300 信用卡 信用卡 \/ 贷款 −¥6,300/);
+  // 手机上「更新余额」常驻在底部；改的时候变成「保存」。信用卡的欠款显示成正数
+  assert.equal(await p.locator("#savEditBtn").isVisible(), false);
+  assert.equal(await p.locator("#savCta").isVisible(), true);
+  await p.click("#savCtaBtn");
+  assert.equal(await p.locator("#savEditCard").isVisible(), true);
+  assert.equal(await text(p, "savCtaBtn"), "保存");
+  const card = p.locator(".sav-row", { has: p.locator('[data-f=name][value="信用卡"]') });
+  assert.equal(await card.locator("[data-f=amount]").inputValue(), "6300");
+  await card.locator("[data-f=amount]").fill("5000");
+  await p.click("#savCtaBtn");
+  assert.equal(await p.locator("#savEditCard").isVisible(), false);
+  assert.equal(await text(p, "savTotal"), "¥315,050");
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
+  noErrors(p); await close(p);
+
+  p = await open({ now: "2026-12-10T15:00:00", savings, hash: "#savings" });
+  assert.equal(await p.locator("#savCta").isVisible(), false, "桌面上不要底部大按钮");
+  assert.equal(await p.locator("#savEditBtn").isVisible(), true);
   noErrors(p); await close(p);
 });
 
