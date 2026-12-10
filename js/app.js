@@ -482,6 +482,18 @@
     }
     return Object.keys(amounts).length ? { months, amounts } : null;
   }
+  // 某月照发工资（带薪）的请假：不在「扣工资的请假」里的那几种，几天、哪几种
+  function paidLeaveIn(s, y, m) {
+    const L = s.leaves && typeof s.leaves === "object" ? s.leaves : null, unpaid = unpaidLeaves(s);
+    if (!L) return null;
+    let days = 0;
+    const kinds = new Set();
+    for (let d = 1; d <= daysInMonth(y, m); d++) {
+      const dt = new Date(y, m - 1, d), k = leaveOf(dt, s);
+      if (k && !unpaid.has(k) && baseWorkday(dt, s)) { days++; kinds.add(k); }
+    }
+    return days ? { days, names: Object.keys(LEAVES).filter((k) => kinds.has(k)).map((k) => LEAVES[k]).join("、") } : null;
+  }
   function workdaysIn(y, m, s = state) {
     let n = 0;
     for (let d = 1; d <= daysInMonth(y, m); d++) if (isWorkday(new Date(y, m - 1, d), s)) n++;
@@ -1278,11 +1290,15 @@
   }
   // 请假小窗底下的一句：哪几种扣工资、这个月一共扣了多少（扣哪几种在设置里选）
   function leavePayNote(d) {
-    const names = [...unpaidLeaves()].map((k) => LEAVES[k]), set = `<button type="button" class="link-btn" data-act="settings">设置</button>`;
-    if (!names.length) return `请假都照发工资，只是这几天不算工作日。在${set}里可以选哪几种请假扣工资。`;
-    const m = d.getMonth() + 1, res = model && model.yearRes(d.getFullYear()), x = res && res.lv && res.lv.months[m];
+    const unpaid = unpaidLeaves(), set = `<button type="button" class="link-btn" data-act="settings">设置</button>`;
+    const names = Object.keys(LEAVES).filter((k) => unpaid.has(k)).map((k) => LEAVES[k]);
+    const paid = Object.keys(LEAVES).filter((k) => !unpaid.has(k)).map((k) => LEAVES[k]);
+    const m = d.getMonth() + 1, lv = leaveOf(d), res = model && model.yearRes(d.getFullYear()), x = res && res.lv && res.lv.months[m];
     const amt = x ? (model.sg ? `S$${fmt0(x.amount / model.sg.rate)}` : yuan(x.amount)) : "";
-    return `${names.join("、")}按日薪扣工资${x ? `，${m} 月共扣 <b>${amt}</b>（${x.days} 天）` : ""}；其他请假照发。扣哪几种在${set}里改。`;
+    // 这天标的是带薪的请假：单独说清楚照发工资，算的到手不会变
+    if (lv && !unpaid.has(lv)) return `${LEAVES[lv]}是带薪的，照发工资，只是这几天不算工作日，${m} 月算的到手不变。`;
+    if (!names.length) return `请假都照发工资（带薪），只是这几天不算工作日。在${set}里可以选哪几种请假扣工资。`;
+    return `${names.join("、")}按日薪扣工资${x ? `，${m} 月共扣 <b>${amt}</b>（${x.days} 天）` : ""}；${paid.length ? `${paid.join("、")}带薪照发。` : ""}扣哪几种在${set}里改。`;
   }
   function renderCalPop(btn) {
     const pop = $("calPop"), d = dateOf(calPop.k), lv = leaveOf(d), n = calPop.n;
@@ -1331,9 +1347,10 @@
   function expectedOf(res, m) {
     const d = part(res, m);
     if (!d) return null;
-    if (model.sg) return { net: d.net / model.sg.rate, lump: 0, ded: d.ded / model.sg.rate, lv: d.lv };
+    const paid = paidLeaveIn(state, res.year, m);
+    if (model.sg) return { net: d.net / model.sg.rate, lump: 0, ded: d.ded / model.sg.rate, lv: d.lv, paid };
     const si = res.r.si;
-    return { net: d.net, gross: d.gross + d.lump, si: si.social, hf: si.housing_ee, tax: d.tax, lump: d.lump, ded: d.ded, lv: d.lv };
+    return { net: d.net, gross: d.gross + d.lump, si: si.social, hf: si.housing_ee, tax: d.tax, lump: d.lump, ded: d.ded, lv: d.lv, paid };
   }
   const diffClass = (d, base) => (Math.abs(d) < 1 ? "ok" : Math.abs(d) < Math.max(10, Math.abs(base) * 0.01) ? "small" : "big");
   const signMoney = (d, cur) => `${d > 0 ? "+" : d < 0 ? "−" : ""}${cur}${fmt2(Math.abs(d)).replace(/\.00$/, "")}`;
@@ -1407,6 +1424,7 @@
     };
     pop.innerHTML = `<div class="act-pop-head"><b>${y} 年 ${m} 月${e.lump ? "（含一次性收入）" : ""}</b><button type="button" class="cal-pop-x" data-act="close" aria-label="关闭">×</button></div>` +
       (e.ded ? `<p class="act-lv">已按${e.lv ? `${e.lv.names} ${e.lv.days} 天` : "请假"}扣 <b>−${cur}${fmt0(e.ded)}</b></p>` : "") +
+      (e.paid ? `<p class="act-lv">${e.paid.names} ${e.paid.days} 天是带薪的，照发工资，没扣</p>` : "") +
       field("net", sg ? "实际到账（新元）" : "实际到账（实发）", e.net) +
       (sg ? "" : `<div class="act-more">按工资条逐项对（可以不填）</div><div class="act-grid">${CHECK_PARTS.map(([k, name]) => field(k, name, e[k])).join("")}</div>`) +
       `<label class="act-f note"><span>备注</span><input class="check-in" type="text" maxlength="60" data-k="note" value="${esc(sl.note || "")}" placeholder="比如：含 10 月补发的加班费"></label>` +
@@ -2007,7 +2025,7 @@
     setHTML($("monthlyLegend"),
       `<span><i style="background:var(--s-net)"></i>工资到手</span>` +
       (hasLump ? `<span><i style="background:var(--s-lump)"></i>一次性到手</span>` : "") +
-      `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计</span>` +
+      `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计 · ${model.payDay >= 31 ? "月底" : `每月 ${model.payDay} 号`}发薪</span>` +
       (hasActual ? `<span><i class="act"></i>实际到账</span>` : "") +
       (showTax ? `<span><i style="background:var(--s-tax)"></i>每月个税 · 全年 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b></span>` : ""));
 
@@ -2078,7 +2096,7 @@
       if (!d) return;
       box.querySelectorAll(".col").forEach((c) => c.classList.toggle("dim", Number(c.dataset.m) !== m));
       const pending = !salPaid(m) || (d.lumpNet > 0 && !lumpPaid(m));
-      tip.innerHTML = `<h4>${y} 年 ${m} 月${m === cur ? " · 本月" : ""}${pending ? (m === cur && salPaid(m) ? " · 一次性收入还没到账" : " · 预计") : ""}</h4>` +
+      tip.innerHTML = `<h4>${y} 年 ${m} 月${m === cur ? " · 本月" : ""}${pending ? (m === cur && salPaid(m) ? " · 一次性收入还没到账" : " · 预计") : m === cur ? ` · ${model.payDay >= 31 ? "月底" : `${model.payDay} 号`}已发` : ""}</h4>` +
         `<div class="tr"><span>税前工资</span><b>${fmt0(d.gross + d.ded)}</b></div>` +
         (d.ded ? `<div class="tr"><span>${d.lv ? `${d.lv.names} ${d.lv.days} 天` : "请假扣款"}</span><b>−${fmt0(d.ded)}</b></div>` : "") +
         (d.lump ? `<div class="tr"><span>一次性收入</span><b>${fmt0(d.lump)}</b></div>` : "") +

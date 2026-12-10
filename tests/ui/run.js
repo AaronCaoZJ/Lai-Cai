@@ -443,6 +443,7 @@ test("逐月到手：本月过了发薪日才画成深色（已到手），之�
   assert.equal(c["11"], "到手"); assert.equal(c["12"], "预计", "12 月还没发薪，应该是浅色");
   await p.hover('#monthlyChart .hit[data-m="12"]');
   assert.match(await p.locator("#tooltip h4").innerText(), /12 月 · 本月 · 预计/);
+  assert.match(await p.locator("#monthlyLegend").innerText(), /浅色 = 预计 · 每月 10 号发薪/);
   await close(p);
   p = await open({ now: "2026-12-10T15:00:00" });       // 发薪日当天：工资和第 13 薪都到了
   c = await cols(p);
@@ -828,7 +829,7 @@ test("请假扣工资：日历上补记上个月的事假，那个月算的应�
   await p.click("#calPrev");
   await p.click('.cal-day[data-date="2026-11-12"]');
   await p.click("#calPop [data-act=plus]");
-  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /事假按日薪扣工资；其他请假照发/);
+  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /事假按日薪扣工资；年假、补休、病假、休假带薪照发/);
   await p.click('#calPop [data-leave="personal"]');
   const nov = await exp(11);
   assert.match(nov.lv, /已按事假 2 天扣 −¥2,857/);
@@ -843,7 +844,19 @@ test("请假扣工资：日历上补记上个月的事假，那个月算的应�
   await p.click('.cal-day[data-date="2026-11-12"]');
   await p.click("#calPop [data-act=plus]");
   await p.click('#calPop [data-leave="annual"]');
+  const nov2 = await exp(11);
+  assert.equal(nov2.v, nov0);
+  assert.match(nov2.lv, /年假 2 天是带薪的，照发工资，没扣/);
+  await p.click('.cal-day[data-date="2026-11-12"]');
+  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /年假是带薪的，照发工资，只是这几天不算工作日，11 月算的到手不变/);
+  await p.click("#calPop [data-act=close]");
+  // 休假（其他）也是带薪的
+  await p.click('.cal-day[data-date="2026-11-12"]');
+  await p.click('#calPop [data-leave="other"]');
   assert.equal((await exp(11)).v, nov0);
+  await p.click('.cal-day[data-date="2026-11-12"]');
+  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /休假是带薪的，照发工资/);
+  await p.click('#calPop [data-leave="annual"]');
   // 设置里把年假也选上：又扣了；刷新后还在
   await p.click("#settingsBtn");
   await p.click('#f_leave_unpaid [data-val="annual"]');
