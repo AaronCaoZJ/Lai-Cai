@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261210d">
+  <link rel="stylesheet" href="css/style.css?v=20261210e">
 </head>
 <body>
   <header class="topbar">
@@ -103,10 +103,10 @@
     </section>
 
     <!-- 家庭合计：两人都打开家庭共享才出现 -->
-    <div class="section-head" id="familyHead" hidden>
+    <div class="section-head" id="familyHead" data-module="family" hidden>
       <button type="button" class="collapse-btn" data-mod="family" aria-expanded="true" aria-controls="mod-family"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span class="sh-title">家庭合计</span><span class="sh-sum" id="sum-family"></span></button>
     </div>
-    <section class="card family-card" id="mod-family" data-mod-body="family" aria-label="家庭合计" hidden>
+    <section class="card family-card" id="mod-family" data-mod-body="family" data-module="family" aria-label="家庭合计" hidden>
       <div class="fam-total">
         <div class="fam-label" id="famLabel">家庭今日合计</div>
         <div class="fam-amount money" id="famTotal">—</div>
@@ -117,10 +117,10 @@
     </section>
 
     <!-- 累计 -->
-    <div class="section-head">
+    <div class="section-head" data-module="tiles">
       <button type="button" class="collapse-btn" data-mod="tiles" aria-expanded="true" aria-controls="mod-tiles"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span class="sh-title">累计</span><span class="sh-sum" id="sum-tiles"></span></button>
     </div>
-    <section class="tiles" id="mod-tiles" data-mod-body="tiles" aria-label="累计">
+    <section class="tiles" id="mod-tiles" data-mod-body="tiles" data-module="tiles" aria-label="累计">
       <article class="tile">
         <div class="tile-label">本月已赚</div>
         <div class="tile-value money" id="tMonth">—</div>
@@ -148,10 +148,10 @@
     </section>
 
     <!-- 倒计时 -->
-    <div class="section-head">
+    <div class="section-head" data-module="events">
       <button type="button" class="collapse-btn" data-mod="events" aria-expanded="true" aria-controls="mod-events"><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span class="sh-title">倒计时</span><span class="sh-sum" id="sum-events"></span></button>
     </div>
-    <section class="events" id="mod-events" data-mod-body="events" aria-label="倒计时">
+    <section class="events" id="mod-events" data-mod-body="events" data-module="events" aria-label="倒计时">
       <article class="event" id="evPay">
         <div class="ev-icon pay" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></div>
         <div class="ev-body">
@@ -179,7 +179,7 @@
     </section>
 
     <!-- 日历：上班、放假、请假（js/app.js 的「日历」一节） -->
-    <section class="card cal-card" id="calCard" data-mod-body="calendar">
+    <section class="card cal-card" id="calCard" data-mod-body="calendar" data-module="calendar">
       <div class="card-head">
         <div>
           <h2>日历</h2>
@@ -215,7 +215,7 @@
     </section>
 
     <!-- 逐月到手 -->
-    <section class="card chart-card" id="monthlyCard" data-mod-body="monthly">
+    <section class="card chart-card" id="monthlyCard" data-mod-body="monthly" data-module="monthly">
       <div class="card-head">
         <div>
           <h2 id="monthlyTitle">逐月到手</h2>
@@ -231,7 +231,7 @@
     </section>
 
     <!-- 钱去哪了 -->
-    <section class="card flow-card" id="flowCard" data-mod-body="flow">
+    <section class="card flow-card" id="flowCard" data-mod-body="flow" data-module="flow">
       <div class="card-head">
         <div>
           <h2 id="flowTitle">钱去哪了</h2>
@@ -245,7 +245,7 @@
     </section>
 
     <!-- 逐年推算 -->
-    <section class="card years-card" id="yearsCard" data-mod-body="years" hidden>
+    <section class="card years-card" id="yearsCard" data-mod-body="years" data-module="years" hidden>
       <div class="card-head">
         <div>
           <h2>逐年推算</h2>
@@ -257,12 +257,18 @@
     </section>
 
     <!-- 明细 -->
-    <section class="card details-card">
+    <section class="card details-card" data-module="details">
       <details id="details">
         <summary><h2>计算明细</h2><span class="card-sub" id="detailsSub">要点 · 五险一金 · 年终奖算法 · 股票</span><span class="chev" aria-hidden="true"></span></summary>
         <div class="details-body" id="detailsBody"></div>
       </details>
     </section>
+
+    <!-- 定制这一页：选择显示哪些卡片（js/app.js「收入页显示哪些卡片」） -->
+    <div class="mod-bar">
+      <button type="button" class="pill-btn sm ghost" id="modulesBtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>定制这一页</button>
+      <span class="mod-note" id="modulesBtnNote"></span>
+    </div>
 
     <footer class="foot" id="foot"></footer>
   </main>
@@ -406,12 +412,27 @@
     </form>
   </dialog>
 
+  <dialog class="sheet mod-sheet" id="modSheet" aria-labelledby="modTitle">
+    <form method="dialog" class="sheet-inner">
+      <div class="sheet-head">
+        <span></span>
+        <h2 id="modTitle">收入页显示哪些</h2>
+        <button type="submit" class="link-btn strong" id="modDone">完成</button>
+      </div>
+      <div class="sheet-body">
+        <div class="group" id="modList"></div>
+        <p class="group-note">关掉的卡片只是不显示，数字照样在算，随时可以再打开。这里的选择只记在这台设备上：手机和电脑可以各看各的。</p>
+        <p class="group-note"><button type="button" class="link-btn" id="modReset">恢复默认</button></p>
+      </div>
+    </form>
+  </dialog>
+
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261210d"></script>
-  <script src="js/icons.js?v=20261210d"></script>
-  <script src="js/sync.js?v=20261210d"></script>
-  <script src="js/market.js?v=20261210d"></script>
-  <script src="js/app.js?v=20261210d"></script>
+  <script src="js/salary.js?v=20261210e"></script>
+  <script src="js/icons.js?v=20261210e"></script>
+  <script src="js/sync.js?v=20261210e"></script>
+  <script src="js/market.js?v=20261210e"></script>
+  <script src="js/app.js?v=20261210e"></script>
 </body>
 </html>

@@ -35,7 +35,7 @@
   // 每个档案一套薪资和发放规则；到手/税前、隐私、小组件、外观这些显示偏好所有档案共用。
   // 旧版只有一套设置（laicai.settings.v1），第一次打开时迁成一个档案。
   const STORE_KEY = "laicai.v2", OLD_KEY = "laicai.settings.v1";
-  const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto", palette: "monet", collapsed: [], cal_other: false };
+  const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto", palette: "monet", collapsed: [], cal_other: false, modules: {} };
   const PREF_KEYS = Object.keys(PREF_DEFAULTS).concat("palette_v2");
   const DEFAULTS = {
     region: "cn",                                   // cn = 中国大陆；sg = 新加坡实习（不算税，新元按汇率折人民币）
@@ -2016,6 +2016,43 @@
     }
   }
 
+
+  // ─── 收入页显示哪些卡片 ────────────────────────────────────────────────────
+  // 页面上每块卡片（连同它的小标题）标着 data-module。显示哪些存在显示偏好 modules 里：只记改过的，
+  // 没改过的按这里的默认（第四项），以后加的新卡片也有自己的默认。「今日已赚」主卡一直显示。
+  // 显示偏好只存在这台设备上（不同步），所以手机和电脑可以各看各的。
+  const MODULES = [
+    ["family", "家庭合计", "两个人都打开家庭共享以后才有", true],
+    ["tiles", "累计", "本月已赚、今年已到手、个税、公积金", true],
+    ["events", "倒计时", "下次发薪、年终奖、周末和假期", true],
+    ["calendar", "日历", "上班、放假、请假，本周上了几天", true],
+    ["monthly", "逐月到手", "每月到手和个税的柱状图，在这里核对实际到账", true],
+    ["flow", "钱去哪了", "全年税前拆成到手、个税、社保、公积金", false],
+    ["years", "逐年推算", "填了入职年月才有：首年折算、年终跨年、股票归属", false],
+    ["details", "计算明细", "逐月预扣表、五险一金、年终奖算法对比", false],
+  ];
+  function moduleOn(k) {
+    const o = state.modules && typeof state.modules === "object" ? state.modules : {};
+    if (k in o) return !!o[k];
+    const d = MODULES.find((x) => x[0] === k);
+    return d ? d[3] : true;
+  }
+  const modulesNote = () => { const n = MODULES.filter(([k]) => !moduleOn(k)).length; return n ? `隐藏了 ${n} 块` : "全部显示"; };
+  function applyModules() {
+    document.querySelectorAll("[data-module]").forEach((el) => el.classList.toggle("mod-off", !moduleOn(el.dataset.module)));
+    // 逐月到手和钱去哪了本来并排；只剩一个时占满一行
+    $("monthlyCard").classList.toggle("solo", !moduleOn("flow"));
+    $("flowCard").classList.toggle("solo", !moduleOn("monthly"));
+    setText($("modulesBtnNote"), modulesNote());
+  }
+  function renderModules() {
+    $("modList").innerHTML = `<div class="row"><span class="row-label">今日已赚<small>主卡，一直显示</small></span><div class="row-ctl">` +
+      `<span class="switch"><input type="checkbox" role="switch" checked disabled aria-label="今日已赚"><span></span></span></div></div>` +
+      MODULES.map(([k, name, hint]) => `<div class="row"><label class="row-label" for="mod_${k}">${name}<small>${hint}</small></label><div class="row-ctl">` +
+        `<span class="switch"><input id="mod_${k}" type="checkbox" role="switch" data-mod-key="${k}"${moduleOn(k) ? " checked" : ""}><span></span></span></div></div>`).join("");
+  }
+  function openModules() { renderModules(); $("modSheet").showModal(); }
+
   // ─── 应用设置 ──────────────────────────────────────────────────────────────
   function applyChrome() {
     const root = document.documentElement;
@@ -2028,6 +2065,7 @@
     document.querySelectorAll("[data-mod-body]").forEach((el) => el.classList.toggle("mod-collapsed", folded.has(el.dataset.modBody)));
     document.querySelectorAll(".collapse-btn").forEach((b) => b.setAttribute("aria-expanded", String(!folded.has(b.dataset.mod))));
     $("privacyBtn").setAttribute("aria-pressed", String(!!state.privacy));
+    applyModules();
     $("modeSeg").querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === state.mode)));
   }
 
@@ -2573,6 +2611,7 @@
       { key: "day_basis", label: "日薪口径", hint: "按当月实际工作日，或法定 21.75 天", type: "segmented", options: [["actual", "实际天数"], ["21.75", "21.75 天"]] },
     ] },
     { group: "其他", items: [
+      { key: "modules", label: "收入页显示哪些卡片", hint: () => modulesNote(), type: "action" },
       { key: "palette", label: "配色", type: "palette" },
       { key: "theme", label: "外观", type: "segmented", options: [["auto", "自动"], ["light", "浅色"], ["dark", "深色"]] },
     ] },
@@ -2608,6 +2647,8 @@
           h += `<input id="f_${f.key}" type="time" data-key="${f.key}">`;
         } else if (f.type === "month") {
           h += `<input id="f_${f.key}" type="month" data-key="${f.key}" placeholder="YYYY-MM">`;
+        } else if (f.type === "action") {
+          h += `<button type="button" class="link-btn strong" id="f_${f.key}" data-act="${f.key}">选择…</button>`;
         } else if (f.type === "chips") {
           h += `<div class="chips" id="f_${f.key}">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button type="button" data-key="workdays" data-day="${d}" aria-label="周${WEEK[d]}">${WEEK[d]}</button>`).join("")}</div>`;
         }
@@ -2635,6 +2676,7 @@
       if (f.type === "toggle") el.checked = !!v;
       else if (f.type === "segmented" || f.type === "palette") el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.val === String(v))));
       else if (f.type === "chips") el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((state.workdays || []).includes(Number(b.dataset.day)))));
+      else if (f.type === "action") { /* 按钮，没有值 */ }
       else if (document.activeElement !== el) el.value = v == null ? "" : String(v);
     }
   }
@@ -2780,6 +2822,17 @@
       if (model && nw && nw !== sw) { sw = nw; if (!savEdit && store.savings) renderSavChart(savSeries()); }
     }).observe($("savChart"));
   }
+
+  // 定制收入页
+  $("modulesBtn").addEventListener("click", openModules);
+  $("modList").addEventListener("change", (e) => {
+    const k = e.target.dataset && e.target.dataset.modKey;
+    if (k) setState({ modules: Object.assign({}, state.modules, { [k]: e.target.checked }) }, { chromeOnly: true });
+  });
+  $("modReset").addEventListener("click", () => { setState({ modules: {} }, { chromeOnly: true }); renderModules(); });
+  $("modSheet").addEventListener("click", (e) => { if (e.target === $("modSheet")) $("modSheet").close(); });
+  $("sheetBody").addEventListener("click", (e) => { if (e.target.closest("[data-act=modules]")) { $("sheet").close(); openModules(); } });
+  $("modSheet").addEventListener("close", () => { if (sheetBuilt) syncSheet(); });
 
   // 「实到」一行：点格子开小窗填；小窗里边填边显示差额，回车保存
   $("actStrip").addEventListener("click", (e) => {

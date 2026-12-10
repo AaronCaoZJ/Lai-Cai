@@ -286,7 +286,7 @@ test("隐私模式和档案菜单里的登录入口", async () => {
 });
 
 test("折叠：点标题收起，只留摘要，刷新后还是收起，再点展开", async () => {
-  const p = await open();
+  const p = await open({ prefs: { modules: { flow: true } } });     // 「钱去哪了」默认不显示，这里打开
   const body = (m) => p.locator(`[data-mod-body=${m}]`);
   for (const m of ["tiles", "events", "monthly", "flow"]) {
     await p.click(`.collapse-btn[data-mod=${m}]`);
@@ -303,6 +303,41 @@ test("折叠：点标题收起，只留摘要，刷新后还是收起，再点�
   noErrors(p); await close(p);
 });
 
+test("定制收入页：默认只开常用的几块，可以开关每一块，刷新后还在，恢复默认；设置里也能打开", async () => {
+  const p = await open();
+  const shown = () => p.evaluate(() => ["tiles", "events", "calendar", "monthly", "flow", "details"].filter((k) => {
+    const el = document.querySelector(`[data-module="${k}"]:not(.section-head)`);
+    return el && el.offsetParent !== null;
+  }));
+  assert.deepEqual(await shown(), ["tiles", "events", "calendar", "monthly"]);
+  assert.equal(await text(p, "modulesBtnNote"), "隐藏了 3 块");
+  assert.ok(await p.evaluate(() => document.getElementById("monthlyCard").classList.contains("solo")), "钱去哪了没开时，逐月到手占满一行");
+  await p.click("#modulesBtn");
+  assert.equal(await p.locator("#modSheet").isVisible(), true);
+  assert.equal(await p.locator("#modList input:disabled").count(), 1, "今日已赚一直显示，不能关");
+  await p.click('label[for="mod_flow"]');
+  await p.click('label[for="mod_calendar"]');
+  assert.deepEqual(await shown(), ["tiles", "events", "monthly", "flow"], "边点边生效");
+  await p.click("#modDone");
+  const [mw, fw] = await p.evaluate(() => [document.getElementById("monthlyCard").offsetWidth, document.getElementById("flowCard").offsetWidth]);
+  assert.ok(mw > fw && fw > 200, `两个都开时并排：${mw} / ${fw}`);
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.deepEqual(await shown(), ["tiles", "events", "monthly", "flow"], "刷新后还在");
+  // 设置 → 其他 → 收入页显示哪些卡片
+  await p.click("#settingsBtn");
+  assert.match(await p.locator('.row[data-key="modules"]').innerText(), /隐藏了 3 块/);
+  await p.click("#f_modules");
+  assert.equal(await p.locator("#sheet").isVisible(), false);
+  assert.equal(await p.locator("#modSheet").isVisible(), true);
+  await p.click("#modReset");
+  assert.deepEqual(await shown(), ["tiles", "events", "calendar", "monthly"]);
+  assert.equal(await p.isChecked("#mod_calendar"), true);
+  await p.keyboard.press("Escape");
+  // 手机上按钮在最下面，没有横向溢出
+  await p.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
+  noErrors(p); await close(p);
+});
 test("自动更新：网站上的版本号变了就刷新，正在改设置时不刷", async () => {
   const p = await open();
   const html = await (await fetch(`${server.url}/index.html`)).text();
