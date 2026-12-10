@@ -109,6 +109,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }   /* 元素自己设了 display 也要能用 hidden 藏起来 */
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
@@ -1270,46 +1271,83 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
   .cal-week .g { width: 32px; height: 32px; }
 }
 
-/* ─── 到手核对 ─────────────────────────────────────────── */
-.year-nav { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
-.year-nav .icon-btn:disabled { opacity: 0.3; cursor: default; }
-.year-nav .icon-btn .ic { width: 18px; height: 18px; }
-.check-summary { margin: -4px 0 12px; font-size: 15px; line-height: 1.6; }
-.check-summary b { font-variant-numeric: tabular-nums; font-weight: 600; }
-.check-table th small { display: block; font-size: 11px; color: var(--text-3); font-weight: 400; }
-.check-table tbody th { text-align: left; color: var(--text); font-weight: 500; }
-.check-table td.num { font-variant-numeric: tabular-nums; }
-.check-table td.more { width: 1%; }
-.check-table th:nth-child(2), .check-table td:nth-child(2) { width: 22%; }
-.check-table th:nth-child(4), .check-table td:nth-child(4) { width: 20%; }
+/* ─── 实际到账（逐月到手图下面的「实到」一行和小窗） ─────────── */
+#monthlyCard { position: relative; }
+.act-strip {
+  display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); position: relative;
+  padding: 0 var(--mr, 4px) 0 var(--ml, 40px); margin-top: 4px; border-top: 1px solid var(--line); padding-top: 6px;
+}
+.act-k { position: absolute; left: 0; top: 10px; width: calc(var(--ml, 40px) - 8px); text-align: right; font-size: 11px; color: var(--text-3); line-height: 1.2; }
+.act-k small { display: block; font-size: 10px; }
+.act-cell {
+  min-width: 0; height: 40px; margin: 0 1px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: var(--text); padding: 0;
+}
+.act-cell.off { cursor: default; }
+.act-cell:not(.off):hover, .act-cell.on { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.act-cell.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.act-cell b { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.act-cell em { font-size: 10px; line-height: 1.1; }
+.act-add { font-size: 15px; color: var(--text-3); }
+.act-cell i { font-style: normal; font-size: 11px; color: var(--text-3); }
+.act-strip.grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px 0 0; }
+.act-strip.grid .act-k { position: static; grid-column: 1 / -1; width: auto; text-align: left; font-size: 12px; color: var(--text-2); }
+.act-strip.grid .act-cell { height: 56px; margin: 0; background: var(--fill); }
+.act-strip.grid .act-cell.off { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.act-strip.grid .act-cell.filled { background: color-mix(in srgb, var(--s-net) 12%, transparent); }
+.act-strip.grid .act-cell b { font-size: 13px; }
+.act-strip.grid .act-cell em { font-size: 11px; }
+.act-notes { margin-top: 6px; }
+.act-sum { margin: 0; font-size: 13px; color: var(--text-2); line-height: 1.6; }
+.act-sum b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.act-parts { margin: 6px 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 3px; }
+.act-parts b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.act-pop {
+  position: absolute; z-index: 15; width: 340px; max-width: calc(100% - 24px); padding: 14px 16px; border-radius: 18px; display: grid; gap: 10px;
+  background: var(--card); box-shadow: 0 0 0 0.5px var(--line), 0 12px 40px rgba(0, 0, 0, 0.18);
+}
+.act-pop-head { display: flex; align-items: center; gap: 8px; }
+.act-pop-head b { font-size: 15px; }
+.act-f { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n n" "s s" "i d"; gap: 2px 8px; align-items: center; font-size: 12px; color: var(--text-2); min-width: 0; }
+.act-f > span { grid-area: n; color: var(--text); font-weight: 500; }
+.act-f small { grid-area: s; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.act-f input { grid-area: i; width: 100%; }
+.act-f .diff { grid-area: d; font-size: 12px; min-width: 4.5em; text-align: right; }
+.act-f.main > span { font-size: 14px; }
+.act-f.note { grid-template-areas: "n" "i"; grid-template-columns: 1fr; }
+.act-more { font-size: 12px; color: var(--text-3); border-top: 1px solid var(--line); padding-top: 8px; }
+.act-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.act-grid .act-f { grid-template-columns: minmax(0, 1fr); grid-template-areas: "n" "s" "i" "d"; }
+.act-grid .act-f .diff { text-align: left; min-height: 1.2em; }
+.act-actions { display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
+.act-actions .link-btn { font-size: 14px; margin-right: auto; }
 .check-in {
   width: 9.5em; max-width: 100%; font: inherit; font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text);
   background: var(--fill); border: 1px solid transparent; border-radius: 8px; padding: 5px 8px;
 }
 .check-in[type="text"] { text-align: left; width: 100%; }
 .check-in:focus { outline: none; border-color: var(--accent); background: var(--card); }
-.check-in:disabled { opacity: 0.45; }
-.check-table tr[data-filled] .check-in { background: color-mix(in srgb, var(--s-net) 10%, transparent); }
 .diff { font-variant-numeric: tabular-nums; font-weight: 600; font-style: normal; }
 .diff.ok { color: var(--good); font-weight: 500; }
 .diff.small { color: var(--text-2); font-weight: 500; }
 .diff.big { color: var(--s-tax); }
-table.data.check-table .check-detail td { background: var(--card-2); text-align: left; white-space: normal; padding: 12px; }
-.check-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; }
-.check-fields label { display: grid; gap: 3px; font-size: 12px; color: var(--text-2); min-width: 0; }
-.check-fields label > span { color: var(--text); font-weight: 500; }
-.check-fields label small { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.check-fields .check-in { width: 100%; }
-.check-fields .note { grid-column: 1 / -1; }
-.check-why { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-2); display: grid; gap: 4px; }
+.check-why { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--text-2); display: grid; gap: 3px; }
 .chart .act line { stroke: var(--text); stroke-width: 2; }
 .chart .act circle { fill: var(--card); stroke: var(--text); stroke-width: 2; }
 .legend i.act, .tooltip .tr i.act { background: none; border: 2px solid var(--text); border-radius: 50%; width: 9px; height: 9px; box-sizing: border-box; }
-body.private .check-summary b, body.private .check-in, body.private .check-fields small, body.private .money,
+body.private .act-cell b, body.private .act-cell em, body.private .act-sum b, body.private .act-parts b, body.private .check-in, body.private .act-f small, body.private .money,
 body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts b, body.private .sav-edit input, body.private .sav-chart { filter: blur(8px); }
 
 /* ─── 存款 ─────────────────────────────────────────────── */
-.sav-card .card-head .link-btn { margin-left: auto; font-size: 14px; }
+.sav-card .card-head > div:first-child { flex: 1 1 0; min-width: 0; }
+.sav-card .card-head .pill-btn { flex: none; align-self: center; }
+.pill-btn.ghost { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.sav-empty { display: grid; justify-items: start; gap: 10px; }
+.sav-add-acc {
+  width: 100%; border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: none;
+  color: var(--accent); font: inherit; font-size: 14px; font-weight: 500; padding: 8px; cursor: pointer;
+}
+.sav-add-acc:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .sav-empty p { margin: 0 0 8px; color: var(--text-2); font-size: 14px; max-width: 46em; }
 .sav-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px 36px; align-items: start; }
 .sav-k { font-size: 13px; color: var(--text-2); font-weight: 500; }
@@ -1382,7 +1420,6 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-in input:focus, .sav-row input[type="text"]:focus, .sav-row select:focus { outline: none; }
 .sav-in:focus-within, .sav-row input[type="text"]:focus, .sav-row select:focus { box-shadow: 0 0 0 1.5px var(--accent); }
 .sav-del { font-size: 18px; color: var(--text-3); }
-.sav-edit > .link-btn { justify-self: start; font-size: 14px; }
 .sav-goal-edit { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; }
 .sav-goal-edit select { font: inherit; font-size: 14px; color: var(--text); background: var(--fill); border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; }
 .sav-goal-edit label { display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
@@ -1392,24 +1429,6 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .pill-btn { border: 0; border-radius: 99px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; font-weight: 600; padding: 8px 22px; cursor: pointer; }
 
 @media (max-width: 720px) {
-  /* 手机上每个月排成两行：月份 + 实际到账；算的 + 差额 + 明细 */
-  .check-table, .check-table tbody { display: block; width: 100%; }
-  .check-table thead { display: none; }
-  .check-table tbody tr:not(.check-detail) {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "m in in" "e d more";
-    align-items: center; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line);
-  }
-  .check-table tbody tr > * { border: 0; padding: 0; width: auto !important; }
-  .check-table tbody th { grid-area: m; }
-  .check-table tbody td:nth-child(2) { grid-area: e; text-align: left; color: var(--text-2); }
-  .check-table tbody td:nth-child(2)::before { content: "算的 "; }
-  .check-table tbody td:nth-child(3) { grid-area: in; }
-  .check-table tbody td:nth-child(4) { grid-area: d; }
-  .check-table tbody td.more { grid-area: more; }
-  .check-table tr.check-detail { display: block; }
-  .check-table tr.check-detail td { display: block; padding: 12px; border-radius: 12px; margin: 4px 0 8px; }
-  .check-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .check-in { width: 8.5em; }
   .sav-top { grid-template-columns: 1fr; }
   .sav-total { font-size: 34px; }
   .sav-goal-edit { grid-template-columns: 1fr; }

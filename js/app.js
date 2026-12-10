@@ -780,11 +780,11 @@
       events: () => [`发薪 ${t("evPayMain")}`, `${t("evBonusLabel").replace("下一笔：", "")} ${t("evBonusMain")}`, `${t("evWeekendLabel")} ${t("evWeekendMain")}`].join(" · ").replace(/日还有/g, "日，还有"),
       monthly: () => {
         const res = model.yearRes(model.year);
-        return res ? `${model.year} 年到手 ${yuan(res.r.cash_net)}` + (model.sg ? "" : ` · 个税 ${yuan(res.r.salary_tax + res.r.bonus_tax)}`) : "";
+        return res ? `${model.year} 年到手 ${yuan(res.r.cash_net)}` + (model.sg ? "" : ` · 个税 ${yuan(res.r.salary_tax + res.r.bonus_tax)}`) +
+          (/已核对/.test(t("actNotes")) ? ` · ${t("actNotes").replace(/：.*$/, "")}` : "") : "";
       },
       flow: () => t("flowHero").replace(/\s*¥[\d,]+(\s*\/\s*月)?$/, "").trim(),
       calendar: () => t("calWeekText"),
-      check: () => t("checkSummary").replace(/[，。].*$/, ""),
       savings: () => (store.savings.accounts.length ? `合计 ${t("savTotal")}` : "还没记"),
       years: () => (model.rows ? `${model.rows[0].year}–${model.rows[model.rows.length - 1].year} 年合计到手 ${yuan(model.rows.reduce((a, x) => a + x.r.total_net, 0))}` : ""),
     };
@@ -1203,8 +1203,6 @@
   const ymKey = (y, m) => `${y}-${pad(m)}`;
   const slipsOf = (s = state) => (s.payslips && typeof s.payslips === "object" ? s.payslips : {});
   const slipNum = (sl, k) => (sl && sl[k] !== "" && sl[k] != null && isFinite(Number(sl[k])) ? Number(sl[k]) : null);
-  let checkYear = null;            // 正在看的年份；null = 跟着看板
-  const checkOpen = new Set();     // 展开了明细的月份
   const CHECK_PARTS = [
     ["gross", "税前应发", "应发不一样：可能是绩效、加班费、补贴或请假扣款；调过薪的话，设置里的月薪也要改。"],
     ["si", "社保（个人）", "社保不一样：社保基数每年 7 月左右调整，也有公司按最低基数交；这里按月薪在当地上下限之间算。"],
@@ -1227,78 +1225,107 @@
     return v == null ? null : model.sg ? v * model.sg.rate : v;
   }
 
-  function renderCheck() {
-    const t = startOfDay(now()), cur = model.sg ? "S$" : "¥";
-    const years = [];
-    for (let y = model.year - 4; y <= model.year + 1; y++) if (model.yearRes(y)) years.push(y);
-    const y = checkYear && years.includes(checkYear) ? checkYear : model.year;
-    const res = model.yearRes(y);
-    setText($("checkYear"), `${y} 年`);
-    $("checkPrev").disabled = !years.includes(y - 1);
-    $("checkNext").disabled = !years.includes(y + 1);
-    setText($("checkSub"), model.sg ? "把每月到账的新元填进来，和这里算的比" : "把工资条或银行到账的实发填进来，和这里算的比；点「明细」可以逐项对");
-    if (!res) { $("checkTable").innerHTML = ""; setHTML($("checkSummary"), "这一年还没有工资。"); return; }
-    const last = y < t.getFullYear() ? 12 : y > t.getFullYear() ? 0 : t.getMonth() + 1;   // 到这个月为止可以填
+  // 「逐月到手」图下面的「实到」一行：每月一格，填过的显示实际到账和差额；点格子在旁边的小窗里填（实发，和可选的明细）
+  let actPop = null;               // 打开的小窗 { y, m }
+  const compactDiff = (d, cur) => (Math.abs(d) < 1000 ? `${d > 0 ? "+" : "−"}${cur}${fmt0(Math.abs(d))}` : `${d > 0 ? "+" : "−"}${(Math.abs(d) / 1000).toFixed(1)}k`);
+  function renderActual(y, res, narrow) {
+    const strip = $("actStrip"), notes = $("actNotes"), sg = !!model.sg, cur = sg ? "S$" : "¥";
+    if (!res) { strip.innerHTML = ""; notes.innerHTML = ""; return; }
+    const t = startOfDay(now());
+    const last = model.preview ? 0 : y < t.getFullYear() ? 12 : y > t.getFullYear() ? 0 : t.getMonth() + 1;
     const slips = slipsOf();
-    let rows = "", n = 0, sumA = 0, sumE = 0, worst = null;
-    const input = (m, k, v, ph, dis, label) => `<input class="check-in" type="${k === "note" ? "text" : "number"}" ${k === "note" ? 'maxlength="60"' : 'inputmode="decimal" step="any"'}` +
-      ` data-k="${m}.${k}" value="${v == null ? "" : esc(v)}" placeholder="${ph}"${dis ? " disabled" : ""} aria-label="${label}">`;
+    let cells = "", n = 0, sumA = 0, sumE = 0, worst = null;
+    const parts = [], reasons = new Set();
     for (let m = 1; m <= 12; m++) {
-      const e = expectedOf(res, m);
-      if (!e) continue;
-      const sl = slips[ymKey(y, m)] || {}, a = slipNum(sl, "net"), can = m <= last;
-      let diffCell = `<td class="num diff">—</td>`;
+      const e = expectedOf(res, m), sl = slips[ymKey(y, m)] || {}, a = slipNum(sl, "net");
+      // 手机上排成 4 列 × 3 行，每格写上月份；电脑上 12 格和柱子对齐
+      const ml = narrow ? `<i>${m} 月</i>` : "";
+      if (!e || m > last) { cells += `<span class="act-cell off" aria-hidden="true">${ml}</span>`; continue; }
+      let inner = `${ml}<span class="act-add" aria-hidden="true">+</span>`, cls = "", label = `${m} 月还没填实际到账，点这里填`;
       if (a != null) {
         const d = a - e.net, c = diffClass(d, e.net);
         n++; sumA += a; sumE += e.net;
         if (c === "big" && (!worst || Math.abs(d) > Math.abs(worst.d))) worst = { m, d };
-        diffCell = `<td class="num diff ${c}">${c === "ok" ? "✓ 一致" : signMoney(d, cur)}</td>`;
+        inner = `${ml}<b>${fmt0(a)}</b><em class="diff ${c}">${c === "ok" ? "✓" : compactDiff(d, cur)}</em>`;
+        cls = " filled"; label = `${m} 月实际到账 ${cur}${fmt2(a)}，算的 ${cur}${fmt2(e.net)}${c === "ok" ? "，一致" : `，差 ${signMoney(d, cur)}`}；点这里修改`;
       }
-      const open = checkOpen.has(m) && !model.sg;
-      rows += `<tr data-m="${m}"${a != null ? " data-filled" : ""}><th scope="row">${m} 月${e.lump ? `<small>含一次性</small>` : ""}</th>` +
-        `<td class="num">${cur}${fmt2(e.net)}</td><td>${input(m, "net", a, can ? "填实发" : "还没到", !can, `${m} 月实际到账`)}</td>${diffCell}` +
-        `<td class="more">${!model.sg && can ? `<button type="button" class="link-btn check-more" data-m="${m}" aria-expanded="${open}">明细</button>` : ""}</td></tr>`;
-      if (open) {
-        const why = [];
-        let fields = CHECK_PARTS.map(([k, name, reason]) => {
+      // 明细里填过的项：不一样的都写在图下面，不收起来
+      if (!sg) {
+        const bad = [];
+        for (const [k, name, reason] of CHECK_PARTS) {
           const v = slipNum(sl, k);
-          let dd = "";
-          if (v != null) {
-            const d = v - e[k], c = diffClass(d, e[k]);
-            dd = `<em class="diff ${c}">${c === "ok" ? "✓ 一致" : signMoney(d, "¥")}</em>`;
-            if (c !== "ok") why.push(reason);
-          }
-          return `<label><span>${name}</span><small>算的 ¥${fmt2(e[k])}</small>${input(m, k, v, "工资条上的数", false, `${m} 月${name}`)}${dd}</label>`;
-        }).join("");
-        fields += `<label class="note"><span>备注</span>${input(m, "note", sl.note || null, "比如：含 10 月补发的加班费", false, `${m} 月备注`)}</label>`;
-        if (!why.length && a != null && diffClass(a - e.net, e.net) === "big") why.push("实发差得比较多：把工资条上的应发、社保、公积金、个税填进上面几格，看是哪一项不一样。");
-        rows += `<tr class="check-detail"><td colspan="5"><div class="check-fields">${fields}</div>` +
-          (why.length ? `<ul class="check-why">${why.map((x) => `<li>${x}</li>`).join("")}</ul>` : "") + `</td></tr>`;
+          if (v == null) continue;
+          const d = v - e[k];
+          if (diffClass(d, e[k]) !== "ok") { bad.push(`${name.replace("（个人）", "")} <b class="money">${signMoney(d, "¥")}</b>`); reasons.add(reason); }
+        }
+        if (bad.length || sl.note) parts.push(`<li><b>${m} 月</b>${bad.length ? "：" + bad.join("、") : ""}${sl.note ? `${bad.length ? " · " : "："}${esc(sl.note)}` : ""}</li>`);
       }
+      cells += `<button type="button" class="act-cell${cls}${actPop && actPop.y === y && actPop.m === m ? " on" : ""}" data-m="${m}" aria-label="${label}">${inner}</button>`;
     }
-    $("checkTable").innerHTML = `<thead><tr><th>月份</th><th class="num">算的到手</th><th>实际到账</th><th class="num">差额</th><th></th></tr></thead><tbody>${rows}</tbody>`;
+    strip.classList.toggle("grid", !!narrow);
+    strip.innerHTML = `<span class="act-k">${narrow ? `实际到账${sg ? "（新元）" : ""} · 点一格填` : `实到${sg ? "<small>新元</small>" : ""}`}</span>${cells}`;
     let sum;
-    if (!n) sum = `还没有填。拿到工资条或到账短信后，把实发金额填进对应的月份，这里会和算出来的比。`;
+    if (!n) sum = `点「实到」一行的格子，填工资条或到账短信上的实发，和算的比。`;
     else {
       const D = sumA - sumE;
       sum = `已核对 <b>${n}</b> 个月：实际到账 <b class="money">${cur}${fmt0(sumA)}</b>，算的是 <b class="money">${cur}${fmt0(sumE)}</b>` +
         (Math.abs(D) < n ? "，都对得上 ✓" : `，${D > 0 ? "多" : "少"} <b class="money">${cur}${fmt0(Math.abs(D))}</b>（${(Math.abs(D) / sumE * 100).toFixed(1)}%）`) +
-        (worst ? `。差得最多的是 ${worst.m} 月（<span class="money">${signMoney(worst.d, cur)}</span>）${model.sg ? "" : "，点「明细」逐项对一对"}` : "") + "。";
+        (worst ? `。差得最多的是 ${worst.m} 月（<span class="money">${signMoney(worst.d, cur)}</span>）${sg ? "" : "，点那一格可以按工资条逐项对"}` : "") + "。";
     }
-    setHTML($("checkSummary"), sum);
+    notes.innerHTML = `<p class="act-sum">${sum}</p>` + (parts.length ? `<ul class="act-parts">${parts.join("")}</ul>` : "") +
+      (reasons.size ? `<ul class="check-why">${[...reasons].map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
+    if (actPop && actPop.y === y) renderActPop();
   }
-  // 存一格。等焦点移到下一格以后再重画，重画完把焦点放回去（不然 Tab 到下一格会丢焦点）
-  function setSlip(y, m, k, raw) {
-    const all = Object.assign({}, slipsOf()), key = ymKey(y, m), cur = Object.assign({}, all[key] || {});
-    if (k === "note") { const v = String(raw).trim().slice(0, 60); if (v) cur.note = v; else delete cur.note; }
-    else { const v = String(raw).trim() === "" ? null : Number(raw); if (v == null || !isFinite(v)) delete cur[k]; else cur[k] = Math.round(v * 100) / 100; }
-    if (Object.keys(cur).length) all[key] = cur; else delete all[key];
-    setTimeout(() => {
-      const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
-      setState({ payslips: all });
-      const el = f && $("checkTable").querySelector(`[data-k="${f}"]`);
-      if (el) el.focus();
-    }, 0);
+  // 小窗：实发（必填）+ 明细（应发、社保、公积金、个税，可以不填）+ 备注；边填边显示差额
+  function renderActPop() {
+    const pop = $("actPop"), { y, m } = actPop, res = model.yearRes(y), e = res && expectedOf(res, m);
+    if (!e) { closeActPop(); return; }
+    const sl = slipsOf()[ymKey(y, m)] || {}, sg = !!model.sg, cur = sg ? "S$" : "¥";
+    const field = (k, name, exp) => {
+      const v = slipNum(sl, k);
+      return `<label class="act-f${k === "net" ? " main" : ""}"><span>${name}</span><small>算的 ${cur}${fmt2(exp)}</small>` +
+        `<input class="check-in" type="number" inputmode="decimal" step="any" data-k="${k}" data-exp="${exp}" value="${v == null ? "" : v}" placeholder="${k === "net" ? "实发" : "工资条上的数"}">` +
+        `<em class="diff"></em></label>`;
+    };
+    pop.innerHTML = `<div class="act-pop-head"><b>${y} 年 ${m} 月${e.lump ? "（含一次性收入）" : ""}</b><button type="button" class="cal-pop-x" data-act="close" aria-label="关闭">×</button></div>` +
+      field("net", sg ? "实际到账（新元）" : "实际到账（实发）", e.net) +
+      (sg ? "" : `<div class="act-more">按工资条逐项对（可以不填）</div><div class="act-grid">${CHECK_PARTS.map(([k, name]) => field(k, name, e[k])).join("")}</div>`) +
+      `<label class="act-f note"><span>备注</span><input class="check-in" type="text" maxlength="60" data-k="note" value="${esc(sl.note || "")}" placeholder="比如：含 10 月补发的加班费"></label>` +
+      `<div class="act-actions">${Object.keys(sl).length ? `<button type="button" class="link-btn danger" data-act="clear">清除这个月</button>` : ""}` +
+      `<button type="button" class="pill-btn sm" data-act="save">保存</button></div>`;
+    pop.hidden = false;
+    pop.querySelectorAll("input[data-exp]").forEach(actPopDiff);
+    const cell = $("actStrip").querySelector(`.act-cell[data-m="${m}"]`), card = $("monthlyCard").getBoundingClientRect();
+    if (cell) {
+      const b = cell.getBoundingClientRect(), w = pop.offsetWidth;
+      pop.style.left = clamp(b.left - card.left + b.width / 2 - w / 2, 12, Math.max(12, card.width - w - 12)) + "px";
+      pop.style.top = (b.bottom - card.top + 8) + "px";
+    }
+  }
+  function actPopDiff(input) {   // 边填边显示和算的差多少
+    const em = input.parentElement.querySelector(".diff"), v = String(input.value).trim(), exp = Number(input.dataset.exp);
+    if (v === "" || !isFinite(Number(v))) { em.className = "diff"; em.textContent = ""; return; }
+    const d = Number(v) - exp, c = diffClass(d, exp);
+    em.className = "diff " + c;
+    em.textContent = c === "ok" ? "✓ 一致" : signMoney(d, model.sg ? "S$" : "¥");
+  }
+  function closeActPop() {
+    actPop = null;
+    $("actPop").hidden = true;
+    $("actStrip").querySelectorAll(".act-cell.on").forEach((c) => c.classList.remove("on"));
+  }
+  function saveActPop(clear) {
+    const { y, m } = actPop, key = ymKey(y, m), all = Object.assign({}, slipsOf()), next = {};
+    if (!clear) {
+      $("actPop").querySelectorAll("input[data-k]").forEach((el) => {
+        const k = el.dataset.k, v = String(el.value).trim();
+        if (k === "note") { if (v) next.note = v.slice(0, 60); }
+        else if (v !== "" && isFinite(Number(v))) next[k] = Math.round(Number(v) * 100) / 100;
+      });
+    }
+    if (Object.keys(next).length) all[key] = next; else delete all[key];
+    closeActPop();
+    setState({ payslips: all });
   }
 
   // ─── 存款 ──────────────────────────────────────────────────────────────────
@@ -1390,10 +1417,9 @@
     const S = store.savings, B = S.base, other = B === "CNY" ? "SGD" : "CNY", cm = monthOf(now()), total = savTotal(), series = savSeries();
     $("savView").hidden = !!savEdit;
     $("savEditForm").hidden = !savEdit;
-    setText($("savEditBtn"), S.accounts.length ? "更新余额" : "添加账户");
-    $("savEditBtn").hidden = !!savEdit;
-    if (savEdit) return;
     const empty = !S.accounts.length && !series.length;
+    $("savEditBtn").hidden = !!savEdit || empty;          // 还没有账户时，正文里有「添加第一个账户」，标题栏不再放一个
+    if (savEdit) return;
     $("savFilled").hidden = empty;
     $("savEmpty").hidden = !empty;
     if (empty) return;
@@ -1574,7 +1600,7 @@
         `<label class="sav-in"><span>${CUR[a.cur].sign}</span><input type="number" inputmode="decimal" step="any" data-f="amount" value="${a.amount === "" ? "" : esc(a.amount)}" placeholder="余额" aria-label="余额"></label>` +
         `<label class="sav-in"><input type="number" inputmode="decimal" step="any" data-f="rate" value="${a.rate == null ? "" : esc(a.rate)}" placeholder="年利率" aria-label="年利率"><span>%</span></label>` +
         `<button type="button" class="icon-btn sav-del" data-del="${i}" aria-label="删除这个账户">×</button></div>`).join("") +
-      `</div><button type="button" class="link-btn" id="savAddAcc">＋ 添加账户</button>` +
+      `</div><button type="button" class="sav-add-acc" id="savAddAcc">＋ 添加账户</button>` +
       `<div class="sav-k">合计、目标和计划（目标和计划可以不填）</div><div class="sav-goal-edit">` +
       `<label><span>合计用</span><select id="savBase">${opts({ CNY: "人民币（¥）", SGD: "新元（S$）" }, e.base)}</select></label>` +
       `<label><span>存款目标</span><span class="sav-in"><span>${sign}</span><input type="number" inputmode="decimal" step="any" id="savGoalAmt" value="${e.goal.amount === "" ? "" : esc(e.goal.amount)}" placeholder="比如 500000"></span></label>` +
@@ -1625,7 +1651,7 @@
     const box = $("monthlyChart");
     const snap = snapshot(model, now());
     const y = model.year, res = model.yearRes(y);
-    if (!res) { box.innerHTML = ""; return; }
+    if (!res) { box.innerHTML = ""; renderActual(y, null); return; }
     const r = res.r;
     const cur = model.preview ? 0 : snap.m;
     const data = [];
@@ -1704,6 +1730,8 @@
     });
     xl += `</g>`;
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${y} 年逐月到手和每月个税，数据见计算明细里的逐月表">${g}${ax}${xl}${bars}${labels}${hits}</svg>`;
+    $("actStrip").style.setProperty("--ml", ml + "px");
+    $("actStrip").style.setProperty("--mr", mr + "px");
 
     const tip = $("tooltip");
     const show = (e) => {
@@ -1728,6 +1756,7 @@
       tip.style.top = ly + "px";
     };
     const hide = () => { tip.hidden = true; box.querySelectorAll(".col").forEach((c) => c.classList.remove("dim")); };
+    renderActual(y, res, narrow);
     box.querySelectorAll(".hit").forEach((h) => {
       h.addEventListener("pointermove", show);
       h.addEventListener("pointerdown", show);
@@ -1963,7 +1992,6 @@
     renderBanner();
     renderMonthly();
     renderFlow();
-    renderCheck();
     renderSavings();
     renderYears();
     renderDetails();
@@ -2756,22 +2784,32 @@
     }).observe($("savChart"));
   }
 
-  // 到手核对：填数、展开明细、翻年份
-  $("checkTable").addEventListener("change", (e) => {
-    const k = e.target.dataset && e.target.dataset.k;
-    if (!k) return;
-    const [m, f] = k.split(".");
-    setSlip(Number($("checkYear").textContent.replace(/\D/g, "")), Number(m), f, e.target.value);
+  // 「实到」一行：点格子开小窗填；小窗里边填边显示差额，回车保存
+  $("actStrip").addEventListener("click", (e) => {
+    const c = e.target.closest(".act-cell[data-m]");
+    if (!c) return;
+    e.stopPropagation();
+    const m = Number(c.dataset.m);
+    if (actPop && actPop.m === m) { closeActPop(); return; }
+    closeActPop();
+    actPop = { y: model.year, m };
+    c.classList.add("on");
+    renderActPop();
+    const first = $("actPop").querySelector('input[data-k="net"]');
+    if (first) first.focus();
   });
-  $("checkTable").addEventListener("click", (e) => {
-    const b = e.target.closest(".check-more");
-    if (!b) return;
-    const m = Number(b.dataset.m);
-    if (checkOpen.has(m)) checkOpen.delete(m); else checkOpen.add(m);
-    renderCheck();
+  $("actPop").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const b = e.target.closest("[data-act]");
+    if (!b || !actPop) return;
+    if (b.dataset.act === "close") closeActPop();
+    else if (b.dataset.act === "save") saveActPop(false);
+    else if (b.dataset.act === "clear") saveActPop(true);
   });
-  $("checkPrev").addEventListener("click", () => { checkYear = Number($("checkYear").textContent.replace(/\D/g, "")) - 1; checkOpen.clear(); renderCheck(); });
-  $("checkNext").addEventListener("click", () => { checkYear = Number($("checkYear").textContent.replace(/\D/g, "")) + 1; checkOpen.clear(); renderCheck(); });
+  $("actPop").addEventListener("input", (e) => { if (e.target.dataset.exp) actPopDiff(e.target); });
+  $("actPop").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); saveActPop(false); } });
+  document.addEventListener("click", (e) => { if (actPop && !e.target.closest("#actPop")) closeActPop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && actPop) closeActPop(); });
   // 存款：一次更新所有账户；点开一个账户单独记、补记、删记录
   $("savEditBtn").addEventListener("click", openSavEdit);
   $("savStart").addEventListener("click", openSavEdit);

@@ -349,40 +349,63 @@ test("离线可用：挂在 /Lai-Cai/ 下，装好缓存后断网刷新照常打
 
 // ─── 到手核对、存款 ──────────────────────────────────────────────────────────
 const fillTab = async (p, sel, v) => { await p.fill(sel, String(v)); await p.press(sel, "Tab"); await p.waitForTimeout(150); };
-test("到手核对：填实发出差额、汇总、明细逐项对和原因；柱状图标出实际到账；刷新还在；以后的月份不能填；新加坡按新元", async () => {
+test("到手核对：在逐月到手图下面的「实到」一行填，填过的数和差额一直显示；明细逐项对、原因和备注也一直显示；以后的月份不能填；新加坡按新元", async () => {
   let p = await open({ now: "2026-12-10T15:00:00" });
-  assert.match(await text(p, "checkSummary"), /还没有填/);
-  await fillTab(p, '#checkTable [data-k="1.net"]', 24157.5);
-  await fillTab(p, '#checkTable [data-k="2.net"]', 23000);
-  const row = (m) => p.evaluate((m) => document.querySelector(`#checkTable tr[data-m="${m}"] .diff`).innerText, m);
-  assert.equal(await row(1), "✓ 一致");
-  assert.equal(await row(2), "−¥912.50");
-  assert.equal(await text(p, "checkSummary"), "已核对 2 个月：实际到账 ¥47,158，算的是 ¥48,070，少 ¥913（1.9%）。差得最多的是 2 月（−¥912.50），点「明细」逐项对一对。");
-  assert.equal(await p.locator("#monthlyChart .act").count(), 2, "柱状图上没标实际到账");
-  // 明细：应发对得上、社保不一样 → 给出社保的常见原因
-  await p.click('.check-more[data-m="2"]');
-  assert.match(await p.locator("#checkTable .check-why").innerText(), /实发差得比较多/);
-  await fillTab(p, '#checkTable [data-k="2.gross"]', 30000);
-  await fillTab(p, '#checkTable [data-k="2.si"]', 2850);
-  await fillTab(p, '#checkTable [data-k="2.note"]', "社保基数按最低交");
-  const why = await p.locator("#checkTable .check-why").innerText();
-  assert.match(why, /社保不一样/); assert.doesNotMatch(why, /应发不一样/);
-  assert.match(await p.locator("#checkTable .check-detail").innerText(), /算的 ¥30,000\.00[\s\S]*✓ 一致[\s\S]*算的 ¥3,150\.00[\s\S]*−¥300/);
+  assert.match(await text(p, "actNotes"), /点「实到」一行的格子/);
+  const cells = () => p.$$eval("#actStrip .act-cell", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
+  assert.deepEqual(await cells(), ["+", "+", "+", "+", "+", "+", "+", "+", "+", "+", "+", "+"]);
+  const fillMonth = async (m, fields) => {
+    await p.click(`#actStrip .act-cell[data-m="${m}"]`);
+    assert.equal(await p.locator("#actPop").isVisible(), true);
+    for (const [k, v] of Object.entries(fields)) await p.fill(`#actPop [data-k="${k}"]`, String(v));
+  };
+  await fillMonth(1, { net: 24157.5 });
+  assert.equal(await p.locator('#actPop .act-f.main .diff').innerText(), "✓ 一致", "边填边显示差额");
+  await p.click('#actPop [data-act="save"]');
+  await fillMonth(2, { net: 23000 });
+  await p.press('#actPop [data-k="net"]', "Enter");
+  assert.equal(await p.locator("#actPop").isVisible(), false);
+  const c = await cells();
+  assert.equal(c[0], "24,158 ✓"); assert.equal(c[1], "23,000 −¥913"); assert.equal(c[2], "+");
+  assert.equal(await text(p, "actNotes"), "已核对 2 个月：实际到账 ¥47,158，算的是 ¥48,070，少 ¥913（1.9%）。差得最多的是 2 月（−¥912.50），点那一格可以按工资条逐项对。");
+  assert.equal(await p.locator("#monthlyChart .act").count(), 2, "柱子上没标实际到账");
+  // 明细：应发对得上、社保不一样 → 图下面写出 2 月社保差多少、原因和备注
+  await fillMonth(2, { gross: 30000, si: 2850, note: "社保基数按最低交" });
+  await p.click('#actPop [data-act="save"]');
+  const notes = await text(p, "actNotes");
+  assert.match(notes, /2 月：社保 −¥300 · 社保基数按最低交/);
+  assert.match(notes, /社保不一样：/); assert.doesNotMatch(notes, /应发不一样/);
   await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
-  assert.equal(await p.inputValue('#checkTable [data-k="2.net"]'), "23000");
-  await p.click('.check-more[data-m="2"]');
-  assert.equal(await p.inputValue('#checkTable [data-k="2.note"]'), "社保基数按最低交");
-  await p.click("#checkNext");
-  assert.equal(await text(p, "checkYear"), "2027 年");
-  assert.equal(await p.locator("#checkTable input:not([disabled])").count(), 0, "还没到的月份不该能填");
+  assert.equal((await cells())[1], "23,000 −¥913");
+  await p.click('#actStrip .act-cell[data-m="2"]');
+  assert.equal(await p.inputValue('#actPop [data-k="si"]'), "2850", "再打开小窗，填过的明细还在");
+  await p.click("#monthlyTitle");
+  assert.equal(await p.locator("#actPop").isVisible(), false, "点外面关掉小窗");
+  // 清除一个月
+  await p.click('#actStrip .act-cell[data-m="1"]');
+  await p.click('#actPop [data-act="clear"]');
+  assert.equal((await cells())[0], "+");
   noErrors(p); await close(p);
+
+  p = await open({ now: "2026-06-15T15:00:00" });
+  assert.equal(await p.locator("#actStrip button.act-cell").count(), 6, "7 月以后还没到，不能填");
+  await close(p);
 
   p = await open({ now: "2027-03-20T14:00:00", profiles: [{ id: "a", name: "实习", region: "sg", sg_gross: 3000, entry: "2027-01", end: "2027-06" }] });
   await p.waitForFunction(() => LaiCai.model.sg.rate === 5.5);
-  assert.match(await p.locator('#checkTable tr[data-m="1"]').innerText(), /S\$3,000\.00/);
-  await fillTab(p, '#checkTable [data-k="1.net"]', 3000);
-  assert.equal(await p.evaluate(() => document.querySelector('#checkTable tr[data-m="1"] .diff').innerText), "✓ 一致");
-  assert.equal(await p.locator("#checkTable .check-more").count(), 0, "新加坡没有明细");
+  await p.click('#actStrip .act-cell[data-m="1"]');
+  assert.match(await p.locator("#actPop").innerText(), /算的 S\$3,000\.00/);
+  assert.equal(await p.locator("#actPop .act-grid").count(), 0, "新加坡没有逐项明细");
+  await p.fill('#actPop [data-k="net"]', "3000"); await p.click('#actPop [data-act="save"]');
+  assert.match(await text(p, "actStrip"), /3,000 ✓/);
+  noErrors(p); await close(p);
+
+  p = await open({ now: "2026-12-10T15:00:00", vp: { width: 390, height: 844 } });
+  await p.click('#actStrip .act-cell[data-m="3"]');
+  await p.fill('#actPop [data-k="net"]', "22775"); await p.click('#actPop [data-act="save"]');
+  assert.match(await text(p, "actStrip"), /^实际到账 · 点一格填/);
+  assert.equal((await p.$$eval("#actStrip .act-cell", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim())))[2], "3 月 22,775 ✓");
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
   noErrors(p); await close(p);
 });
 
