@@ -285,7 +285,9 @@
         i.style.left = ((x.last - x.lo) / (x.hi - x.lo)) * 100 + "%";
         r.append(i);
         r.title = `52 周最低 ${f(x.lo)}，最高 ${f(x.hi)}`;
-        t.append(r, h("div", "mk-range-lab", `52 周区间里的位置 · 比高点低 ${f((1 - x.last / x.hi) * 100, 1)}%`));
+        const lab = h("div", "mk-range-lab parts");
+        lab.append(h("span", null, "52 周位置"), h("span", null, `比高点低 ${f((1 - x.last / x.hi) * 100, 1)}%`));
+        t.append(r, lab);
       }
       return t;
     }));
@@ -298,7 +300,7 @@
     const el = $("mkVal");
     if (!V || !V.items || !V.items.length) { fail(el, "指数估值"); return; }
     const t = h("table", "mk-table");
-    t.innerHTML = "<thead><tr><th>指数</th><th>市盈率</th><th>比近 10 年多少时间贵</th><th>股息率</th></tr></thead>";
+    t.innerHTML = "<thead><tr><th>指数</th><th>市盈率</th><th title='比近 10 年多少时间贵'>近 10 年分位</th><th>股息率</th></tr></thead>";
     const tb = h("tbody");
     for (const x of V.items) {
       const tr = h("tr");
@@ -306,7 +308,7 @@
       tr.dataset.level = w.level;
       const n = h("td");
       n.append(h("b", null, x.name));
-      if (x.since && x.since > "2017") n.append(h("small", null, `（${x.since.slice(0, 4)} 年起）`));
+      if (x.since && x.since > "2017") n.append(h("small", null, `${x.since.slice(0, 4)} 起`));
       const p = h("td", "mk-pctcell");
       const bar = h("span", "mk-minibar");
       const i = h("i");

@@ -435,7 +435,7 @@ test("离线可用：挂在 /Lai-Cai/ 下，装好缓存后断网刷新照常打
 const fillTab = async (p, sel, v) => { await p.fill(sel, String(v)); await p.press(sel, "Tab"); await p.waitForTimeout(150); };
 test("到手核对：在逐月到手图下面的「实到」一行填，填过的数和差额一直显示；明细逐项对、原因和备注也一直显示；以后的月份不能填；新加坡按新元", async () => {
   let p = await open({ now: "2026-12-10T15:00:00" });
-  assert.match(await text(p, "actNotes"), /点「实到」一行的格子/);
+  assert.match(await text(p, "actNotes"), /点「实到」的格子/);
   const cells = () => p.$$eval("#actStrip .act-cell", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
   assert.deepEqual(await cells(), ["+", "+", "+", "+", "+", "+", "+", "+", "+", "+", "+", "+"]);
   const fillMonth = async (m, fields) => {
@@ -516,14 +516,14 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   assert.match(await text(p, "savWhen"), /存款合计\s*12 月 10 日更新/);
   let lines = await text(p, "savLines");
   assert.match(await text(p, "savChange"), /下个月再更新一次余额/);
-  assert.match(lines, /一年利息约 ¥750，每天 ¥2\.05/);
+  assert.match(lines, /利息每年约 ¥750 每天 ¥2\.05/);
   assert.match(await text(p, "savFx"), /1 新元 = ¥5\.5000/);
   // 资产组成：按货币分，人民币、新元各一张小卡片
   await p.click("#savDim [data-dim=cur]");
   assert.equal(await text(p, "savCats"), "新元 52% ¥55,000 S$10,000 人民币 48% ¥50,000");   // 大的在前
   await p.click("#savDim [data-dim=group]");
   const rows = async () => (await p.locator("#savAccounts .sav-acc-row").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
-  assert.deepEqual(await rows(), ["DBS 活期 · 新元 S$10,000 约 ¥55,000 52%", "银行卡 活期 年利率 1.5% ¥50,000 48%"]);
+  assert.deepEqual(await rows(), ["DBS 活钱 · 新元 S$10,000 约 ¥55,000 52%", "银行卡 活钱 年利率 1.5% ¥50,000 48%"]);
   // 每个账户单独补记 11 月 → 看出 12 月存了多少、按这个速度哪个月到目标
   const addMonth = async (name, k, v) => {
     const acc = p.locator(".sav-acc", { hasText: name });
@@ -535,11 +535,11 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   await addMonth("银行卡", "2026-11", 45000);
   await addMonth("DBS", "2026-11", 9000);
   assert.equal(await text(p, "savChgTitle"), "12 月比 11 月");
-  assert.match(await text(p, "savChange"), /存下 \+¥10,500 相当于本月工资到手的 \d+%/);
+  assert.match(await text(p, "savChange"), /存下 \+¥10,500 占本月到手 \d+%/);
   assert.match(await text(p, "savChange"), /变得最多的账户 DBS \+S\$1,000 约 \+¥5,500 银行卡 \+¥5,000/);
   const goal = await text(p, "savGoal");
   assert.match(goal, /目标 ¥200,000 52% 还差 ¥95,000/);
-  assert.match(goal, /按最近平均每月存 ¥10,500，大约 2027 年 10 月达到/);
+  assert.match(goal, /最近平均每月存 ¥10,500 约 2027 年 10 月达到/);
   assert.equal(await p.locator("#savChart svg .sav-dots circle").count(), 2);
   // 只更新 DBS 一个账户
   const dbs = p.locator(".sav-acc", { hasText: "DBS" });
@@ -587,23 +587,23 @@ test("存款：分类、负债和应收；变化卡每一类多了少了；资�
   ] };
   let p = await open({ now: "2026-12-10T15:00:00", vp: { width: 390, height: 844 }, savings, hash: "#savings" });
   assert.equal(await text(p, "savTotal"), "¥313,750");                // 5.5 万 + 15 万 + S$8,100 × 5.5 + 6.05 万 + 1 万 − 6,300
-  assert.equal(await text(p, "savSub"), "总资产 ¥320,050 · 负债 ¥6,300 · 负债率 2.0% · 约 S$57,045");
+  assert.equal(await text(p, "savSub"), "总资产 ¥320,050 负债 ¥6,300 负债率 2.0% 约 S$57,045");
   // 变化：只算两次都有记录的账户；借给小王是新记的，不算存进来
   const chg = await text(p, "savChange");
   assert.match(chg, /存下 \+¥4,150[\s\S]*总资产 \+¥6,250 总负债 \+¥2,100/);
-  assert.equal(await p.getAttribute("#savChange .sav-cols", "aria-label"), "流动资金+¥9,750，定期理财没有变化，基金股票−¥3,500，应收款没有变化，负债+¥2,100");
+  assert.equal(await p.getAttribute("#savChange .sav-cols", "aria-label"), "活钱+¥9,750，定期没有变化，股票和基金−¥3,500，其他没有变化，负债+¥2,100");
   assert.match(chg, /信用卡 欠款多了 ¥2,100/);
   assert.match(chg, /开始记：借给小王，不算存进来的钱/);
   // 资产组成：净资产、负债 → 总资产 → 4 类
   assert.equal(await p.locator("#savFlow rect").count(), 2 + 1 + 4);
-  assert.equal(await text(p, "savCats"), "定期理财 47% ¥150,000 1 个账户 流动资金 31% ¥99,550 2 个账户 基金股票 19% ¥60,500 1 个账户 应收款 3.1% ¥10,000 1 个账户");
+  assert.equal(await text(p, "savCats"), "定期 47% ¥150,000 1 个账户 活钱 31% ¥99,550 2 个账户 股票和基金 19% ¥60,500 1 个账户 其他 3.1% ¥10,000 1 个账户");
   await p.click("#savDim [data-dim=acc]");
   assert.equal(await p.locator("#savCats").isVisible(), false);
   assert.equal(await p.locator("#savFlow rect").count(), 2 + 1 + 5);
   await p.click("#savDim [data-dim=group]");
-  await p.click('#savCats [data-g="lent"]');           // 点一类：跳到账户列表里这一组
-  assert.ok(await p.evaluate(() => document.getElementById("savg-lent").classList.contains("flash")));
-  assert.match(await text(p, "savAccounts"), /负债 −¥6,300 信用卡 信用卡 \/ 贷款 −¥6,300/);
+  await p.click('#savCats [data-g="other"]');           // 点一类：跳到账户列表里这一组
+  assert.ok(await p.evaluate(() => document.getElementById("savg-other").classList.contains("flash")));
+  assert.match(await text(p, "savAccounts"), /负债 −¥6,300 信用卡 −¥6,300/);
   // 手机上「更新余额」常驻在底部；改的时候变成「保存」。信用卡的欠款显示成正数
   assert.equal(await p.locator("#savEditBtn").isVisible(), false);
   assert.equal(await p.locator("#savCta").isVisible(), true);
@@ -625,9 +625,66 @@ test("存款：分类、负债和应收；变化卡每一类多了少了；资�
   noErrors(p); await close(p);
 });
 
+test("存款：旧的分类自动归到新的四类（货币基金 → 股票和基金，借出去的 → 其他）", async () => {
+  const p = await open({ now: "2026-12-10T15:00:00", hash: "#savings", savings: { base: "CNY", accounts: [
+    { id: "a", name: "余额宝", kind: "mmf", cur: "CNY", history: { "2026-12": 20000 } },
+    { id: "b", name: "借给小王", kind: "lent", cur: "CNY", history: { "2026-12": 5000 } },
+    { id: "c", name: "银行理财", kind: "wealth", cur: "CNY", history: { "2026-12": 30000 } },
+  ] } });
+  assert.equal(await text(p, "savCats"), "理财 55% ¥30,000 1 个账户 股票和基金 36% ¥20,000 1 个账户 其他 9.1% ¥5,000 1 个账户");
+  await p.click("#savEditBtn");
+  const kinds = await p.locator('.sav-row [data-f=kind]').evaluateAll((xs) => xs.map((x) => x.value));
+  assert.deepEqual(kinds, ["invest", "other", "wealth"]);
+  assert.deepEqual(await p.locator('.sav-row[data-i="0"] [data-f=kind] option').allInnerTexts(), ["活钱", "定期", "理财", "股票和基金", "其他", "欠款"]);
+  noErrors(p); await close(p);
+});
+
+// ─── 排版规则：字号只用 :root 里的几档；短文字一行写完 ─────────────────────────
+test("排版：样式表里没有写死的字号，都用 --fs-* 这几档", async () => {
+  const css = fs.readFileSync(path.join(ROOT, "css/style.css"), "utf8");
+  const root = css.slice(0, css.indexOf("}", css.indexOf(":root")));
+  const rest = css.replace(root, "");
+  const bad = [...rest.matchAll(/font-size:\s*([^;}]+)/g)].map((m) => m[1].trim()).filter((v) => !/^var\(--fs-[\w-]+\)$|^[\d.]+em$|^0$|^inherit$/.test(v));
+  assert.deepEqual(bad, [], "这些字号没有用 --fs-* 档位");
+});
+
+test("排版：手机上设置的名字、「A · B」短句、标签都一行写完，没有被省略号截断", async () => {
+  const savings = { base: "CNY", goal: { amount: 500000, date: "2028-12" }, plan: 8000, accounts: [
+    { id: "a", name: "招行卡", kind: "current", cur: "CNY", rate: 0.05, history: { "2026-11": 48000, "2026-12": 55000 } },
+    { id: "b", name: "一年定期", kind: "fixed", cur: "CNY", rate: 1.1, history: { "2026-11": 150000, "2026-12": 150000 } },
+    { id: "c", name: "DBS", kind: "current", cur: "SGD", history: { "2026-11": 7600, "2026-12": 8100 } },
+    { id: "d", name: "沪深300指数基金", kind: "invest", cur: "CNY", history: { "2026-11": 64000, "2026-12": 60500 } },
+    { id: "e", name: "借给小王", kind: "other", cur: "CNY", history: { "2026-12": 10000 } },
+    { id: "f", name: "招行信用卡", kind: "debt", cur: "CNY", history: { "2026-11": 4200, "2026-12": 6300 } },
+    { id: "g", name: "银行理财", kind: "wealth", cur: "CNY", history: { "2026-10": 20000, "2026-12": 20500 } },
+  ] };
+  const check = (sel) => (page) => page.evaluate((sel) => {
+    const out = [];
+    for (const e of document.querySelectorAll(sel)) {
+      if (e.closest("[hidden]") || !e.getClientRects().length) continue;
+      const lh = parseFloat(getComputedStyle(e).lineHeight) || parseFloat(getComputedStyle(e).fontSize) * 1.5;
+      if (e.getBoundingClientRect().height > lh * 1.6) out.push("换行：" + e.innerText.trim());
+    }
+    for (const e of document.querySelectorAll("body *")) {
+      if (e.closest("[hidden], svg") || !e.getClientRects().length) continue;
+      if (getComputedStyle(e).textOverflow === "ellipsis" && e.scrollWidth > e.clientWidth + 1 && e.innerText.trim()) out.push("截断：" + e.innerText.trim());
+    }
+    return out;
+  }, sel);
+  const short = ".row-label, .row-hint, .parts > span, .sav-stat small, .sav-col-n, .sav-cat-k, .cal-sub, .mk-range-lab span, .mk-table th";
+  const profiles = [{ id: "a", name: "测试公司", entry: "2025-07", stock: 120000, dinner: true, ot_end: "20:30" }];
+  for (const hash of ["#income", "#savings", "#market"]) {
+    const p = await open({ now: "2026-12-10T15:05:39", vp: { width: 390, height: 844 }, profiles, prefs: { modules: { flow: true, years: true, details: true } }, savings, hash });
+    await p.waitForTimeout(300);
+    if (hash === "#income") await p.click("#settingsBtn");
+    assert.deepEqual(await check(short)(p), [], hash);
+    noErrors(p); await close(p);
+  }
+});
+
 // ─── 日历 ────────────────────────────────────────────────────────────────────
 const cal = (p) => p.evaluate(() => ({
-  week: document.getElementById("calWeekText").innerText,
+  week: document.getElementById("calWeekText").innerText.replace(/\s*\n\s*/g, " · "),
   strip: [...document.querySelectorAll("#calWeek li")].map((li) => li.dataset.s),
   stats: document.getElementById("calStats").innerText.replace(/\s+/g, " "),
   title: document.getElementById("calTitle").innerText,
@@ -641,7 +698,7 @@ test("日历：本周已上班、本月和今年的工作日、年假余额、�
   const p = await open({ now: "2026-12-04T15:00:00", profiles: [{ id: "a", name: "x", annual_leave: 10, leaves: { "2026-12-01": "annual" } }] });
   let c = await cal(p);
   assert.equal(c.title, "2026 年 12 月");
-  assert.equal(c.week, "本周已上班 3 天，今天是这周最后一天班（上班中）");
+  assert.equal(c.week, "本周已上班 3 天 · 今天上班中 · 本周最后一天");
   assert.deepEqual(c.strip, ["done", "leave", "done", "done", "today", "rest", "rest"]);
   assert.match(c.stats, /本月工作日 已上 2 \/ 共 22 天 · 请假 1 天/);
   assert.match(c.stats, /2026 年年假 已休 1 天 · 还剩 9 天（共 10 天）/);
@@ -654,7 +711,7 @@ test("日历：本周已上班、本月和今年的工作日、年假余额、�
   assert.equal((await snap(p)).wdMonth, 22);
   // 下班以后今天算上完
   const q = await open({ now: "2026-12-04T19:00:00" });
-  assert.equal((await cal(q)).week, "本周已上班 5 天，这周的班上完了");
+  assert.equal((await cal(q)).week, "本周已上班 5 天 · 这周的班上完了");
   await close(q);
   // 翻到 11 月：发薪日；10 月：国庆放假、10 月 10 日补班
   await p.click("#calPrev");
@@ -762,7 +819,7 @@ test("市场：入口切换、三地估值温度、指数、各指标的数字�
   const rows = await p.$$eval("#mkVal tbody tr", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
   assert.equal(rows.length, 9);
   assert.match(rows[2], /^创业板指 28\.0 倍 8% 便宜 1\.26%$/);
-  assert.match(rows[3], /^科创50（2019 年起） 103\.9 倍 78% 中等/);
+  assert.match(rows[3], /^科创50\s*2019 起 103\.9 倍 78% 中等/);
   assert.match(rows[4], /^中证红利 9\.3 倍 88% 偏贵 4\.43%$/);
   assert.match(await cardText(p, "股票和国债比，哪个回报高"), /5\.83 个百分点.*沪深 300 每 100 元赚 7\.33 元，国债每年 1\.50%/);
   // 各指标卡片
