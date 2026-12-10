@@ -624,6 +624,7 @@ details[open] .chev { transform: rotate(-135deg); }
 .row-hint { order: 3; flex: 0 0 100%; font-size: var(--fs-sm); color: var(--text-3); line-height: 1.35; margin: -6px 0 6px; }
 .row-hint[hidden] { display: none; }
 .row.stack .row-hint { margin: -4px 0 0; }
+.row.stack .row-label { flex: none; }
 .row-ctl { display: flex; align-items: center; gap: 6px; flex: none; color: var(--text-2); }
 .row-ctl input[type="number"], .row-ctl input[type="month"], .row-ctl input[type="time"], .row-ctl select {
   font: inherit; font-size: var(--fs-lg); color: var(--text); background: transparent; border: 0;
@@ -674,9 +675,12 @@ details[open] .chev { transform: rotate(-135deg); }
 }
 .chips button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .row[data-key="workdays"] .row-label { flex: none; }
+.chips.wide { flex-wrap: wrap; }
+.chips.wide button { width: auto; padding: 0 11px; border-radius: 99px; font-size: var(--fs-sm); }
 @media (max-width: 420px) {
   .chips { gap: 3px; }
   .chips button { width: 30px; height: 30px; }
+  .chips.wide button { width: auto; padding: 0 9px; }
 }
 
 /* ─── 一行短句：「A · B · C」放得下就一行，放不下整段换到下一行，不在词中间断开 ─── */
@@ -1302,6 +1306,8 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 .cal-pop-clear { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; }
 .cal-pop-clear .link-btn { font-size: var(--fs-md); }
 .cal-pop-note { margin: 10px 0 0; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; }
+.cal-pop-note b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-pop-note .link-btn { font-size: inherit; padding: 0; vertical-align: baseline; }
 
 @media (max-width: 900px) {
   .cal-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "week" "main" "side"; grid-template-rows: none; gap: 18px; }
@@ -1362,6 +1368,8 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 .act-f .diff { grid-area: d; font-size: var(--fs-sm); min-width: 4.5em; text-align: right; }
 .act-f.main > span { font-size: var(--fs-md); }
 .act-f.note { grid-template-areas: "n" "i"; grid-template-columns: 1fr; }
+.act-lv { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
+.act-lv b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .act-more { font-size: var(--fs-sm); color: var(--text-3); border-top: 1px solid var(--line); padding-top: 8px; }
 .act-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .act-grid .act-f { grid-template-columns: minmax(0, 1fr); grid-template-areas: "n" "s" "i" "d"; }

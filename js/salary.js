@@ -147,6 +147,7 @@
     start_month: 1, stock_vest: 0, stock_cost: 0, stock_sale: null, stock_deferred: false,
     preferential: true, tax_year: null, lump_note: "", fixed_pay_month: 12, perf_pay_month: 12,
     perf_pay_note: "",
+    deductions: null,   // 某几个月从工资里扣的钱（比如事假）：{ 月份: 金额 }，只减当月应发，社保公积金基数不变。Python 版没有这一项
   };
   const makeInputs = (o) => Object.assign({}, INPUT_DEFAULTS, o);
 
@@ -195,8 +196,12 @@
     const er = inp.housing_er == null ? ee : inp.housing_er;
     const si = calcSi(inp.gross, cfg, ee, er, inp.supp_ee, inp.supp_er);
     const n = 13 - inp.start_month;
+    const D = inp.deductions || {};
+    const ded = (m) => Math.min(inp.gross, Math.max(0, Number(D[m]) || 0));
+    let dedTotal = 0;
+    for (let m = inp.start_month; m <= 12; m++) dedTotal += ded(m);
 
-    const salary_income = inp.gross * n;
+    const salary_income = inp.gross * n - dedTotal;
     const raw_salary = salary_income - BASIC_DEDUCTION * 12 - si.deductible * n - inp.special_deduction * 12;
     const salary_tax = annualTax(Math.max(0, raw_salary));
 
@@ -249,11 +254,12 @@
       .map(([part, month, amount]) => ({ part, month, amount, separate: sepPart.includes(part) }));
     const sep_tax = bonus && bonus.separate > 0 ? bonusTax(bonus.separate) : 0;
     const monthly = [];
-    let withheld = 0, cumMerged = 0;
+    let withheld = 0, cumMerged = 0, cumGross = 0;
     for (let m = inp.start_month, i = 1; m <= 12; m++, i++) {
-      const here = payments.filter((p) => p.month === m);
+      const here = payments.filter((p) => p.month === m), gross_m = inp.gross - ded(m);
       cumMerged += sum(here.filter((p) => !p.separate), (p) => p.amount);
-      const cum_taxable = Math.max(0, inp.gross * i + cumMerged - si.deductible * i
+      cumGross += gross_m;
+      const cum_taxable = Math.max(0, cumGross + cumMerged - si.deductible * i
         - (BASIC_DEDUCTION + inp.special_deduction) * m);
       const tax = Math.max(0, annualTax(cum_taxable) - withheld);
       withheld += tax;
@@ -261,8 +267,8 @@
       const lump_m = sum(here, (p) => p.amount);
       monthly.push({
         month: m, lump: lump_m, payments: here, cum_taxable, tax: tax + s_tax, sep_tax: s_tax,
-        salary_tax: tax,
-        net: inp.gross + lump_m - si.personal - tax - s_tax,
+        salary_tax: tax, gross: gross_m, ded: ded(m),
+        net: gross_m + lump_m - si.personal - tax - s_tax,
         rate: cum_taxable > 0 ? bracket(cum_taxable, ANNUAL_BRACKETS)[0] : 0,
       });
     }

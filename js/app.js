@@ -49,6 +49,7 @@
     dinner: false, dinner_start: "18:00", dinner_end: "19:00", ot_end: "",
     workdays: [1, 2, 3, 4, 5], day_basis: "actual",
     annual_leave: 0,                                 // 每年几天年假：日历上算还剩几天；0 = 不统计
+    leave_unpaid: ["personal"],                      // 哪几种请假扣工资（按日薪扣，算进那个月的应发和到手）；默认只扣事假
     leaves: null,                                    // 请假：{ "2026-12-24": "annual", … }，类型见 LEAVES；跟着档案同步
     payslips: null,                                  // 到手核对：{ "2026-11": { net, gross, si, hf, tax, note } }，填的是工资条 / 到账的实际数
   };
@@ -240,13 +241,14 @@
   // ─── 新加坡实习：不算个税、不交 CPF，月薪（新元）按汇率折成人民币 ─────────────
   // 输出和 Salary.compute 一样形状的结果（个税、五险一金都是 0），看板其余部分照常用
   const SG_CFG = { name_cn: "新加坡", sg: true };
-  function sgResult(months, gross) {
-    const n = months.length, total = gross * n;
+  function sgResult(months, gross, ded) {
+    const cut = (m) => Math.min(gross, (ded && ded[m]) || 0);
+    const n = months.length, total = months.reduce((t, m) => t + gross - cut(m), 0);
     const si = { personal: 0, social: 0, deductible: 0, housing_ee: 0, housing_er: 0, housing_total: 0, si_base: 0, med_base: 0,
       hf_base: 0, pension: 0, medical: 0, unemployment: 0, hf_ee: 0, hf_er: 0, supp_ee: 0, supp_er: 0 };
     return {
       inp: S.makeInputs({ gross, start_month: months[0] }), cfg: SG_CFG, si, n, ee: 0, er: 0,
-      monthly: months.map((m) => ({ month: m, lump: 0, payments: [], cum_taxable: 0, tax: 0, sep_tax: 0, salary_tax: 0, net: gross, rate: 0 })),
+      monthly: months.map((m) => ({ month: m, lump: 0, payments: [], cum_taxable: 0, tax: 0, sep_tax: 0, salary_tax: 0, gross: gross - cut(m), ded: cut(m), net: gross - cut(m), rate: 0 })),
       payments: [], withheld: 0, settle: 0, sep_tax: 0, salary_income: total, raw_salary: 0, salary_tax: 0,
       extra_months: 0, fixed_extra: 0, perf_amt: 0, lump: 0, apart: false,
       bonus_options: [], bonus: null, bonus_tax: 0, merged_bonus: 0, raw_comp: 0, comp_tax: 0,
@@ -274,8 +276,8 @@
       if (!cache.has(y)) {
         const months = [];
         for (let m = 1; m <= 12; m++) if (inRange(y, m)) months.push(m);
-        const r = months.length ? sgResult(months, gross) : null;
-        cache.set(y, r ? { year: y, row: { in_policy: true, lapse_extra: 0, r }, r, sal: r } : null);
+        const lv = leaveDeductions(s, y, gross), r = months.length ? sgResult(months, gross, lv && lv.amounts) : null;
+        cache.set(y, r ? { year: y, row: { in_policy: true, lapse_extra: 0, r }, r, sal: r, lv } : null);
       }
       return cache.get(y);
     };
@@ -337,8 +339,9 @@
     const cache = new Map();
     const yearRes = (y) => {
       if (!cache.has(y)) {
-        const row = S.projectYear(base, plan, y);
-        cache.set(y, row ? { year: y, row, r: row.r, sal: S.projectYear(salBase, plan, y).r } : null);
+        const lv = leaveDeductions(s, y, base.gross), withLv = (b) => (lv ? Object.assign({}, b, { deductions: lv.amounts }) : b);
+        const row = S.projectYear(withLv(base), plan, y);
+        cache.set(y, row ? { year: y, row, r: row.r, sal: S.projectYear(withLv(salBase), plan, y).r, lv } : null);
       }
       return cache.get(y);
     };
@@ -352,7 +355,8 @@
       const [, sLast] = S.stockYears(plan);
       const lastYear = Math.max(year + 2, num(s.stock) && sLast ? sLast + 1 : 0);
       const years = clamp(lastYear - ey + 1, 1, 10);
-      rows = S.project(base, Object.assign({}, plan, { years }));
+      rows = [];   // 和 S.project 一样逐年算，只是每年带上那一年请假扣的钱
+      for (let k = 0; k < years; k++) rows.push(yearRes(ey + k).row);
     }
     return { s, cfg, base, plan, sch, payDay, hasEntry, ey, em, entryDate, preview, year, yearRes, rows, dayKey: t.toDateString() };
   }
@@ -453,6 +457,31 @@
     return h ? h.type === "work" : (s.workdays || []).includes(d.getDay());
   };
   const isWorkday = (d, s = state) => baseWorkday(d, s) && !leaveOf(d, s);
+  // 扣工资的请假（设置里选哪几种，默认事假）：某年每个月请了几天、按日薪扣多少。
+  // 日薪 = 月薪 ÷ 当月本该上班的天数（含请假那几天；不含周末、放假），日薪口径选 21.75 时 ÷ 21.75。一个月最多扣到 0
+  const unpaidLeaves = (s = state) => new Set((Array.isArray(s.leave_unpaid) ? s.leave_unpaid : DEFAULTS.leave_unpaid).filter((k) => k in LEAVES));
+  function leaveDeductions(s, y, gross) {
+    const L = s.leaves && typeof s.leaves === "object" ? s.leaves : null, unpaid = unpaidLeaves(s);
+    if (!L || !unpaid.size || !(gross > 0)) return null;
+    const months = {};
+    for (const [k, v] of Object.entries(L)) {
+      const mm = /^(\d{4})-(\d\d)-(\d\d)$/.exec(k);
+      if (!mm || +mm[1] !== y || !unpaid.has(v)) continue;
+      const d = new Date(y, mm[2] - 1, +mm[3]), m = d.getMonth() + 1;
+      if (!baseWorkday(d, s)) continue;
+      const x = months[m] || (months[m] = { days: 0, kinds: new Set() });
+      x.days++; x.kinds.add(v);
+    }
+    const amounts = {};
+    for (const [m, x] of Object.entries(months)) {
+      let basis = 21.75;
+      if (s.day_basis !== "21.75") { basis = 0; for (let d = 1; d <= daysInMonth(y, m); d++) if (baseWorkday(new Date(y, m - 1, d), s)) basis++; }
+      x.basis = basis;
+      x.amount = amounts[m] = Math.min(gross, gross * x.days / Math.max(1, basis));
+      x.names = [...x.kinds].map((k) => LEAVES[k]).join("、");
+    }
+    return Object.keys(amounts).length ? { months, amounts } : null;
+  }
   function workdaysIn(y, m, s = state) {
     let n = 0;
     for (let d = 1; d <= daysInMonth(y, m); d++) if (isWorkday(new Date(y, m - 1, d), s)) n++;
@@ -471,7 +500,8 @@
     if (!x) return null;
     const pay = x.lump > 0;
     return {
-      month: m, x, gross: res.r.inp.gross, si: res.r.si.personal, lump: x.lump, rate: x.rate,
+      month: m, x, gross: x.gross != null ? x.gross : res.r.inp.gross, si: res.r.si.personal, lump: x.lump, rate: x.rate,
+      ded: x.ded || 0, lv: (res.lv && res.lv.months[m]) || null,   // 这个月请假扣的钱（扣过以后的 gross 是当月应发工资）
       salNet: pay ? y.net : x.net, salTax: pay ? y.tax : x.tax,
       lumpNet: pay ? x.net - y.net : 0, lumpTax: pay ? x.tax - y.tax : 0,
       net: x.net, tax: x.tax,
@@ -582,7 +612,7 @@
       ytd = { net: 0, gross: 0, tax: 0, hf: 0, lumpNet: 0, lumpGross: 0 };
       for (const x of res.r.monthly) {
         if (x.month >= m) break;
-        ytd.net += x.net; ytd.gross += res.r.inp.gross + x.lump; ytd.tax += x.tax; ytd.hf += res.r.si.housing_total;
+        ytd.net += x.net; ytd.gross += (x.gross != null ? x.gross : res.r.inp.gross) + x.lump; ytd.tax += x.tax; ytd.hf += res.r.si.housing_total;
         if (x.lump) { ytd.lumpNet += x.net - rowOf(res.sal, x.month).net; ytd.lumpGross += x.lump; }
       }
       const monthFrac = Math.min(1, S_.day_basis === "21.75" ? (before + frac) / 21.75 : mf);
@@ -805,18 +835,19 @@
       pop.innerHTML = `<h4>三种口径</h4><p class="pop-note">现在不在计薪期内，没有可以对比的数字。</p>`;
       return;
     }
+    const lvNote = pt.ded ? `这个月${pt.lv ? `${pt.lv.names} ${pt.lv.days} 天` : "请假"}扣了 <b>${yuan(pt.ded)}</b>。` : "";
     if (model.sg) {
-      const v = yuan(model.sg.sgd * model.sg.rate);
+      const v = yuan(pt.gross);
       title = "新加坡实习";
       rows = [
-        ["gross", "税前", `${v} / 月`, `实习月薪 S$${fmt0(model.sg.sgd)}，按今天的汇率折成人民币。`],
+        ["gross", "税前", `${v} / 月`, `实习月薪 S$${fmt0(model.sg.sgd)}，按今天的汇率折成人民币。${lvNote}`],
         ["net", "到手", `${v} / 月`, "实习不算个税、不交 CPF，所以和税前一样。"],
         ["all", "全包", `${v} / 月`, "没有年终奖、公积金和股票，也一样。"],
       ];
     } else {
       title = `${res.year} 年 ${m} 月`;
       rows = [
-        ["gross", "税前", `${yuan(pt.gross)} / 月`, "合同上的月薪：还没扣五险一金和个税，也不含第 13 薪和年终奖。"],
+        ["gross", "税前", `${yuan(pt.gross)} / 月`, (pt.ded ? `合同月薪 <b>${yuan(r.inp.gross)}</b>，${lvNote}` : "合同上的月薪：") + "还没扣五险一金和个税，也不含第 13 薪和年终奖。"],
         ["net", "到手", `${yuan(pt.salNet)}`, `这个月实际打到卡上的工资：税前减去五险一金 <b>${yuan(pt.si)}</b>、个税 <b>${yuan(pt.salTax)}</b>。` +
           "个税按累计预扣，越到年底扣得越多，所以每个月不一样。"],
         ["all", "全包", `${yuan(r.total_net / r.n)} / 月`, `全年实际得到的全部摊到每个月：现金到手 <b>${yuan(r.cash_net)}</b>（含年终奖税后）` +
@@ -1245,6 +1276,14 @@
     }
     return out;
   }
+  // 请假小窗底下的一句：哪几种扣工资、这个月一共扣了多少（扣哪几种在设置里选）
+  function leavePayNote(d) {
+    const names = [...unpaidLeaves()].map((k) => LEAVES[k]), set = `<button type="button" class="link-btn" data-act="settings">设置</button>`;
+    if (!names.length) return `请假都照发工资，只是这几天不算工作日。在${set}里可以选哪几种请假扣工资。`;
+    const m = d.getMonth() + 1, res = model && model.yearRes(d.getFullYear()), x = res && res.lv && res.lv.months[m];
+    const amt = x ? (model.sg ? `S$${fmt0(x.amount / model.sg.rate)}` : yuan(x.amount)) : "";
+    return `${names.join("、")}按日薪扣工资${x ? `，${m} 月共扣 <b>${amt}</b>（${x.days} 天）` : ""}；其他请假照发。扣哪几种在${set}里改。`;
+  }
   function renderCalPop(btn) {
     const pop = $("calPop"), d = dateOf(calPop.k), lv = leaveOf(d), n = calPop.n;
     const span = workdaysFrom(d, n), last = span[span.length - 1];
@@ -1257,7 +1296,7 @@
       `<div class="cal-pop-types">${Object.entries(LEAVES).map(([key, name]) => `<button type="button" data-leave="${key}"${key === lv ? ' aria-pressed="true"' : ""}>${name}</button>`).join("")}</div>` +
       (lv ? `<div class="cal-pop-clear"><button type="button" class="link-btn danger" data-act="clear1">取消这天的${LEAVES[lv]}</button>` +
         (run.length > 1 ? `<button type="button" class="link-btn danger" data-act="clearRun">取消这一段（${run.length} 天）</button>` : "") + `</div>` : "") +
-      `<p class="cal-pop-note">请假的日子不算工作日，月薪按剩下的工作日摊（和法定假日一样）；事假、病假扣不扣钱各公司规定不同，这里不扣。</p>`;
+      `<p class="cal-pop-note">${leavePayNote(d)}</p>`;
     pop.hidden = false;
     if (btn) {
       const card = $("calCard").getBoundingClientRect(), b = btn.getBoundingClientRect(), w = pop.offsetWidth;
@@ -1292,9 +1331,9 @@
   function expectedOf(res, m) {
     const d = part(res, m);
     if (!d) return null;
-    if (model.sg) return { net: d.net / model.sg.rate, lump: 0 };
+    if (model.sg) return { net: d.net / model.sg.rate, lump: 0, ded: d.ded / model.sg.rate, lv: d.lv };
     const si = res.r.si;
-    return { net: d.net, gross: d.gross + d.lump, si: si.social, hf: si.housing_ee, tax: d.tax, lump: d.lump };
+    return { net: d.net, gross: d.gross + d.lump, si: si.social, hf: si.housing_ee, tax: d.tax, lump: d.lump, ded: d.ded, lv: d.lv };
   }
   const diffClass = (d, base) => (Math.abs(d) < 1 ? "ok" : Math.abs(d) < Math.max(10, Math.abs(base) * 0.01) ? "small" : "big");
   const signMoney = (d, cur) => `${d > 0 ? "+" : d < 0 ? "−" : ""}${cur}${fmt2(Math.abs(d)).replace(/\.00$/, "")}`;
@@ -1367,6 +1406,7 @@
         `<em class="diff"></em></label>`;
     };
     pop.innerHTML = `<div class="act-pop-head"><b>${y} 年 ${m} 月${e.lump ? "（含一次性收入）" : ""}</b><button type="button" class="cal-pop-x" data-act="close" aria-label="关闭">×</button></div>` +
+      (e.ded ? `<p class="act-lv">已按${e.lv ? `${e.lv.names} ${e.lv.days} 天` : "请假"}扣 <b>−${cur}${fmt0(e.ded)}</b></p>` : "") +
       field("net", sg ? "实际到账（新元）" : "实际到账（实发）", e.net) +
       (sg ? "" : `<div class="act-more">按工资条逐项对（可以不填）</div><div class="act-grid">${CHECK_PARTS.map(([k, name]) => field(k, name, e[k])).join("")}</div>`) +
       `<label class="act-f note"><span>备注</span><input class="check-in" type="text" maxlength="60" data-k="note" value="${esc(sl.note || "")}" placeholder="比如：含 10 月补发的加班费"></label>` +
@@ -2028,7 +2068,8 @@
       if (!d) return;
       box.querySelectorAll(".col").forEach((c) => c.classList.toggle("dim", Number(c.dataset.m) !== m));
       tip.innerHTML = `<h4>${y} 年 ${m} 月${m === cur ? " · 本月" : m > cur || model.preview ? " · 预计" : ""}</h4>` +
-        `<div class="tr"><span>税前工资</span><b>${fmt0(d.gross)}</b></div>` +
+        `<div class="tr"><span>税前工资</span><b>${fmt0(d.gross + d.ded)}</b></div>` +
+        (d.ded ? `<div class="tr"><span>${d.lv ? `${d.lv.names} ${d.lv.days} 天` : "请假扣款"}</span><b>−${fmt0(d.ded)}</b></div>` : "") +
         (d.lump ? `<div class="tr"><span>一次性收入</span><b>${fmt0(d.lump)}</b></div>` : "") +
         `<div class="tr"><span>五险一金</span><b>−${fmt0(d.si)}</b></div>` +
         `<div class="tr"><span>个税（预扣率 ${rateStr(d.rate)}）</span><b>−${fmt0(d.tax)}</b></div>` +
@@ -2180,13 +2221,15 @@
     }
     const hi = r.monthly.reduce((a, x) => (x.net > a.net ? x : a)), lo = r.monthly.reduce((a, x) => (x.net < a.net ? x : a));
     if (hi.net - lo.net > 1) notes.push(`到手最多是 ${hi.month} 月 ${fmt0(hi.net)}，最少是 ${lo.month} 月 ${fmt0(lo.net)}，差 ${fmt0(hi.net - lo.net)}：累计预扣法下，税率随年内累计收入一级级上台阶。`);
+    const lvMonths = res.lv ? r.monthly.filter((x) => x.ded > 0) : [];
+    if (lvMonths.length) notes.push(`请假扣工资：${lvMonths.map((x) => `${x.month} 月${res.lv.months[x.month].names} ${res.lv.months[x.month].days} 天扣 ${fmt0(x.ded)}`).join("，")}。按日薪（月薪 ÷ ${state.day_basis === "21.75" ? "21.75 天" : "当月本该上班的天数"}）从当月工资里扣，个税跟着少扣；扣哪几种请假在设置里改。`);
     if (inp.start_month > 1) notes.push(`${inp.start_month} 月入职：累计减除费用按 5,000 × 当年月份数算（国家税务总局公告 2020 年第 19 号），头几个月扣税很少。`);
 
     // 逐月表（也是柱状图的表格视图）
     const hasLump = r.monthly.some((x) => x.lump);
     let mt = `<thead><tr><th>月份</th><th>工资</th>${hasLump ? "<th>一次性</th>" : ""}<th>五险一金</th><th>累计应纳税所得额</th><th>预扣税率</th><th>个税</th><th>到手</th></tr></thead><tbody>`;
     for (const x of r.monthly) {
-      mt += `<tr class="${!model.preview && x.month === now().getMonth() + 1 && y === now().getFullYear() ? "current" : ""}"><td>${x.month} 月</td><td>${fmt0(inp.gross)}</td>` +
+      mt += `<tr class="${!model.preview && x.month === now().getMonth() + 1 && y === now().getFullYear() ? "current" : ""}"><td>${x.month} 月</td><td>${fmt0(x.gross != null ? x.gross : inp.gross)}</td>` +
         (hasLump ? `<td>${x.lump ? fmt0(x.lump) : ""}</td>` : "") +
         `<td>${fmt0(si.personal)}</td><td>${fmt0(x.cum_taxable)}</td><td>${rateStr(x.rate)}</td><td>${fmt0(x.tax)}</td><td>${fmt0(x.net)}</td></tr>`;
     }
@@ -2897,10 +2940,11 @@
       { key: "dinner_start", label: "晚饭开始", type: "time", show: (s) => !!s.dinner },
       { key: "dinner_end", label: "晚饭结束", hint: (s) => dinnerHint(s), type: "time", show: (s) => !!s.dinner },
       { key: "ot_end", label: "加班到", hint: (s) => otHint(s), type: "time", show: (s) => !!s.dinner },
-      { key: "workdays", label: "工作日", type: "chips" },
+      { key: "workdays", label: "工作日", type: "chips", options: () => [1, 2, 3, 4, 5, 6, 0].map((d) => [d, WEEK[d], `周${WEEK[d]}`]) },
       { key: "holidays", label: (s) => (isSG(s) ? "按公共假期放假" : "按法定节假日放假"), type: "toggle",
         hint: (s) => (isSG(s) ? `含 ${SG_HOLIDAY_YEARS.join("、")} 年新加坡公共假期，逢周日次日补假` : `含 ${HOLIDAY_YEARS.join("、")} 年国务院放假安排和调休`) },
       { key: "annual_leave", label: "每年年假", hint: "日历上算还剩几天；0 = 不统计", type: "number", suffix: "天", min: 0, max: 60, step: 1 },
+      { key: "leave_unpaid", label: "扣工资的请假", hint: "选中的按日薪扣，算进那个月的到手", type: "chips", stack: true, options: () => Object.entries(LEAVES) },
       { key: "day_basis", label: "日薪口径", hint: "按当月实际工作日，或法定 21.75 天", type: "segmented", options: [["actual", "实际天数"], ["21.75", "21.75 天"]] },
     ] },
     { group: "其他", items: [
@@ -2940,7 +2984,7 @@
     FIELDS.forEach((g, gi) => {
       h += `<div class="sheet-group" data-g="${gi}"><div class="group-title">${g.group}</div><div class="group">`;
       for (const f of g.items) {
-        h += `<div class="row${f.type === "palette" ? " stack" : ""}" data-key="${f.key}"><label class="row-label" for="f_${f.key}">${val(f.label)}</label><div class="row-ctl">`;
+        h += `<div class="row${f.type === "palette" || f.stack ? " stack" : ""}" data-key="${f.key}"><label class="row-label" for="f_${f.key}">${val(f.label)}</label><div class="row-ctl">`;
         if (f.type === "number") {
           h += `<input id="f_${f.key}" type="number" inputmode="decimal" data-key="${f.key}"${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""} step="any">` +
             (f.suffix ? `<span class="suffix">${f.suffix}</span>` : "");
@@ -2964,7 +3008,7 @@
         } else if (f.type === "action") {
           h += `<button type="button" class="link-btn strong" id="f_${f.key}" data-act="${f.key}">选择…</button>`;
         } else if (f.type === "chips") {
-          h += `<div class="chips" id="f_${f.key}">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button type="button" data-key="workdays" data-day="${d}" aria-label="周${WEEK[d]}">${WEEK[d]}</button>`).join("")}</div>`;
+          h += `<div class="chips${f.key === "workdays" ? "" : " wide"}" id="f_${f.key}">${f.options().map(([v, l, aria]) => `<button type="button" data-key="${f.key}" data-val="${v}"${aria ? ` aria-label="${aria}"` : ""}>${l}</button>`).join("")}</div>`;
         }
         h += `</div>${hintHTML(val(f.hint))}</div>`;
       }
@@ -2975,6 +3019,9 @@
     syncSheet();
   }
 
+  // 多选的小按钮（工作日、扣工资的请假）：值存成数组，工作日是数字
+  const chipVal = (key, v) => (key === "workdays" ? Number(v) : v);
+  const chipVals = (key) => (key === "leave_unpaid" ? [...unpaidLeaves()] : Array.isArray(state[key]) ? state[key] : []);
   function syncSheet() {
     FIELDS.forEach((g, gi) => {
       const box = $("sheetBody").querySelector(`.sheet-group[data-g="${gi}"]`);
@@ -2990,7 +3037,7 @@
       const el = $("f_" + f.key);
       if (f.type === "toggle") el.checked = !!v;
       else if (f.type === "segmented" || f.type === "palette") el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.val === String(v))));
-      else if (f.type === "chips") el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((state.workdays || []).includes(Number(b.dataset.day)))));
+      else if (f.type === "chips") el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(chipVals(f.key).includes(chipVal(f.key, b.dataset.val)))));
       else if (f.type === "action") { /* 按钮，没有值 */ }
       else if (document.activeElement !== el) el.value = v == null ? "" : String(v);
     }
@@ -3022,10 +3069,10 @@
     if (!b) return;
     const key = b.dataset.key;
     if (key === "theme" || key === "palette") return setState({ [key]: b.dataset.val }, { chromeOnly: true }), syncSheet();
-    if (key === "workdays") {
-      const d = Number(b.dataset.day), cur = new Set(state.workdays || []);
-      cur.has(d) ? cur.delete(d) : cur.add(d);
-      return setState({ workdays: [...cur].sort() });
+    if (key === "workdays" || key === "leave_unpaid") {
+      const v = chipVal(key, b.dataset.val), cur = new Set(chipVals(key));
+      if (cur.has(v)) cur.delete(v); else cur.add(v);
+      return setState({ [key]: key === "workdays" ? [...cur].sort() : Object.keys(LEAVES).filter((k) => cur.has(k)) });
     }
     if (key === "bonus_next_year") {
       const next = b.dataset.val === "true", patch = { bonus_next_year: next };
@@ -3292,6 +3339,7 @@
     if (!b || !calPop) return;
     const d = dateOf(calPop.k), act = b.dataset.act;
     if (act === "close") return closeCalPop();
+    if (act === "settings") { closeCalPop(); return openSheet(); }
     if (act === "minus" || act === "plus") { calPop.n = clamp(calPop.n + (act === "plus" ? 1 : -1), 1, 30); return renderCalPop(); }
     const L = Object.assign({}, state.leaves && typeof state.leaves === "object" ? state.leaves : {});
     if (b.dataset.leave) for (const x of workdaysFrom(d, calPop.n)) L[ymd(x)] = b.dataset.leave;

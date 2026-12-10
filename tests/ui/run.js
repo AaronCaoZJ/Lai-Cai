@@ -794,6 +794,47 @@ test("日历：本周已上班、本月和今年的工作日、年假余额、�
   noErrors(p); await close(p);
 });
 
+test("请假扣工资：日历上补记上个月的事假，那个月算的应发、到手、个税跟着变；年假照发；设置里可以改哪几种扣", async () => {
+  const p = await open({ now: "2026-12-10T15:00:00" });
+  const exp = async (m) => {   // 「实到」小窗里那个月算的实发
+    await p.click(`#actStrip .act-cell[data-m="${m}"]`);
+    const v = Number(await p.getAttribute('#actPop [data-k="net"]', "data-exp")), lv = await p.locator("#actPop .act-lv").count() ? await p.locator("#actPop .act-lv").innerText() : "";
+    await p.click('#actPop [data-act="close"]');
+    return { v, lv };
+  };
+  const nov0 = (await exp(11)).v, dec0 = (await exp(12)).v;
+  // 翻到 11 月，从 11 月 12 日起记 2 天事假：11 月本该上班 21 天，日薪 30,000 ÷ 21，扣 2,857.14，那个月个税跟着少扣
+  await p.click("#calPrev");
+  await p.click('.cal-day[data-date="2026-11-12"]');
+  await p.click("#calPop [data-act=plus]");
+  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /事假按日薪扣工资；其他请假照发/);
+  await p.click('#calPop [data-leave="personal"]');
+  const nov = await exp(11);
+  assert.match(nov.lv, /已按事假 2 天扣 −¥2,857/);
+  assert.ok(nov0 - nov.v > 2857.14 * 0.7 && nov0 - nov.v < 2857.14, `11 月少了 ${nov0 - nov.v}`);
+  assert.ok((await exp(12)).v >= dec0, "12 月的累计预扣跟着变，不会多扣");
+  await p.click('.cal-day[data-date="2026-11-12"]');
+  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /11 月共扣 ¥2,857（2 天）/);
+  await p.click("#calPop [data-act=close]");
+  // 逐月表和图上的提示也写着扣了多少
+  assert.match(await p.evaluate(() => document.body.textContent), /请假扣工资：11 月事假 2 天扣 2,857/);   // 计算明细默认收着，看文字就行
+  // 两天都改成年假：照发
+  await p.click('.cal-day[data-date="2026-11-12"]');
+  await p.click("#calPop [data-act=plus]");
+  await p.click('#calPop [data-leave="annual"]');
+  assert.equal((await exp(11)).v, nov0);
+  // 设置里把年假也选上：又扣了；刷新后还在
+  await p.click("#settingsBtn");
+  await p.click('#f_leave_unpaid [data-val="annual"]');
+  assert.equal(await p.getAttribute('#f_leave_unpaid [data-val="annual"]', "aria-pressed"), "true");
+  assert.equal(await p.getAttribute('#f_leave_unpaid [data-val="personal"]', "aria-pressed"), "true");
+  await p.keyboard.press("Escape");
+  assert.match((await exp(11)).lv, /年假 2 天/);
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.ok((await exp(11)).v < nov0, "刷新后还按设置扣");
+  noErrors(p); await close(p);
+});
+
 test("日历：点工作日请假（连续几个工作日、跳过周末），看板跟着变、刷新还在、整段取消；新加坡公共假期和叠加显示", async () => {
   let p = await open({ now: "2026-12-04T15:00:00", profiles: [{ id: "a", name: "x", annual_leave: 5 }] });
   await p.click('.cal-day[data-date="2026-12-10"]');
