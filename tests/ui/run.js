@@ -22,7 +22,7 @@ let browser, server;
 
 // 打开看板。profiles / prefs 写进 localStorage（只在这个页面第一次加载时写，刷新后保留页面自己存的）
 async function open(opts = {}) {
-  const { now = NOW, profiles, prefs, oldSettings, vp, scheme = "light", fx = 5.5, fxDown = false, sw = false, sub = "", hash = "", market = {} } = opts;
+  const { now = NOW, profiles, prefs, oldSettings, vp, scheme = "light", fx = 5.5, fxDown = false, sw = false, sub = "", hash = "", market = {}, savings } = opts;
   const ctx = await browser.newContext({ viewport: vp || { width: 1280, height: 900 }, colorScheme: scheme, acceptDownloads: true });
   await ctx.route(/open\.er-api\.com|frankfurter/, (route) => {
     if (fxDown) return route.abort();
@@ -35,7 +35,7 @@ async function open(opts = {}) {
   // 「市场」页的行情和宏观接口一律用假数据（tests/ui/market-fixtures.js），不连外网
   const hits = await routeMarket(ctx, market);
   const seed = {};
-  if (profiles || prefs) seed["laicai.v2"] = JSON.stringify({ prefs: prefs || {}, active: (profiles || [{ id: "a" }])[0].id, profiles: profiles || [{ id: "a", name: "测试" }] });
+  if (profiles || prefs || savings) seed["laicai.v2"] = JSON.stringify({ prefs: prefs || {}, active: (profiles || [{ id: "a" }])[0].id, profiles: profiles || [{ id: "a", name: "测试" }], savings });
   if (oldSettings) seed["laicai.settings.v1"] = JSON.stringify(oldSettings);
   await ctx.addInitScript((seed) => {
     if (sessionStorage.getItem("seeded")) return;
@@ -386,46 +386,73 @@ test("到手核对：填实发出差额、汇总、明细逐项对和原因；�
   noErrors(p); await close(p);
 });
 
-test("存款：添加账户、利息、补记以前的月份、每月存下多少、目标进度和预计哪个月达到；刷新还在", async () => {
-  const p = await open({ now: "2026-12-10T15:00:00" });
+test("存款：人民币和新元账户混着记，合计折成主货币；每个账户单独补记、更新；每月存下多少、利息、目标；换主货币", async () => {
+  const p = await open({ now: "2026-12-10T15:00:00" });        // 汇率接口的假数据：1 新元 = 5.5 元
   assert.equal(await p.locator("#savEmpty").isVisible(), true);
   await p.click("#savStart");
   await p.fill('.sav-row[data-i="0"] [data-f=amount]', "50000");
   await p.fill('.sav-row[data-i="0"] [data-f=rate]', "1.5");
   await p.click("#savAddAcc");
-  await p.fill('.sav-row[data-i="1"] [data-f=name]', "余额宝");
-  await p.selectOption('.sav-row[data-i="1"] [data-f=kind]', "mmf");
-  await p.fill('.sav-row[data-i="1"] [data-f=amount]', "30000");
+  await p.fill('.sav-row[data-i="1"] [data-f=name]', "DBS");
+  await p.selectOption('.sav-row[data-i="1"] [data-f=cur]', "SGD");
+  assert.equal(await p.locator('.sav-row[data-i="1"] .sav-in span').first().innerText(), "S$", "换成新元后金额前面应该是 S$");
+  await p.fill('.sav-row[data-i="1"] [data-f=amount]', "10000");
   await p.fill("#savGoalAmt", "200000");
   await p.click("#savSave");
-  assert.equal(await text(p, "savTotal"), "¥80,000");
+  assert.equal(await text(p, "savTotal"), "¥105,000");
+  assert.equal(await text(p, "savSub"), "约 S$19,091 · 人民币 ¥50,000 · 新元 S$10,000（约 ¥55,000）");
   let lines = await text(p, "savLines");
   assert.match(lines, /下个月再更新一次余额/);
   assert.match(lines, /一年利息约 ¥750，每天 ¥2\.05/);
-  assert.equal((await p.locator("#savAccounts li").allInnerTexts()).map((x) => x.replace(/\s+/g, " ")).join(" | "), "银行卡 活期 年利率 1.5% ¥50,000 63% | 余额宝 货币基金 ¥30,000 38%");
-  // 补记 11 月：看出 12 月存了多少，目标按这个速度哪个月能到
-  await p.click(".sav-history summary");
-  await p.fill("#savAddMonth", "2026-11");
-  await p.fill("#savAddAmt", "72000");
-  await p.click("#savAddBtn");
+  assert.match(lines, /1 新元 = ¥5\.5000/);
+  const rows = async () => (await p.locator("#savAccounts .sav-acc-row").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
+  assert.deepEqual(await rows(), ["DBS 活期 · 新元 S$10,000 约 ¥55,000 52%", "银行卡 活期 年利率 1.5% ¥50,000 48%"]);
+  // 每个账户单独补记 11 月 → 看出 12 月存了多少、按这个速度哪个月到目标
+  const addMonth = async (name, k, v) => {
+    const acc = p.locator(".sav-acc", { hasText: name });
+    if (!(await acc.locator(".sav-detail").count())) await acc.locator(".sav-acc-row").click();
+    await acc.locator("[data-acc-month]").fill(k);
+    await acc.locator("[data-acc-amt]").fill(String(v));
+    await acc.locator("[data-acc-add]").click();
+  };
+  await addMonth("银行卡", "2026-11", 45000);
+  await addMonth("DBS", "2026-11", 9000);
   lines = await text(p, "savLines");
-  assert.match(lines, /比上月 \+¥8,000，相当于本月工资到手的 \d+%/);
+  assert.match(lines, /比上月 \+¥10,500，相当于本月工资到手的 \d+%/);
   const goal = await text(p, "savGoal");
-  assert.match(goal, /目标 ¥200,000 40% 还差 ¥120,000/);
-  assert.match(goal, /按最近平均每月存 ¥8,000，大约 2028 年 3 月达到/);
+  assert.match(goal, /目标 ¥200,000 52% 还差 ¥95,000/);
+  assert.match(goal, /按最近平均每月存 ¥10,500，大约 2027 年 10 月达到/);
   assert.equal(await p.locator("#savChart svg .sav-dots circle").count(), 2);
-  // 本月的合计不能直接改（按账户余额算），以前的可以
-  assert.equal(await p.locator('#savHistory [data-hist="2026-12"]').count(), 0);
-  await p.fill('#savHistory [data-hist="2026-11"]', "70000"); await p.press('#savHistory [data-hist="2026-11"]', "Tab");
-  assert.match(await text(p, "savLines"), /比上月 \+¥10,000/);
-  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
-  assert.equal(await text(p, "savTotal"), "¥80,000");
-  assert.match(await text(p, "savLines"), /比上月 \+¥10,000/);
-  // 改余额：取消不改，保存才改
+  // 只更新 DBS 一个账户
+  const dbs = p.locator(".sav-acc", { hasText: "DBS" });
+  assert.match(await dbs.locator(".sav-detail").innerText(), /12 月\s+S\$10,000\s+\+S\$1,000[\s\S]*11 月\s+S\$9,000/);
+  await dbs.locator("[data-acc-now]").fill("11000");
+  await dbs.locator("[data-acc-save]").click();
+  assert.equal(await text(p, "savTotal"), "¥110,500");
+  assert.match(await text(p, "savLines"), /比上月 \+¥16,000/);
+  await p.click(".sav-history summary");
+  assert.match(await text(p, "savHistory"), /12 月 ¥110,500 \+¥16,000 11 月 ¥94,500/);
+  // 换成新元做主货币：目标按汇率换过去
   await p.click("#savEditBtn");
-  await p.fill('.sav-row[data-i="0"] [data-f=amount]', "1");
-  await p.click("#savCancel");
-  assert.equal(await text(p, "savTotal"), "¥80,000");
+  await p.selectOption("#savBase", "SGD");
+  assert.equal(await p.inputValue("#savGoalAmt"), "36364");
+  await p.click("#savSave");
+  assert.equal(await text(p, "savTotal"), "S$20,091");
+  assert.match(await text(p, "savSub"), /约 ¥110,500/);
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal(await text(p, "savTotal"), "S$20,091");
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
+  noErrors(p); await close(p);
+});
+
+test("存款：旧版只记合计的数据自动迁移，以前的合计留着；手机上没有横向溢出", async () => {
+  const p = await open({ now: "2026-12-10T15:00:00", vp: { width: 390, height: 844 },
+    savings: { accounts: [{ id: "x", name: "招行", kind: "current", amount: 100000, rate: 0.05 }], history: { "2026-10": 90000, "2026-11": 95000, "2026-12": 100000 } } });
+  assert.equal(await text(p, "savTotal"), "¥100,000");
+  assert.match(await text(p, "savLines"), /比上月 \+¥5,000/);
+  await p.click(".sav-history summary");
+  assert.match(await text(p, "savHistory"), /12 月 ¥100,000 \+¥5,000 11 月 以前记的合计 ¥95,000 \+¥5,000 删除 10 月 以前记的合计 ¥90,000/);
+  await p.click(".sav-acc-row");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
   noErrors(p); await close(p);
 });
