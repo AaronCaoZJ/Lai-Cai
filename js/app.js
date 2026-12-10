@@ -1388,7 +1388,7 @@
       const D = sumA - sumE;
       sum = `已核对 <b>${n}</b> 个月：实际到账 <b class="money">${cur}${fmt0(sumA)}</b>，算的是 <b class="money">${cur}${fmt0(sumE)}</b>` +
         (Math.abs(D) < n ? "，都对得上 ✓" : `，${D > 0 ? "多" : "少"} <b class="money">${cur}${fmt0(Math.abs(D))}</b>（${(Math.abs(D) / sumE * 100).toFixed(1)}%）`) +
-        (worst ? `。差得最多的是 ${worst.m} 月（<span class="money">${signMoney(worst.d, cur)}</span>）${sg ? "" : "，点那一格可以按工资条逐项对"}` : "") + "。";
+        (worst ? `。差得最多的是 <span class="nw">${worst.m} 月（<span class="money">${signMoney(worst.d, cur)}</span>）</span>${sg ? "" : "，点那一格可以按工资条逐项对"}` : "") + "。";
     }
     notes.innerHTML = `<p class="act-sum">${sum}</p>` + (parts.length ? `<ul class="act-parts">${parts.join("")}</ul>` : "") +
       (reasons.size ? `<ul class="check-why">${[...reasons].map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
@@ -1652,7 +1652,7 @@
         chg = `<span class="sav-chg" data-dir="${!d ? "flat" : (d > 0) !== debt ? "up" : "down"}">${chg}</span>`;
       }
       const ch = Array.from(a.name.trim())[0] || "账";
-      return `<li class="sav-acc${open ? " open" : ""}" data-id="${esc(a.id)}"><button type="button" class="sav-acc-row" aria-expanded="${open}">` +
+      return `<li class="sav-acc${open ? " open" : ""}" data-id="${esc(a.id)}"><button type="button" class="sav-acc-row${meta ? "" : " nometa"}" aria-expanded="${open}">` +
         `<span class="sav-av" data-ch="${esc(/[a-z]/i.test(ch) ? ch.toUpperCase() : ch)}" aria-hidden="true"></span>` +
         `<span class="sav-an">${esc(a.name)}</span><b class="sav-amt money">${money(a.amount, a.cur)}</b>` +
         `<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>` +
@@ -1829,13 +1829,20 @@
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="资产组成：${esc(nodes.map((x) => `${x.name} ${money(x.v, B)} ${pctOf(x.v, A)}`).join("，"))}">${links}${rects}${labels}${hits}</svg>`;
   }
 
+  // 补记默认填的月份：从上个月往前数，第一个没记的月份
+  function missingMonth(a, cm) {
+    const prev = (k) => { const [y, m] = k.split("-").map(Number); return m > 1 ? `${y}-${pad(m - 1)}` : `${y - 1}-12`; };
+    let k = prev(cm);
+    for (let i = 0; i < 36 && k in a.history; i++) k = prev(k);
+    return k;
+  }
   // 一个账户的明细：这个月的余额、补记以前的月份、每次的记录（可删）、迷你走势
   function savAccountDetail(a, cm, last) {
     const sign = CUR[a.cur].sign, hs = Object.keys(a.history).sort(), debt = a.kind === "debt";
     const rows = [...hs].reverse().map((k, i, arr) => {
       const prev = arr[i + 1], d = prev != null ? a.history[k] - a.history[prev] : null;
       return `<tr><th scope="row">${ymLabel(k)}</th><td class="num money">${money(a.history[k], a.cur)}</td><td class="num money">${d == null ? "" : signCur(d, a.cur)}</td>` +
-        `<td>${hs.length > 1 ? `<button type="button" class="link-btn danger" data-acc-hdel="${k}">删除</button>` : ""}</td></tr>`;
+        `<td>${hs.length > 1 ? `<button type="button" class="sav-hdel" data-acc-hdel="${k}" aria-label="删除${ymLabel(k)}的记录" title="删除这条记录"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>` : ""}</td></tr>`;
     }).join("");
     let spark = "";
     if (hs.length >= 2) {
@@ -1844,11 +1851,11 @@
       spark = `<svg class="sav-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
     }
     return `<div class="sav-detail">` +
-      `<div class="sav-d-now"><span>${last === cm ? `本月${debt ? "欠款" : "余额"}（改了就点「记下」）` : `本月还没记（上次 ${last ? ymLabel(last) : "—"}）`}</span>` +
+      `<div class="sav-d-now"><span>${last === cm ? `本月${debt ? "欠款" : "余额"}` : `本月还没记（上次 ${last ? ymLabel(last) : "—"}）`}</span>` +
       `<label class="sav-in"><span>${sign}</span><input type="number" inputmode="decimal" step="any" data-acc-now value="${debt ? Math.abs(a.amount) : a.amount}" aria-label="${esc(a.name)}本月${debt ? "欠款" : "余额"}"></label>` +
       `<button type="button" class="pill-btn sm" data-acc-save>记下</button></div>` + spark +
       `<table class="data sav-hist"><thead><tr><th>月份</th><th class="num">余额</th><th class="num">比上次</th><th></th></tr></thead><tbody>${rows}</tbody></table>` +
-      `<div class="sav-add"><input type="month" data-acc-month max="${cm}" aria-label="补记的月份"><label class="sav-in"><span>${sign}</span>` +
+      `<div class="sav-add"><input type="month" data-acc-month max="${cm}" value="${missingMonth(a, cm)}" aria-label="补记的月份"><label class="sav-in"><span>${sign}</span>` +
       `<input type="number" inputmode="decimal" step="any" data-acc-amt placeholder="那个月的${debt ? "欠款" : "余额"}" aria-label="那个月的${debt ? "欠款" : "余额"}"></label>` +
       `<button type="button" class="link-btn strong" data-acc-add>补记</button><button type="button" class="link-btn danger sav-acc-del" data-acc-del>删除这个账户</button></div></div>`;
   }
@@ -1892,7 +1899,7 @@
     xl += `</g>`;
     const sel = savSel || pts[pts.length - 1][0], si = pts.findIndex((p) => p[0] === sel);
     const dots = pts.map((p, i) => `<circle${i === si ? ' class="sel"' : ""} cx="${x(i).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="${i === si ? 5 : 2.5}"><title>${ymLabel(p[0])}：${money(p[1], B)}</title></circle>`).join("");
-    const guide = si >= 0 ? `<line class="sav-guide" x1="${x(si).toFixed(1)}" x2="${x(si).toFixed(1)}" y1="${mt}" y2="${H - 6}"/>` : "";
+    const guide = si >= 0 ? `<line class="sav-guide" x1="${x(si).toFixed(1)}" x2="${x(si).toFixed(1)}" y1="${mt}" y2="${by.toFixed(1)}"/>` : "";
     const hits = pts.map((p, i) => {
       const a = i ? (x(i - 1) + x(i)) / 2 : ml - 8, b = i < pts.length - 1 ? (x(i) + x(i + 1)) / 2 : W;
       return `<rect class="sav-hit" data-k="${p[0]}" x="${a.toFixed(1)}" y="0" width="${(b - a).toFixed(1)}" height="${H}"><title>${ymLabel(p[0])}：${money(p[1], B)}${diffs[i] != null ? `，存下 ${signCur(diffs[i], B)} / 月` : ""}</title></rect>`;
@@ -1988,6 +1995,10 @@
     const hasLump = data.some((d) => d && d.lumpNet > 0);
     const actual = data.map((d, i) => (d ? actualNet(y, i + 1) : null));
     const hasActual = actual.some((v) => v != null);
+    // 深色 = 已经到手：工资过了那个月的发薪日才算（本月还没到发薪日就还是预计）；年终奖、第 13 薪按各自到账那天算
+    const today = startOfDay(now()), pays = payments(model, res);
+    const salPaid = (m) => !model.preview && today >= new Date(y, m - 1, Math.min(model.payDay, daysInMonth(y, m)));
+    const lumpPaid = (m) => !model.preview && pays.filter((it) => it.p.month === m).every((it) => today >= startOfDay(it.date));
 
     const showTax = !model.sg;
     setText($("monthlyTitle"), model.sg ? `${y} 年逐月到手 · 折人民币` : `${y} 年逐月到手`);
@@ -2034,13 +2045,12 @@
       const isCur = m === cur;
       xl += `<text x="${cx}" y="${mt + ih + 18}" text-anchor="middle" class="${isCur ? "now-tick" : ""}">${narrow ? m : m + "月"}</text>`;
       if (!d) return;
-      const future = model.preview || m > cur;
-      const ySal = sy(d.salNet), hSal = sy(0) - ySal;
-      const hasL = d.lumpNet > 0;
-      let col = `<path fill="var(--s-net)" d="${barPath(x, ySal, bw, hSal, hasL ? 0 : 4)}"/>`;
+      const hasL = d.lumpNet > 0, sp = salPaid(m), lp = !hasL || lumpPaid(m), future = !sp && !(hasL && lp);
+      const ySal = sy(d.salNet), hSal = sy(0) - ySal, fut = (paid) => (paid || future ? "" : ' class="fut"');
+      let col = `<path fill="var(--s-net)"${fut(sp)} d="${barPath(x, ySal, bw, hSal, hasL ? 0 : 4)}"/>`;
       if (hasL) {
         const yL = sy(d.salNet + d.lumpNet), hL = ySal - yL - 2;
-        col += `<path fill="var(--s-lump)" d="${barPath(x, yL, bw, Math.max(0, hL), 4)}"/>`;
+        col += `<path fill="var(--s-lump)"${fut(lp)} d="${barPath(x, yL, bw, Math.max(0, hL), 4)}"/>`;
       }
       if (showTax) {
         const th = taxH(d.tax);
@@ -2067,7 +2077,8 @@
       const m = Number(e.target.dataset.m), d = data[m - 1];
       if (!d) return;
       box.querySelectorAll(".col").forEach((c) => c.classList.toggle("dim", Number(c.dataset.m) !== m));
-      tip.innerHTML = `<h4>${y} 年 ${m} 月${m === cur ? " · 本月" : m > cur || model.preview ? " · 预计" : ""}</h4>` +
+      const pending = !salPaid(m) || (d.lumpNet > 0 && !lumpPaid(m));
+      tip.innerHTML = `<h4>${y} 年 ${m} 月${m === cur ? " · 本月" : ""}${pending ? (m === cur && salPaid(m) ? " · 一次性收入还没到账" : " · 预计") : ""}</h4>` +
         `<div class="tr"><span>税前工资</span><b>${fmt0(d.gross + d.ded)}</b></div>` +
         (d.ded ? `<div class="tr"><span>${d.lv ? `${d.lv.names} ${d.lv.days} 天` : "请假扣款"}</span><b>−${fmt0(d.ded)}</b></div>` : "") +
         (d.lump ? `<div class="tr"><span>一次性收入</span><b>${fmt0(d.lump)}</b></div>` : "") +

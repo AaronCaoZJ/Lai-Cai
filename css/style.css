@@ -69,11 +69,15 @@
   --font-num: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "SF Pro Display",
     "Helvetica Neue", "PingFang SC", sans-serif;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --on-accent: #fff;                 /* 主色块上的字 */
+  --raise: var(--card);              /* 有色块里再抬起来的一层（展开的账户） */
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
+    --on-accent: #07111d;
+    --raise: var(--card-2);
     --bg: #000000;
     --card: #1c1c1e;
     --card-2: #2c2c2e;
@@ -99,6 +103,8 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --on-accent: #07111d;
+  --raise: var(--card-2);
   --bg: #000000;
   --card: #1c1c1e;
   --card-2: #2c2c2e;
@@ -199,7 +205,7 @@ h2 { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; margin:
   display: flex; align-items: flex-start; gap: 8px; width: 100%; text-align: left;
   border: 0; background: transparent; cursor: pointer; padding: 7px 10px; border-radius: 9px; color: var(--text);
 }
-.profile-menu button:hover, .profile-menu button:focus-visible { background: var(--accent); color: #fff; outline: none; }
+.profile-menu button:hover, .profile-menu button:focus-visible { background: var(--accent); color: var(--on-accent); outline: none; }
 .profile-menu button:hover .pm-sub, .profile-menu button:focus-visible .pm-sub { color: rgba(255, 255, 255, 0.8); }
 .pm-check { width: 16px; height: 20px; flex: none; display: grid; place-items: center; }
 .pm-check .ic { width: 15px; height: 15px; stroke-width: 2; }
@@ -327,7 +333,9 @@ body.private .fam-amount, body.private .fam-sub b, body.private .fam-v { filter:
 .card.mod-collapsed .card-head .card-sub:not(.card-sum), .card.mod-collapsed .legend { display: none; }
 .card-sum { display: none; }
 .card.mod-collapsed .card-sum { display: block; }
-.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.card-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px 12px; margin-bottom: 14px; }
+.card-head > .legend { grid-column: 1 / -1; grid-row: 2; }
+.card-head > .collapse-btn.icon { grid-column: 2; grid-row: 1; margin: -4px -8px 0 0; }
 .card-sub { margin: 3px 0 0; color: var(--text-2); font-size: var(--fs-md); }
 
 /* ─── Hero ─────────────────────────────────────────────── */
@@ -513,7 +521,7 @@ body.private .mode-pop .mv, body.private .mode-pop .md b { filter: blur(8px); }
 .chart .grid line { stroke: var(--line); stroke-width: 1; shape-rendering: crispEdges; }
 .chart .axis text { fill: var(--text-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .chart .col { transition: opacity 0.2s; }
-.chart .col.future { opacity: 0.38; }
+.chart .col.future, .chart .col .fut { opacity: 0.38; }
 .chart .col.dim { opacity: 0.25; }
 .chart .label { fill: var(--text); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
 .chart .now-tick { fill: var(--text); font-weight: 700; }
@@ -561,8 +569,10 @@ table.data .muted { color: var(--text-3); }
 
 details > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 details > summary::-webkit-details-marker { display: none; }
-details .chev { margin-left: auto; width: 10px; height: 10px; border-right: 2px solid var(--text-3); border-bottom: 2px solid var(--text-3); transform: rotate(45deg); transition: transform 0.25s var(--ease); align-self: center; }
-details[open] .chev { transform: rotate(-135deg); }
+details .chev-btn { margin: -4px -8px -4px auto; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; align-self: center; color: var(--text-3); transition: background 0.15s, color 0.15s; }
+details .chev-btn .ic { width: 18px; height: 18px; transform: rotate(-90deg); transition: transform 0.25s var(--ease); }
+details[open] .chev-btn .ic { transform: none; }
+details > summary:hover .chev-btn { background: var(--fill); color: var(--text); }
 .details-body { margin-top: 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 32px; }
 .details-body section { min-width: 0; }
 .details-body section.wide { grid-column: 1 / -1; }
@@ -673,7 +683,7 @@ details[open] .chev { transform: rotate(-135deg); }
   width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer;
   background: var(--fill); color: var(--text); font-size: var(--fs-md); font-weight: 500;
 }
-.chips button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .row[data-key="workdays"] .row-label { flex: none; }
 .chips.wide { flex-wrap: wrap; }
 .chips.wide button { width: auto; padding: 0 11px; border-radius: 99px; font-size: var(--fs-sm); }
@@ -1118,7 +1128,7 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-idx-sub { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-md); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mk-range { position: relative; height: 4px; border-radius: 99px; background: var(--fill-2); margin-top: 12px; }
 .mk-range i { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--text); }
-.mk-range-lab { font-size: var(--fs-xs); color: var(--text-3); margin-top: 6px; }
+.mk-range-lab { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-xs); color: var(--text-3); margin-top: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .mk-two { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .mk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
@@ -1158,7 +1168,7 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-table td { padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
 .mk-table td.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .mk-table td small { color: var(--text-3); font-size: var(--fs-xs); margin-left: 4px; }
-.mk-pctcell { display: flex; align-items: center; gap: 8px; min-width: 12em; }
+.mk-pctcell > div { display: flex; align-items: center; gap: 8px; min-width: 12em; }
 .mk-minibar { flex: 1; min-width: 50px; height: 6px; border-radius: 99px; background: var(--fill); overflow: hidden; }
 .mk-minibar i { display: block; height: 100%; background: var(--text-3); border-radius: 99px; }
 tr[data-level="low"] .mk-minibar i { background: var(--cold); }
@@ -1193,7 +1203,7 @@ tr[data-level="high"] .mk-minibar i { background: var(--hot); }
 }
 @media (max-width: 520px) {
   .mk-minibar { display: none; }
-  .mk-pctcell { min-width: 0; }
+  .mk-pctcell > div { min-width: 0; }
   .mk-table th, .mk-table td { padding-left: 4px; padding-right: 4px; }
   .mk-valcard { padding: 16px 12px; }
 }
@@ -1241,7 +1251,7 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 .cal-sub.leave, .cal-badge.leave { color: var(--s-social); font-weight: 600; }
 .cal-sub.pay { color: var(--s-lump); font-weight: 600; }
 .cal-day[data-time="today"] { background: var(--accent); box-shadow: none; }
-.cal-day[data-time="today"] .cal-n, .cal-day[data-time="today"] .cal-sub, .cal-day[data-time="today"] .cal-badge, .cal-day[data-time="today"] .cal-o { color: #fff; }
+.cal-day[data-time="today"] .cal-n, .cal-day[data-time="today"] .cal-sub, .cal-day[data-time="today"] .cal-badge, .cal-day[data-time="today"] .cal-o { color: var(--on-accent); }
 .cal-grid .cal-day[data-out][data-kind] { opacity: 0.4; background: none; box-shadow: none; }
 .cal-note { margin: 10px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
 
@@ -1275,6 +1285,7 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 .cal-legend { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-sm); color: var(--text-2); }
 .cal-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .cal-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+@media (max-width: 520px) { .cal-legend { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 22px; } }
 .lg-done { background: color-mix(in srgb, var(--s-net) 30%, transparent); }
 .lg-todo { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--s-net) 45%, transparent); }
 .lg-off { background: color-mix(in srgb, var(--s-hf) 35%, transparent); }
@@ -1330,7 +1341,7 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
   display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); position: relative;
   padding: 0 var(--mr, 4px) 0 var(--ml, 40px); margin-top: 4px; border-top: 1px solid var(--line); padding-top: 6px;
 }
-.act-k { position: absolute; left: 0; top: 10px; width: calc(var(--ml, 40px) - 8px); text-align: right; font-size: var(--fs-xs); color: var(--text-3); line-height: 1.2; }
+.act-k { position: absolute; left: 0; top: 7px; height: 40px; width: calc(var(--ml, 40px) - 8px); display: flex; flex-direction: column; justify-content: center; align-items: flex-end; text-align: right; font-size: var(--fs-xs); color: var(--text-3); line-height: 1.2; }
 .act-k small { display: block; font-size: var(--fs-2xs); }
 .act-cell {
   min-width: 0; height: 40px; margin: 0 1px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font: inherit;
@@ -1344,7 +1355,7 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 .act-add { font-size: var(--fs-lg); color: var(--text-3); }
 .act-cell i { font-style: normal; font-size: var(--fs-xs); color: var(--text-3); }
 .act-strip.grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px 0 0; }
-.act-strip.grid .act-k { position: static; grid-column: 1 / -1; width: auto; text-align: left; font-size: var(--fs-sm); color: var(--text-2); }
+.act-strip.grid .act-k { position: static; grid-column: 1 / -1; width: auto; height: auto; display: block; text-align: left; font-size: var(--fs-sm); color: var(--text-2); }
 .act-strip.grid .act-cell { height: 56px; margin: 0; background: var(--fill); }
 .act-strip.grid .act-cell.off { background: none; box-shadow: inset 0 0 0 1px var(--line); }
 .act-strip.grid .act-cell.filled { background: color-mix(in srgb, var(--s-net) 12%, transparent); }
@@ -1353,6 +1364,7 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 .act-notes { margin-top: 6px; }
 .act-sum { margin: 0; font-size: var(--fs-md); color: var(--text-2); line-height: 1.6; }
 .act-sum b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.act-sum b, .act-sum .money, .nw { white-space: nowrap; }
 .act-parts { margin: 6px 0 0; padding-left: 18px; font-size: var(--fs-md); display: grid; gap: 3px; }
 .act-parts b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .act-pop {
@@ -1423,7 +1435,7 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .pill-btn.on-dark { background: rgba(255, 255, 255, 0.16); color: #fff; }
 .pill-btn.on-dark:hover { background: rgba(255, 255, 255, 0.24); }
 .sav-view > .card { min-width: 0; }
-.sav-hero-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px 36px; align-items: center; }
+.sav-hero-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px 36px; align-items: center; margin-top: 14px; }
 /* 目标：放在深色主卡右边 */
 .sav-hero .sav-goal { background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 20px; padding: 16px 18px; }
 .sav-hero .sav-goal .sav-k, .sav-hero .sav-goal p, .sav-hero .sav-goal-pct { color: rgba(245, 245, 247, 0.72); }
@@ -1493,7 +1505,7 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-stat-total > b { color: var(--text-2); }
 .sav-month-card .sav-note { margin-top: 12px; }
 .sav-hit { fill: transparent; cursor: pointer; }
-@media (hover: hover) { .sav-hit:hover { fill: color-mix(in srgb, var(--accent) 6%, transparent); } }
+@media (hover: hover) { .sav-hit:hover { fill: color-mix(in srgb, var(--accent) 4%, transparent); } }
 .sav-guide { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
 .sav-dots circle.sel { stroke-width: 3; }
 .sav-bars rect { opacity: 0.5; }
@@ -1554,8 +1566,16 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-acc-row {
   width: 100%; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left;
   display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 16px; grid-template-areas: "i n a c" "i l l c"; column-gap: 10px; row-gap: 3px; align-items: baseline;
-  padding: 11px 8px; margin: 0 -8px; border-radius: 12px; transition: background 0.15s;
+  padding: 11px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 12px; transition: background 0.15s;
 }
+.sav-acc-row.nometa .sav-an { grid-row: 1 / 3; align-self: center; }   /* 左边没有小字：名字上下居中 */
+.sav-acc.open {
+  margin: 6px -8px 8px; background: var(--raise); border-radius: 14px; border-top-color: transparent;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gc) 22%, transparent), 0 12px 28px -18px color-mix(in srgb, var(--gc) 70%, transparent);
+}
+.sav-acc.open + .sav-acc { border-top-color: transparent; }
+.sav-acc.open .sav-acc-row { width: 100%; margin: 0; border-radius: 14px 14px 0 0; }
+.sav-acc.open .sav-acc-row:hover { background: color-mix(in srgb, var(--gc) 6%, transparent); }
 .sav-acc-row:hover { background: color-mix(in srgb, var(--gc, var(--accent)) 8%, transparent); }
 .sav-acc-row:active { background: color-mix(in srgb, var(--gc, var(--accent)) 14%, transparent); }
 .sav-av {
@@ -1575,7 +1595,13 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-chg[data-dir="up"] .money, .sav-chg[data-dir="down"] .money { color: var(--text-2); font-weight: 600; }
 .sav-acc-row .chev { grid-area: c; align-self: center; width: 16px; height: 16px; color: var(--text-3); transition: transform 0.2s var(--ease); }
 .sav-acc.open .sav-acc-row .chev { transform: rotate(180deg); }
-.sav-detail { background: var(--card); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; display: grid; gap: 10px; }
+.sav-detail { border-top: 1px solid var(--line); padding: 12px 8px 12px; margin: 0; display: grid; gap: 10px; }
+.sav-hdel { width: 28px; height: 28px; margin: -6px -4px -6px 0; border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer; display: inline-grid; place-items: center; vertical-align: middle; }
+.sav-hdel .ic { width: 14px; height: 14px; stroke-width: 2; }
+.sav-hdel:hover, .sav-hdel:focus-visible { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.sav-detail .sav-hist td:last-child { width: 28px; text-align: right; }
+.sav-detail .sav-hist tr > :first-child { padding-left: 0; }   /* 表格左右和上面的头像、箭头对齐 */
+.sav-detail .sav-hist tr > :last-child { padding-right: 0; }
 .sav-d-now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: var(--fs-md); color: var(--text-2); }
 .sav-d-now .sav-in { width: 11em; }
 .sav-spark { width: 100%; height: 44px; }
@@ -1609,7 +1635,7 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-goal-edit .sav-in { padding: 0 8px; }
 .sav-note { margin: 0; font-size: var(--fs-sm); color: var(--text-3); }
 .sav-actions { display: flex; justify-content: flex-end; gap: 14px; align-items: center; }
-.pill-btn { border: 0; border-radius: 99px; background: var(--accent); color: #fff; font: inherit; font-size: var(--fs-lg); font-weight: 600; padding: 8px 22px; cursor: pointer; }
+.pill-btn { border: 0; border-radius: 99px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: var(--fs-lg); font-weight: 600; padding: 8px 22px; cursor: pointer; }
 
 @media (max-width: 720px) {
   .sav-view { gap: 14px; }
@@ -1631,7 +1657,7 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
   .sav-row .sav-in:nth-of-type(1) { grid-area: amt; }
   .sav-row .sav-in:nth-of-type(2) { grid-area: rate; }
   .sav-grp { padding: 12px 14px 2px; }
-  .sav-detail { margin: 0 -4px 12px; padding: 12px 10px; }
+  .sav-detail { padding: 12px 8px; }
   .sav-detail .sav-hist th, .sav-detail .sav-hist td { padding: 8px 4px; }
   .sav-d-now .sav-in, .sav-detail .sav-add .sav-in { width: 100%; }
 }

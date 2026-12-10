@@ -285,8 +285,8 @@
         i.style.left = ((x.last - x.lo) / (x.hi - x.lo)) * 100 + "%";
         r.append(i);
         r.title = `52 周最低 ${f(x.lo)}，最高 ${f(x.hi)}`;
-        const lab = h("div", "mk-range-lab parts");
-        lab.append(h("span", null, "52 周位置"), h("span", null, `比高点低 ${f((1 - x.last / x.hi) * 100, 1)}%`));
+        const lab = h("div", "mk-range-lab"), dd = (1 - x.last / x.hi) * 100;
+        lab.append(h("span", null, "52 周区间"), h("span", null, dd < 0.05 ? "在高点" : `距高点 −${f(dd, 1)}%`));
         t.append(r, lab);
       }
       return t;
@@ -309,12 +309,13 @@
       const n = h("td");
       n.append(h("b", null, x.name));
       if (x.since && x.since > "2017") n.append(h("small", null, `${x.since.slice(0, 4)} 起`));
-      const p = h("td", "mk-pctcell");
+      const p = h("td", "mk-pctcell"), pIn = h("div");
       const bar = h("span", "mk-minibar");
       const i = h("i");
       i.style.width = (x.pe_pct ?? 0) + "%";
       bar.append(i);
-      p.append(bar, h("span", "mk-pctnum", x.pe_pct === null ? "—" : Math.round(x.pe_pct) + "%"), h("span", "mk-badge", w.word));
+      pIn.append(bar, h("span", "mk-pctnum", x.pe_pct === null ? "—" : Math.round(x.pe_pct) + "%"), h("span", "mk-badge", w.word));
+      p.append(pIn);
       tr.append(n, h("td", "num", x.pe === null ? "—" : f(x.pe, 1) + " 倍"), p, h("td", "num", x.dy === null ? "—" : f(x.dy, 2) + "%"));
       tb.append(tr);
     }

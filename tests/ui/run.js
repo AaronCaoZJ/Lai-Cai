@@ -436,6 +436,27 @@ test("离线可用：挂在 /Lai-Cai/ 下，装好缓存后断网刷新照常打
 
 // ─── 到手核对、存款 ──────────────────────────────────────────────────────────
 const fillTab = async (p, sel, v) => { await p.fill(sel, String(v)); await p.press(sel, "Tab"); await p.waitForTimeout(150); };
+test("逐月到手：本月过了发薪日才画成深色（已到手），之前是浅色的预计；年终奖按它到账那天算", async () => {
+  const cols = (p) => p.$$eval("#monthlyChart .col", (els) => Object.fromEntries(els.map((e) => [e.dataset.m, e.classList.contains("future") ? "预计" : e.querySelector(".fut") ? "部分" : "到手"])));
+  let p = await open({ now: "2026-12-05T15:00:00" });   // 发薪日 10 号，还没到
+  let c = await cols(p);
+  assert.equal(c["11"], "到手"); assert.equal(c["12"], "预计", "12 月还没发薪，应该是浅色");
+  await p.hover('#monthlyChart .hit[data-m="12"]');
+  assert.match(await p.locator("#tooltip h4").innerText(), /12 月 · 本月 · 预计/);
+  await close(p);
+  p = await open({ now: "2026-12-10T15:00:00" });       // 发薪日当天：工资和第 13 薪都到了
+  c = await cols(p);
+  assert.equal(c["12"], "到手");
+  await close(p);
+  // 次年年初发：第 13 薪 1 月 10 日跟工资一起到，年终奖春节前（2027-01-30）才到 → 1 月这根只有年终奖那段还是浅色
+  p = await open({ now: "2027-01-15T15:00:00", profiles: [{ id: "a", name: "x", bonus_next_year: true, fixed_month: 1, perf_month: "cny" }] });
+  c = await cols(p);
+  assert.equal(c["1"], "部分");
+  await p.hover('#monthlyChart .hit[data-m="1"]');
+  assert.match(await p.locator("#tooltip h4").innerText(), /1 月 · 本月 · 一次性收入还没到账/);
+  noErrors(p); await close(p);
+});
+
 test("到手核对：在逐月到手图下面的「实到」一行填，填过的数和差额一直显示；明细逐项对、原因和备注也一直显示；以后的月份不能填；新加坡按新元", async () => {
   let p = await open({ now: "2026-12-10T15:00:00" });
   assert.match(await text(p, "actNotes"), /点「实到」的格子/);
