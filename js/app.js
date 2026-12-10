@@ -56,6 +56,8 @@
   // 欠款（信用卡、贷款，或者余额填成负数的）单独算负债
   const SAV_KINDS = { current: "活钱", fixed: "定期", wealth: "理财", invest: "股票和基金", other: "其他", debt: "欠款" };
   const SAV_OLD_KINDS = { mmf: "invest", lent: "other" };   // 以前的「货币基金」归到股票和基金，「借出 / 应收」归到其他
+  // 分类第 2 版（kv: 2）以前选了「理财」的账户，一次性挪到股票和基金；之后再选「理财」就留在理财
+  const SAV_KV = 2;
   const SAV_GROUPS = [
     { key: "current", name: "活钱", kinds: ["current"], color: "var(--s-tax)" },
     { key: "fixed", name: "定期", kinds: ["fixed"], color: "var(--s-net)" },
@@ -115,7 +117,9 @@
     const legacy = {};
     for (const [k, v] of Object.entries(o.history && typeof o.history === "object" ? o.history : {})) if (okM(k) && n(v) !== null) legacy[k] = n(v);
     const legacyLast = Object.keys(legacy).filter((k) => k <= cm).sort().pop();
+    const oldKinds = !(Number(o.kv) >= SAV_KV);
     const accounts = (Array.isArray(o.accounts) ? o.accounts : []).filter((a) => a && typeof a === "object").slice(0, 50).map((a) => {
+      const kind = oldKinds && a.kind === "wealth" ? "invest" : SAV_KINDS[a.kind] ? a.kind : SAV_OLD_KINDS[a.kind] || "other";
       const history = {};
       for (const [k, v] of Object.entries(a.history && typeof a.history === "object" ? a.history : {})) if (okM(k) && k <= cm && n(v) !== null) history[k] = n(v);
       let amount = n(a.amount) || 0;
@@ -128,7 +132,7 @@
       }
       return {
         id: String(a.id || "").slice(0, 20) || Math.random().toString(36).slice(2, 9),
-        name: String(a.name || "账户").slice(0, 30), kind: SAV_KINDS[a.kind] ? a.kind : SAV_OLD_KINDS[a.kind] || "other", cur: a.cur === "SGD" ? "SGD" : "CNY",
+        name: String(a.name || "账户").slice(0, 30), kind, cur: a.cur === "SGD" ? "SGD" : "CNY",
         amount, rate: n(a.rate), history,
       };
     });
@@ -138,7 +142,7 @@
     const g = o.goal && typeof o.goal === "object" ? o.goal : {};
     const goal = n(g.amount) > 0 ? { amount: n(g.amount), date: okM(g.date || "") ? g.date : "" } : null;
     const updated = /^\d{4}-\d\d-\d\d$/.test(o.updated || "") ? o.updated : "";
-    return { base: o.base === "SGD" ? "SGD" : "CNY", accounts, history, goal, plan: n(o.plan) > 0 ? n(o.plan) : null, updated };
+    return { base: o.base === "SGD" ? "SGD" : "CNY", kv: SAV_KV, accounts, history, goal, plan: n(o.plan) > 0 ? n(o.plan) : null, updated };
   }
   let store = loadStore();
   const activeProfile = () => store.profiles.find((p) => p.id === store.active);
@@ -1146,6 +1150,7 @@
       : !years.includes(y) ? `${y} 年的${sg ? "公共假期" : "放假安排"}还没公布，先按「工作日」设置算。` : "";
     note.hidden = !note.textContent;
 
+    let withOther = false;
     let html = ["一", "二", "三", "四", "五", "六", "日"].map((w, i) => `<div class="cal-wd${i >= 5 ? " we" : ""}" aria-hidden="true">${w}</div>`).join("");
     for (let i = 0; i < 42; i++) {
       const d = addDays(start, i), k = ymd(d), inMonth = d.getMonth() === m - 1, info = dayInfo(d, s), diff = dayDiff(today, d);
@@ -1169,8 +1174,10 @@
         `${done ? " data-done" : ""}${inMonth ? "" : " data-out"} title="${label}"${tap ? ` aria-label="${label}"` : ""}>` +
         `<span class="cal-n">${d.getDate()}</span>${badge ? `<span class="cal-badge ${cls}">${badge}</span>` : ""}` +
         `<span class="cal-sub ${cls}">${sub}</span>${oh ? `<span class="cal-o">${otherTag} · ${oh.name}</span>` : ""}</${tag}>`;
+      if (oh && inMonth) withOther = true;
     }
     $("calGrid").innerHTML = html;
+    $("calGrid").classList.toggle("with-other", withOther);
 
     // 本周
     $("calWeek").innerHTML = st.week.map(({ d, info, diff, done }) => {

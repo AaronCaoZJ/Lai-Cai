@@ -1212,15 +1212,20 @@ tr[data-level="high"] .mk-minibar i { background: var(--hot); }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .cal-wd { text-align: center; font-size: var(--fs-sm); color: var(--text-2); padding: 0 0 4px; }
 .cal-wd.we { color: var(--text-3); }
+/* 日期数字在格子正中（略往上一点），「补班」「发薪」这些小字贴着底边；一行里的数字都对齐 */
 .cal-day {
   position: relative; height: 60px; min-width: 0; border: 0; border-radius: 12px; background: transparent; color: var(--text);
-  padding: 7px 3px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; text-align: center;
+  padding: 0 3px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; font: inherit; text-align: center;
 }
 button.cal-day { cursor: pointer; transition: box-shadow 0.15s var(--ease); }
 button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 .cal-n { font-family: var(--font-num); font-size: var(--fs-lg); font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.cal-sub, .cal-o { font-size: var(--fs-xs); line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
-.cal-o { font-size: var(--fs-2xs); color: var(--text-3); }
+.cal-sub, .cal-o { position: absolute; left: 2px; right: 2px; bottom: 5px; font-size: var(--fs-xs); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.cal-o { bottom: 4px; font-size: var(--fs-2xs); color: var(--text-3); }
+.cal-sub:empty { display: none; }
+/* 这个月有另一边的假期：格子高一点，底下放两行小字 */
+.cal-grid.with-other .cal-day { height: 72px; padding-bottom: 16px; }
+.cal-grid.with-other .cal-sub { bottom: 17px; }
 .cal-badge { position: absolute; top: 4px; right: 6px; font-size: var(--fs-2xs); font-weight: 700; line-height: 1; }
 .cal-day[data-kind="rest"] .cal-n { color: var(--text-3); font-weight: 500; }
 .cal-day[data-kind="work"][data-done] { background: color-mix(in srgb, var(--s-net) 13%, transparent); }
@@ -1303,10 +1308,12 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 }
 @media (max-width: 520px) {
   .cal-grid { gap: 3px; }
-  .cal-day { height: 54px; padding: 6px 1px 3px; border-radius: 10px; }
+  .cal-day, .cal-grid.with-other .cal-day { height: 54px; padding: 0 1px 6px; border-radius: 10px; }
+  .cal-grid.with-other .cal-sub { bottom: 4px; }
+  .cal-sub { bottom: 4px; left: 1px; right: 1px; }
   .cal-n { font-size: var(--fs-lg); }
   .cal-sub { font-size: var(--fs-2xs); }
-  .cal-o { position: absolute; top: 6px; left: 6px; width: 5px; height: 5px; padding: 0; border-radius: 50%; background: var(--text-3); font-size: 0; }
+  .cal-o { position: absolute; top: 6px; left: 6px; right: auto; bottom: auto; width: 5px; height: 5px; padding: 0; border-radius: 50%; background: var(--text-3); font-size: 0; }
   .cal-badge { top: 3px; right: 3px; font-size: var(--fs-2xs); }
   .cal-week .g { width: 32px; height: 32px; }
 }

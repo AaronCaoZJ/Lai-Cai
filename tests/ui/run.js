@@ -625,17 +625,21 @@ test("存款：分类、负债和应收；变化卡每一类多了少了；资�
   noErrors(p); await close(p);
 });
 
-test("存款：旧的分类自动归到新的四类（货币基金 → 股票和基金，借出去的 → 其他）", async () => {
+test("存款：旧的分类自动归到新的四类（货币基金、以前选的理财 → 股票和基金，借出去的 → 其他）；之后再选理财就留在理财", async () => {
   const p = await open({ now: "2026-12-10T15:00:00", hash: "#savings", savings: { base: "CNY", accounts: [
     { id: "a", name: "余额宝", kind: "mmf", cur: "CNY", history: { "2026-12": 20000 } },
     { id: "b", name: "借给小王", kind: "lent", cur: "CNY", history: { "2026-12": 5000 } },
     { id: "c", name: "银行理财", kind: "wealth", cur: "CNY", history: { "2026-12": 30000 } },
   ] } });
-  assert.equal(await text(p, "savCats"), "理财 55% ¥30,000 1 个账户 股票和基金 36% ¥20,000 1 个账户 其他 9.1% ¥5,000 1 个账户");
+  assert.equal(await text(p, "savCats"), "股票和基金 91% ¥50,000 2 个账户 其他 9.1% ¥5,000 1 个账户");
   await p.click("#savEditBtn");
-  const kinds = await p.locator('.sav-row [data-f=kind]').evaluateAll((xs) => xs.map((x) => x.value));
-  assert.deepEqual(kinds, ["invest", "other", "wealth"]);
+  const kinds = await p.locator(".sav-row [data-f=kind]").evaluateAll((xs) => xs.map((x) => x.value));
+  assert.deepEqual(kinds, ["invest", "other", "invest"]);
   assert.deepEqual(await p.locator('.sav-row[data-i="0"] [data-f=kind] option').allInnerTexts(), ["活钱", "定期", "理财", "股票和基金", "其他", "欠款"]);
+  await p.selectOption('.sav-row[data-i="2"] [data-f=kind]', "wealth");   // 迁移只做一次：现在选理财，刷新后还是理财
+  await p.click("#savSave");
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal(await text(p, "savCats"), "理财 55% ¥30,000 1 个账户 股票和基金 36% ¥20,000 1 个账户 其他 9.1% ¥5,000 1 个账户");
   noErrors(p); await close(p);
 });
 
@@ -676,7 +680,16 @@ test("排版：手机上设置的名字、「A · B」短句、标签都一行�
   for (const hash of ["#income", "#savings", "#market"]) {
     const p = await open({ now: "2026-12-10T15:05:39", vp: { width: 390, height: 844 }, profiles, prefs: { modules: { flow: true, years: true, details: true } }, savings, hash });
     await p.waitForTimeout(300);
-    if (hash === "#income") await p.click("#settingsBtn");
+    if (hash === "#income") {
+      // 日历：日期数字在格子中间，一行里的数字对齐
+      const cells = await p.evaluate(() => [...document.querySelectorAll("#calGrid .cal-day")].map((c) => {
+        const n = c.querySelector(".cal-n").getBoundingClientRect(), r = c.getBoundingClientRect();
+        return { top: Math.round(n.top - r.top), bottom: Math.round(r.bottom - n.bottom), row: Math.round(r.top) };
+      }));
+      for (const c of cells) assert.ok(Math.abs(c.top - c.bottom) <= 8, `日历数字没有居中：上 ${c.top}，下 ${c.bottom}`);
+      assert.equal(new Set(cells.map((c) => c.top)).size, 1, "日历数字没对齐");
+      await p.click("#settingsBtn");
+    }
     assert.deepEqual(await check(short)(p), [], hash);
     noErrors(p); await close(p);
   }
