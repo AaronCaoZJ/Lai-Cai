@@ -632,6 +632,8 @@ details > summary:hover .chev-btn { background: var(--fill); color: var(--text);
 .row { flex-wrap: wrap; row-gap: 0; }
 .row-label { font-size: var(--fs-lg); flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-hint { order: 3; flex: 0 0 100%; font-size: var(--fs-sm); color: var(--text-3); line-height: 1.35; margin: -6px 0 6px; }
+/* 开关、选项按钮比一行字高：说明文字排在它下面，不往上挤，免得压到控件 */
+.row.tall .row-hint { margin-top: 0; }
 .row-hint[hidden] { display: none; }
 .row.stack .row-hint { margin: -4px 0 0; }
 .row.stack .row-label { flex: none; }

@@ -97,7 +97,7 @@ test("状态：上班前、午休、上班、下班、周末、晚饭", async ()
   noErrors(p); await close(p);
 });
 
-test("晚饭和加班：合同下班后算加班，时薪摊薄；时间轴标出加班段，刻度文字不叠；打开开关自动填加班到", async () => {
+test("晚饭和加班：合同下班后算加班，时薪摊薄；时间轴标出加班段，刻度文字不叠；打开晚饭休息自动填加班到", async () => {
   const OT = { id: "a", name: "加班", work_end: "18:30", dinner: true, dinner_start: "18:00", dinner_end: "19:00", ot_end: "21:00" };
   let p = await open({ now: "2026-12-02T17:00:00", profiles: [OT] });
   let s = await p.evaluate(() => { const s = LaiCai.snapshot(); return { label: s.label, ot: s.ot, cd: s.cdSec, total: s.sch.total / 3600, base: s.sch.base / 3600 }; });
@@ -143,6 +143,27 @@ test("晚饭和加班：合同下班后算加班，时薪摊薄；时间轴标�
   await p.fill("#f_ot_end", "");                        // 清掉：晚饭有一半在下班后，提示只扣到 18:30
   assert.match(await text(p, "sheetBody"), /下班以后那段不算，只扣到 18:30/);
   assert.equal(await p.evaluate(() => LaiCai.model.sch.total / 3600), 7);
+  // 晚饭休息和加班各管各的：关掉晚饭，「加班到」还在，照样算加班
+  await p.click('.row[data-key="dinner"] .switch');
+  assert.equal(await p.isVisible("#f_ot_end"), true);
+  assert.equal(await p.isVisible("#f_dinner_start"), false);
+  await p.fill("#f_ot_end", "20:30");
+  assert.equal(await p.evaluate(() => LaiCai.model.sch.total / 3600), 9.5);   // 9:30–20:30 扣午休 1.5 h
+  // 设置里的说明文字不压在开关、选项按钮下面
+  const ov = await p.evaluate(() => [...document.querySelectorAll("#sheetBody .row.tall")].filter((r) => r.offsetParent).some((r) => {
+    const h = r.querySelector(".row-hint:not([hidden])"), c = r.querySelector(".row-ctl");
+    if (!h || !c) return false;
+    const a = h.getBoundingClientRect(), b = c.getBoundingClientRect();
+    return a.right > b.left + 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
+  }));
+  assert.equal(ov, false, "说明文字和控件重叠");
+  noErrors(p); await close(p);
+  // 旧档案：晚饭关着时留下的「加班到」以前不起作用，迁过来清掉，算法不变
+  p = await open({ now: "2026-12-02T15:00:00", profiles: [{ id: "a", name: "旧", dinner: false, ot_end: "21:00" }] });
+  assert.equal(await p.evaluate(() => LaiCai.model.sch.total / 3600), 7.5);
+  await close(p);
+  p = await open({ now: "2026-12-02T15:00:00", profiles: [{ id: "a", name: "新", dinner: false, ot_end: "21:00", ot_v: 2 }] });
+  assert.equal(await p.evaluate(() => LaiCai.model.sch.total / 3600), 10);
   noErrors(p); await close(p);
 });
 

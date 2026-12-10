@@ -48,7 +48,9 @@
     stock: 0, stock_multiple: 1, stock_cost: 0, stock_start: "", stock_grants: "", stock_deferred: false,
     holidays: true,                                  // 中国大陆档案按国务院放假安排（含调休上班）
     work_start: "09:30", work_end: "18:30", lunch_start: "12:00", lunch_end: "13:30",
-    dinner: false, dinner_start: "18:00", dinner_end: "19:00", ot_end: "",
+    dinner: false, dinner_start: "18:00", dinner_end: "19:00",   // 晚饭休息：和午休一样不计薪
+    ot_end: "",                                      // 加班到几点：空 = 不加班
+    ot_v: 2,                                         // 第 2 版起「加班到」不再跟着晚饭开关（迁移见 upgradeProfile）
     workdays: [1, 2, 3, 4, 5], day_basis: "actual",
     annual_leave: 0,                                 // 每年几天年假：日历上算还剩几天；0 = 不统计
     leave_unpaid: ["personal"],                      // 哪几种请假扣工资（按日薪扣，算进那个月的应发和到手）；默认只扣事假
@@ -89,6 +91,11 @@
   let syncTimer = null, syncStatus = "";
   const storeKey = () => (session ? ACCOUNT_KEY : STORE_KEY);
 
+  // 以前「加班到」只在打开「晚饭和加班」时才算；现在单独算。晚饭关着时留下的「加班到」原来不起作用，迁过来时清掉，算法不变
+  function upgradeProfile(p) {
+    if (!p || typeof p !== "object" || Number(p.ot_v) >= 2) return p;
+    return Object.assign({}, p, { ot_v: 2 }, p.dinner ? {} : { ot_end: "" });
+  }
   function loadStore() {
     let st = readJSON(storeKey());
     if (!st || !Array.isArray(st.profiles) || !st.profiles.length) {
@@ -101,7 +108,7 @@
       if (!st.prefs.palette || st.prefs.palette === "apple") st.prefs.palette = "monet";
       st.prefs.palette_v2 = true;
     }
-    st.profiles = st.profiles.map((p) => Object.assign({}, DEFAULTS, p, { id: p.id || newId(), name: String(p.name || "未命名") }));
+    st.profiles = st.profiles.map((p) => Object.assign({}, DEFAULTS, upgradeProfile(p), { id: p.id || newId(), name: String(p.name || "未命名") }));
     if (!st.profiles.some((p) => p.id === st.active)) st.active = st.profiles[0].id;
     st.savings = cleanSavings(st.savings);
     return st;
@@ -364,11 +371,11 @@
   }
 
   // 一天的上班时段：上下班时间，减去不计薪的休息（午休，可选晚饭），休息超出上班时段的部分不算，重叠的合并。
-  // 打开「晚饭和加班」并填了「加班到」，一天就延到加班结束：off = 合同上的下班，en = 实际收工。
+  // 填了「加班到」，一天就延到加班结束：off = 合同上的下班，en = 实际收工。
   // 月薪不变，多出来的时间只会把时薪摊薄；base = 不加班时一天计薪多久（晚饭整段落在上下班之间才扣）
   function schedule(s) {
     const st = hm(s.work_start), off = hm(s.work_end);
-    const en = s.dinner && s.ot_end ? Math.max(off, hm(s.ot_end)) : off;
+    const en = s.ot_end ? Math.max(off, hm(s.ot_end)) : off;
     const raw = [["午休", s.lunch_start, s.lunch_end]];
     if (s.dinner) raw.push(["晚饭", s.dinner_start, s.dinner_end]);
     const breaks = [];
@@ -382,7 +389,7 @@
     const total = en - st - breaks.reduce((t, x) => t + x.b - x.a, 0);
     let base = total;
     if (en > off) {
-      const dinIn = hm(s.dinner_start) >= st && hm(s.dinner_end) <= off;
+      const dinIn = !!s.dinner && hm(s.dinner_start) >= st && hm(s.dinner_end) <= off;
       base = schedule(Object.assign({}, s, { ot_end: "", dinner: dinIn })).total;
     }
     return { st, en, off, breaks, total, base };
@@ -2596,7 +2603,7 @@
     const data = await SYNC.decrypt(session.key, body.data, body.iv);
     if (!data || !Array.isArray(data.profiles) || !data.profiles.length) return false;
     const prefs = pick(state, PREF_KEYS);
-    store.profiles = data.profiles.map((p) => Object.assign({}, DEFAULTS, p, { id: p.id || newId(), name: String(p.name || "未命名") }));
+    store.profiles = data.profiles.map((p) => Object.assign({}, DEFAULTS, upgradeProfile(p), { id: p.id || newId(), name: String(p.name || "未命名") }));
     store.active = store.profiles.some((p) => p.id === data.active) ? data.active : store.profiles[0].id;
     if ("savings" in data) store.savings = cleanSavings(data.savings);     // 旧版本页面传上来的没有这一项：保留本机的
     session.updated = body.updated;
@@ -2701,7 +2708,7 @@
     if (!familyFetchedAt) return syncFamily(true);          // 还没取过对方的公钥：先取，再传（否则传上去的对方解不开）
     try {
       const profile = pick(activeProfile(), PROFILE_KEYS.filter((k) => k !== "payslips"));   // 工资条记录不给对方
-      const M = buildModel(Object.assign({}, DEFAULTS, profile), now());      // 和对方那边的算法一样：默认值 + 档案
+      const M = buildModel(Object.assign({}, DEFAULTS, upgradeProfile(profile)), now());      // 和对方那边的算法一样：默认值 + 档案
       const check = M.err ? null : { year: M.year, net: checkOf(M, M.year) };
       const sending = peersKey(), to = {};
       for (const [u, pub] of Object.entries(peers)) {
@@ -2747,7 +2754,7 @@
         if (!mine || mine.pub !== s.pair.pub) { list.push({ user: x.user, error: "等对方的页面拿到你的钥匙（对方打开一次页面就好）" }); continue; }
         try {
           const d = await SYNC.decrypt(await SYNC.pairKey(s.pair, s.user, x.user, r.pub), mine.d, mine.iv);
-          list.push({ user: x.user, profile: Object.assign({}, DEFAULTS, d.profile), updated: x.updated, check: d.check || null });
+          list.push({ user: x.user, profile: Object.assign({}, DEFAULTS, upgradeProfile(d.profile)), updated: x.updated, check: d.check || null });
         } catch (e) {
           list.push({ user: x.user, error: "解不开对方的数据，等对方打开一次页面" });
         }
@@ -2948,7 +2955,7 @@
     ] },
     { group: "发放时间", items: [
       { key: "pay_day", label: "每月发薪日", hint: "工资到账那天；月底发填 31", type: "number", suffix: "日", min: 1, max: 31 },
-      { key: "pay_month", label: "那天发的是", hint: "比如 1 月 10 号发 12 月的工资，选「上个月的」", type: "segmented", options: [["next", "上个月的"], ["this", "当月的"]] },
+      { key: "pay_month", label: "那天发的是", hint: "如 1 月发的是 12 月的", type: "segmented", options: [["next", "上个月的"], ["this", "当月的"]] },
       { key: "bonus_next_year", label: "年终什么时候发", hint: "次年年初发的，算进次年的收入和个税", type: "segmented", options: [["false", "当年年底"], ["true", "次年年初"]], show: hasLumpSetting },
       { key: "fixed_month", label: "第 13 薪在几月发", type: "select", options: MONTH_OPTS, show: (s) => isCN(s) && num(s.months) > 12 },
       { key: "perf_month", label: "年终奖在几月发", type: "select", options: [["", "同第 13 薪"], ...MONTH_OPTS, ["cny", "次年春节前"]], show: (s) => isCN(s) && num(s.perf) > 0 },
@@ -2975,10 +2982,10 @@
       { key: "work_end", label: "下班", type: "time" },
       { key: "lunch_start", label: "午休开始", type: "time" },
       { key: "lunch_end", label: "午休结束", hint: "休息时间不计薪；不午休就设成一样", type: "time" },
-      { key: "dinner", label: "晚饭和加班", hint: "晚饭这段不计薪；月薪不变，加班只会把时薪摊薄", type: "toggle" },
+      { key: "dinner", label: "晚饭休息", hint: "和午休一样，这段不计薪", type: "toggle" },
       { key: "dinner_start", label: "晚饭开始", type: "time", show: (s) => !!s.dinner },
       { key: "dinner_end", label: "晚饭结束", hint: (s) => dinnerHint(s), type: "time", show: (s) => !!s.dinner },
-      { key: "ot_end", label: "加班到", hint: (s) => otHint(s), type: "time", show: (s) => !!s.dinner },
+      { key: "ot_end", label: "加班到", hint: (s) => otHint(s), type: "time" },
       { key: "workdays", label: "工作日", type: "chips", options: () => [1, 2, 3, 4, 5, 6, 0].map((d) => [d, WEEK[d], `周${WEEK[d]}`]) },
       { key: "holidays", label: (s) => (isSG(s) ? "按公共假期放假" : "按法定节假日放假"), type: "toggle",
         hint: (s) => (isSG(s) ? `含 ${SG_HOLIDAY_YEARS.join("、")} 年新加坡公共假期，逢周日次日补假` : `含 ${HOLIDAY_YEARS.join("、")} 年国务院放假安排和调休`) },
@@ -2995,7 +3002,7 @@
 
   // 「加班到」「晚饭」两行下面的小字：算出来的加班时长，或者时间没对上的提醒
   function otHint(s) {
-    if (!s.ot_end) return "空 = 不加班，到「下班」就走";
+    if (!s.ot_end) return "空 = 不加班；月薪不变，加班只会把时薪摊薄";
     const sch = schedule(s);
     if (!(sch.en > sch.off)) return `比「下班」${s.work_end} 晚才算加班`;
     const more = (sch.total - sch.base) / 3600;
@@ -3023,7 +3030,7 @@
     FIELDS.forEach((g, gi) => {
       h += `<div class="sheet-group" data-g="${gi}"><div class="group-title">${g.group}</div><div class="group">`;
       for (const f of g.items) {
-        h += `<div class="row${f.type === "palette" || f.stack ? " stack" : ""}" data-key="${f.key}"><label class="row-label" for="f_${f.key}">${val(f.label)}</label><div class="row-ctl">`;
+        h += `<div class="row${f.type === "palette" || f.stack ? " stack" : f.type === "toggle" || f.type === "segmented" ? " tall" : ""}" data-key="${f.key}"><label class="row-label" for="f_${f.key}">${val(f.label)}</label><div class="row-ctl">`;
         if (f.type === "number") {
           h += `<input id="f_${f.key}" type="number" inputmode="decimal" data-key="${f.key}"${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""} step="any">` +
             (f.suffix ? `<span class="suffix">${f.suffix}</span>` : "");
