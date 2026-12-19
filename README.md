@@ -2,7 +2,9 @@
 
 上班赚钱实时看板：按秒累计当天收入，附带存款记账和市场数据解读。纯静态页面，没有构建步骤，可以离线使用。
 
-在线地址：**https://caozhijun.top/Lai-Cai/**　[![测试](https://github.com/AaronCaoZJ/Lai-Cai/actions/workflows/test.yml/badge.svg)](https://github.com/AaronCaoZJ/Lai-Cai/actions/workflows/test.yml)
+在线地址：**[caozhijun.top/Lai-Cai](https://caozhijun.top/Lai-Cai/)**
+
+[![测试](https://github.com/AaronCaoZJ/Lai-Cai/actions/workflows/test.yml/badge.svg)](https://github.com/AaronCaoZJ/Lai-Cai/actions/workflows/test.yml)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/income-dark.webp">
