@@ -474,8 +474,10 @@ test("动效：切换页面时屏幕里的几块从模糊里依次浮现（和 c
     }
     assert.equal(f.top, 0, "顶栏不动");
   }
-  await p.waitForTimeout(1300);
-  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#page > *")].filter((c) => c.getAnimations().length || getComputedStyle(c).filter !== "none").length), 0, "放完不留滤镜");
+  // 最后一块 6 × 90ms 后开始、放 650ms；机器忙时开始得晚，多等一会儿
+  await p.waitForFunction(() => !document.getAnimations().some((a) => !(a instanceof CSSTransition || a instanceof CSSAnimation) && a.playState === "running"), null, { timeout: 5000 });
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#page > *")].filter((c) => c.getAnimations().some((a) => !(a instanceof CSSTransition || a instanceof CSSAnimation)) || getComputedStyle(c).filter !== "none")
+    .map((c) => `${c.id || c.className} ${getComputedStyle(c).filter}`)), [], "放完不留滤镜");
   noErrors(p); await close(p);
 });
 
@@ -849,8 +851,11 @@ test("用词统一：「到手」是打到卡上的钱（不含公积金、股�
   const rate = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return ((x.total_tax + x.si_personal) / x.package * 100).toFixed(1) + "%"; });
   const taxOnly = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return (x.total_tax / x.package * 100).toFixed(1) + "%"; });
   assert.notEqual(rate, taxOnly, "不只算个税");
-  assert.match(await p.locator("#tTaxRate").getAttribute("title"), /五险一金个人部分/);
-  assert.equal(await text(p, "tTaxRate"), `综合 ${rate}`);
+  // 放在「钱去哪了」的最后一行，个税卡片上不再有
+  const sum = p.locator("#flowList li.flow-sum");
+  assert.match(await sum.getAttribute("title"), /五险一金个人部分/);
+  assert.match((await sum.innerText()).replace(/\s+/g, " "), new RegExp(`综合税率 .*到手以外扣掉的.* ${rate}$`));
+  assert.equal(await p.locator("#tTaxRate").count(), 0);
   assert.ok((await p.locator("#yearsTable tr.current").innerText()).includes(rate));
   assert.match(await p.locator("#yearsTable tr.total").innerText(), /\d+\.\d%/);
   const row = await p.locator("#yearsTable tr.current").innerText();

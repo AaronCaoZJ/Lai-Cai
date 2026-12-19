@@ -498,13 +498,6 @@ body.private .mode-pop .mv, body.private .mode-pop .md b { filter: blur(8px); }
 .events { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tile, .event { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; min-width: 0; }
 .tile { position: relative; }
-/* 卡片右上角的小标签：「今年已缴个税」的综合税率 */
-.tile-badge { position: absolute; top: 16px; right: 16px; font-size: var(--fs-sm); font-weight: 600; color: var(--s-tax); background: color-mix(in srgb, var(--s-tax) 12%, transparent);
-  border-radius: 99px; padding: 2px 8px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: help; }
-@media (max-width: 720px) {   /* 手机上卡片窄，放在小字下面，不压住标题 */
-  .tile-badge { position: static; display: inline-block; margin-top: 8px; }
-  .tile-badge[hidden] { display: none; }
-}
 .tile-label, .ev-label { font-size: var(--fs-md); color: var(--text-2); font-weight: 500; }
 .tile-value { font-family: var(--font-num); font-size: var(--fs-num-m); font-weight: 600; letter-spacing: -0.02em; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile-value small { font-size: 0.6em; color: var(--text-2); font-weight: 500; margin-right: 2px; }
@@ -563,7 +556,12 @@ body.private .mode-pop .mv, body.private .mode-pop .md b { filter: blur(8px); }
 .flow-list li:last-child { border-bottom: 0; }
 .flow-list .sw { width: 10px; height: 10px; border-radius: 3px; }
 .flow-list .v { font-weight: 600; font-variant-numeric: tabular-nums; }
-.flow-list .p { color: var(--text-3); font-size: var(--fs-sm); width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.flow-list .p { color: var(--text-3); font-size: var(--fs-sm); min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+/* 最后一行：到手以外扣掉的合计 = 综合税率，百分比加粗 */
+.flow-list li.flow-sum { padding-top: 9px; cursor: help; }
+.flow-sum .n b { font-weight: 600; }
+.flow-sum .n small { display: block; margin-top: 1px; font-size: var(--fs-xs); color: var(--text-3); line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.flow-sum .p { color: var(--text); font-size: var(--fs-md); font-weight: 600; }
 .flow-extra { margin-top: 14px; display: grid; gap: 8px; }
 .flow-card:not(.mod-collapsed) { display: flex; flex-direction: column; }
 .flow-card .flow-extra { margin-top: auto; padding-top: 14px; }

@@ -1103,21 +1103,11 @@
 
   // 综合税率：到手以外被扣掉的全部——个税（工资、年终、股票）加五险一金个人缴的（社保、医保、公积金）——占税前总包
   // （工资 + 年终 + 股票归属）几成。股票税后那部分是自己的钱，不算扣掉的。
-  // 「今年已缴个税」右上角、逐年推算表里的「综合税率」、明细里的要点都用这一个
+  // 「钱去哪了」最后一行、逐年推算表里的「综合税率」、明细里的要点都用这一个
   const deductRate = (tax, si, pkg) => (pkg > 0.5 ? (tax + si) / pkg : null);
   const deductHint = (stock) => `综合税率：到手以外扣掉的全部，即（全年个税 + 五险一金个人部分）÷ 税前总包。个税算${stock ? "工资、年终和股票" : "工资和年终"}，五险一金是社保、医保、公积金个人缴的，税前总包是${stock ? "工资 + 年终 + 股票归属" : "工资 + 年终"}`;
-  function renderTaxRate(r) {
-    const el = $("tTaxRate"), ok = !model.sg && !!r && r.package > 0;
-    el.hidden = !ok;
-    if (!ok) return;
-    const stock = r.has_stock || r.stock_tax > 0.5, v = pct(deductRate(r.total_tax, r.si_personal, r.package));
-    setText(el, `综合 ${v}`);
-    el.setAttribute("aria-label", `综合税率 ${v}`);
-    el.title = `${deductHint(stock)}，按全年预计算`;
-  }
   function renderTiles(snap) {
-    if (model.sg) { renderTaxRate(null); return renderSgTiles(snap); }
-    { const rr = snap.res && snap.res.r; renderTaxRate(model.preview || !rr ? (model.yearRes(model.year) || {}).r : rr); }
+    if (model.sg) return renderSgTiles(snap);
     tileLabels("今年已缴个税", "公积金账户 · 今年");
     const mode = state.mode;
     const r = snap.res && snap.res.r;
@@ -2567,11 +2557,16 @@
     setHTML($("flowSub"), `${y} 年 · ${r.cfg.name_cn} · ${period}`);
     setHTML($("flowHero"), `税前现金 ${yuan(total)}，到手 ${pct(r.cash_net / total)}<b>${yuan(r.cash_net)}</b>`);
     setHTML($("flowBar"), items.map(([n, v, c]) => `<i title="${n} ${fmt0(v)}" style="flex-grow:${Math.max(0, v)};background:${c}"></i>`).join(""));
+    // 最后一行合计到手以外扣掉的：就是综合税率。有股票时把股票个税也算上，按含股票归属的税前总包算（和逐年推算同一个数）
+    const stock = r.has_stock || r.stock_tax > 0.5, cut = r.total_tax + r.si_personal, rate = deductRate(r.total_tax, r.si_personal, r.package);
+    const sumNote = stock ? `到手以外扣掉的合计，含股票个税；按税前总包 ${fmt0(r.package)}（含股票）算` : "到手以外扣掉的合计";
     setHTML($("flowList"), items.map(([n, v, c]) =>
-      `<li><span class="sw" style="background:${c}"></span><span>${n}</span><span class="v">${fmt0(v)}</span><span class="p">${pct(v / total)}</span></li>`).join(""));
+      `<li><span class="sw" style="background:${c}"></span><span>${n}</span><span class="v">${fmt0(v)}</span><span class="p">${pct(v / total)}</span></li>`).join("") +
+      (rate == null ? "" : `<li class="flow-sum" title="${deductHint(stock)}，按全年预计算"><span></span><span class="n"><b>综合税率</b><small>${sumNote}</small></span>` +
+        `<span class="v">${fmt0(cut)}</span><span class="p">${pct(rate)}</span></li>`));
     let extra = `<div class="xrow"><span>公司另缴公积金，也进你的账户</span><b>+${fmt0(r.si.housing_er * r.n)}</b></div>`;
     if (r.has_stock) {
-      extra += `<div class="xrow"><span>股票归属 ${fmt0(r.vest)}，${r.stock.name}</span><b>税后 ${fmt0(r.stock_net)}</b></div>`;
+      extra += `<div class="xrow"><span>股票归属 ${fmt0(r.vest)}，${r.stock.name}${r.stock_tax > 0.5 ? `，个税 ${fmt0(r.stock_tax)}` : ""}</span><b>税后 ${fmt0(r.stock_net)}</b></div>`;
     }
     extra += `<div class="xrow"><span>全包（到手 + 公积金${r.has_stock ? " + 股票" : ""}）</span><b>${yuan(r.total_net)}</b></div>`;
     setHTML($("flowExtra"), extra);
