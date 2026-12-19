@@ -291,12 +291,12 @@ LAICAI_USERS = "Aaron, friend"
     assert.ok(await A.locator("#savFlow .sf-fam").count() >= 1, "分流图里有家人的条纹");
     assert.match(await A.locator("#savFlow .sf-m").textContent(), /总资产（含家人） ¥89,888/);
     assert.match(await A.locator("#savFlowFam").innerText(), /条纹是 friend 共享的账户/);
-    await A.click('#savDim [data-dim="acc"]');
-    assert.equal(await A.locator("#savFlow .sf-fam").count(), 1, "账户视角：朋友的那个账户是条纹");
-    const fni = await A.locator("#savFlow .sf-fam").getAttribute("data-ni");
-    await A.hover(`#savFlow .sf-hit[data-ni="${fni}"]`);
+    await A.click("#savBigBtn");
+    assert.equal(await A.locator("#savFlowBig .sf-fam[data-ni]").count(), 1, "大图里朋友的那个账户是条纹");
+    const fni = await A.locator("#savFlowBig .sf-fam[data-ni]").getAttribute("data-ni");
+    await A.hover(`#savFlowBig .sf-hit[data-ni="${fni}"]`);
     assert.match((await A.locator("#tooltip").innerText()).replace(/\s+/g, " "), /^银行卡 是谁的 friend 类别 活钱 余额 ¥1,000 占总资产/);
-    await A.mouse.move(5, 5);
+    await A.click("#savBigClose");
     // 目标：自己的（还没设）下面接着朋友的
     assert.match((await A.locator("#savGoal").innerText()).replace(/\s+/g, " "), /还没设目标.*friend 的目标 ¥50,000 · 2027 年 12 月前 2% 还差 ¥49,000/);
     assert.match(await A.locator("#savFamSub").innerText(), /2 人存款合计 ¥89,888/);

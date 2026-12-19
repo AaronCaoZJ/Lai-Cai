@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261220x">
+  <link rel="stylesheet" href="css/style.css?v=20261220z">
 </head>
 <body>
   <header class="topbar">
@@ -318,6 +318,7 @@
       <section class="card sav-mix-card" id="savMixCard" aria-labelledby="savMixTitle">
         <div class="sav-card-head"><h2 id="savMixTitle">资产组成</h2><div class="segmented" id="savDim" role="radiogroup" aria-label="按什么分"></div></div>
         <div class="sav-flow" id="savFlow"></div>
+        <button type="button" class="link-btn sav-big-btn" id="savBigBtn" aria-haspopup="dialog" aria-controls="savBig">展开看每个账户</button>
         <p class="sav-fx" id="savFlowFam" hidden></p>
         <p class="sav-fx" id="savFx" hidden></p>
       </section>
@@ -373,6 +374,13 @@
     </section>
   </main>
 
+  <!-- 资产组成的大图：总资产 → 各类 → 每个账户，铺满屏幕；手机上自动横过来（js/app.js 的 openSavBig） -->
+  <dialog class="sav-big" id="savBig" aria-labelledby="savBigTitle">
+    <div class="sav-big-inner" id="savBigInner">
+      <div class="sav-big-head"><h2 id="savBigTitle">资产组成 · 每个账户</h2><button type="button" class="icon-btn" id="savBigClose" aria-label="关闭"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+      <div class="sav-big-body"><div class="sav-flow sav-flow-big" id="savFlowBig"></div><p class="sav-fx" id="savBigNote" hidden></p></div>
+    </div>
+  </dialog>
   <dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
     <form method="dialog" class="sheet-inner" id="sheetForm" novalidate>
       <div class="sheet-head">
@@ -434,11 +442,11 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261220x"></script>
-  <script src="js/icons.js?v=20261220x"></script>
-  <script src="js/accicons.js?v=20261220x"></script>
-  <script src="js/sync.js?v=20261220x"></script>
-  <script src="js/market.js?v=20261220x"></script>
-  <script src="js/app.js?v=20261220x"></script>
+  <script src="js/salary.js?v=20261220z"></script>
+  <script src="js/icons.js?v=20261220z"></script>
+  <script src="js/accicons.js?v=20261220z"></script>
+  <script src="js/sync.js?v=20261220z"></script>
+  <script src="js/market.js?v=20261220z"></script>
+  <script src="js/app.js?v=20261220z"></script>
 </body>
 </html>

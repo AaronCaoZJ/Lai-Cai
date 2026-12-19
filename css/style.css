@@ -1245,7 +1245,7 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
   .sav-view > .sav-month-card, .sav-view > .sav-mix-card { grid-column: auto; }
 }
 /* 类别色之外的几块：净资产用图表绿，负债和「其他」是两档灰，总资产节点用次要文字色 */
-.savings {
+.savings, .sav-big {   /* 大图的弹窗不在存款页里面，也要这几个颜色 */
   --sav-net: var(--s-hf);
   --sav-debt: color-mix(in srgb, var(--text-2) 80%, var(--card));
   --sav-other: color-mix(in srgb, var(--text-3) 50%, var(--card));
@@ -1267,6 +1267,7 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .pill-btn.on-dark { background: var(--hero-fill); color: var(--hero-text); }
 .pill-btn.on-dark:hover { background: var(--hero-fill-2); }
 .sav-view > .card { min-width: 0; }
+
 .sav-fam-card .card-sub { margin: 2px 0 10px; }
 .sav-fam-card .card-sub b { color: var(--text); font-weight: 600; }
 /* 家庭存款：家人那一行能点开，按类别列出对方的每个账户（只读）。类别头和下面账户卡片里的一样：小圆点、类名、小计 */
@@ -1384,11 +1385,13 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-flow svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
 @media (max-width: 519px) { .sav-flow { min-height: 220px; } }
 .sf-link { opacity: 0.24; transition: opacity 0.15s; }
-.sf-link:hover { opacity: 0.42; }
+@media (hover: hover) { .sf-link:hover { opacity: 0.42; } }
 .sf-link.sf-fam { opacity: 0.5; }   /* 家人的那一截：条纹本身就稀，比实色的连线不透明一些才看得出 */
-.sf-link.sf-fam:hover { opacity: 0.7; }
+@media (hover: hover) { .sf-link.sf-fam:hover { opacity: 0.7; } }
 .sf-fam-r { stroke-width: 1; }
 .sf-l, .sf-r, .sf-m { font-size: var(--t-small); }
+.sf-lead { fill: none; stroke-width: 1; stroke-linejoin: round; stroke-linecap: round; opacity: 0.85; }   /* 引线：同色细线，从色块拉到名字 */
+.sav-flow .sf-lead.dim { opacity: 0.25; }
 .sf-l { fill: var(--text-2); }
 .sf-p { fill: var(--text-3); }
 .sf-r { fill: var(--text-2); }
@@ -1397,11 +1400,32 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sf-hit[data-g] { cursor: pointer; }   /* 按分类时点一类跳到下面账户列表里那一组 */
 @media (hover: hover) { .sf-hit:hover { fill: color-mix(in srgb, var(--text) 5%, transparent); } }
 /* 鼠标停在一条上（手机上点开）：别的条淡下去，浮框里写这一条的完整内容 */
-#savFlow .sf-link.dim { opacity: 0.08; }
-#savFlow rect.dim, #savFlow text.dim { opacity: 0.35; }
+.sav-flow .sf-link.dim { opacity: 0.08; }
+.sav-flow rect.dim, .sav-flow text.dim { opacity: 0.35; }
 .sf-m { fill: var(--text-2); }
+/* 按账户分时中间各类的字：压在连线上，描一圈卡片底色 */
+.sf-g { font-size: var(--t-small); fill: var(--text-2); paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+.sf-gv { font-size: var(--t-body); font-weight: 600; fill: var(--text); }
 .sf-m tspan { fill: var(--text); font-weight: 600; }
 .sav-mix-card .sav-fx { margin: 10px 0 0; }
+.sav-big-btn { align-self: flex-start; margin-top: 6px; font-size: var(--t-body); }
+/* 资产组成的大图：铺满屏幕的弹窗；里面的图按弹窗宽度画，太高就在弹窗里滚 */
+.sav-big {
+  position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  background: var(--card); color: var(--text); overflow: hidden;
+}
+.sav-big[open] { animation: savBigIn 0.25s var(--ease); }
+@keyframes savBigIn { from { opacity: 0; } }   /* 只淡入，不位移：里面的浮框按屏幕坐标放 */
+.sav-big::backdrop { background: rgba(0, 0, 0, 0.35); }
+html:has(.sav-big[open]) { overflow: hidden; }   /* 大图打开时后面的页面不滚、不露滚动条 */
+.sav-big-inner { display: flex; flex-direction: column; width: 100%; height: 100%; }
+.sav-big-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(14px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 8px max(20px, env(safe-area-inset-left)); }
+.sav-big-head h2 { font-size: var(--t-title); }
+.sav-big-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 0 max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+.sav-flow-big { flex: 1 0 auto; margin: 4px 0 0; }   /* 占满弹窗剩下的高度，图按这个高度画；放不下就长高、在弹窗里滚 */
+.sav-big .sav-fx { margin: 10px 0 0; }
+/* 手机竖着拿、锁不了方向：整张大图转 90° 铺满屏幕，横过手机就能正着看 */
+.sav-big.rot .sav-big-inner { position: absolute; top: 0; left: 100vw; width: 100vh; width: 100dvh; height: 100vw; transform-origin: top left; transform: rotate(90deg); }
 /* 账户：一类一个模块（淡灰底的圆角块，和日历右边的块一样；左上角带一点这一类颜色的渐变，往右下淡回灰底，不整块铺色）。
    块头：小圆点、类名、几个账户、合计，下面一根占比细条；块里每个账户两行，金额一列右对齐 */
 .sav-accounts { margin: 14px 0 0; display: flex; flex-direction: column; gap: 12px; }

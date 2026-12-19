@@ -1054,11 +1054,15 @@ test("存款：分类、负债和应收；每月变化只写存下多少；资�
   assert.equal(await p.locator("#savCats").count(), 0);
   assert.equal(await p.locator("#savFlow rect:not(.sf-hit)").count(), 2 + 1 + 4);
   assert.equal(await flowLabels(p), "定期 47% ¥150,000 活钱 31% ¥99,550 基金 19% ¥60,500 应收 3.1% ¥10,000");
-  await p.click("#savDim [data-dim=acc]");
-  assert.equal(await p.locator("#savFlow rect:not(.sf-hit)").count(), 2 + 1 + 5);
-  assert.equal(await p.locator("#savFlow [data-g]").count(), 0, "按账户分时不跳转");
-  assert.equal(await p.locator("#savFlow .sf-v").count(), 5);
-  await p.click("#savDim [data-dim=group]");
+  // 平时只有「分类」「货币」；每个账户在「展开看每个账户」的大图里：总资产 → 4 类 → 5 个账户
+  assert.equal(await p.locator("#savDim [data-dim=acc]").count(), 0, "平时只有分类和货币");
+  await p.click("#savBigBtn");
+  assert.equal(await p.locator("#savBig").evaluate((d) => d.open), true);
+  assert.equal(await p.locator("#savFlowBig rect:not(.sf-hit)").count(), 2 + 1 + 4 + 5, "大图：总资产 → 4 类 → 5 个账户");
+  assert.equal(await p.locator("#savFlowBig [data-g]").count(), 0, "大图里点一类不跳");
+  assert.equal(await p.locator("#savFlowBig .sf-v").count(), 5);
+  await p.keyboard.press("Escape");
+  assert.equal(await p.locator("#savBig").evaluate((d) => d.open), false, "Esc 关掉大图");
   await p.click('#savFlow .sf-hit[data-g="recv"]');      // 点图右边的一类：跳到账户列表里这一组
   assert.ok(await p.evaluate(() => document.getElementById("savg-recv").classList.contains("flash")));
   assert.match(await text(p, "savAccounts"), /负债 1 个账户 −¥6,300 信用卡 −¥6,300 较上月多欠 ¥2,100/);
@@ -1280,33 +1284,64 @@ test("存款：以前按月记的余额换成日期——上次更新那个月�
   noErrors(p); await close(p);
 });
 
-test("存款：资产组成事无巨细——账户再多也每个一条、不合并；长名字换行写全、不截断；每一条鼠标停上去（手机上点一下）看完整内容", async () => {
-  const names = ["招商银行一卡通储蓄账户（工资卡）", "工商银行", "建设银行", "支付宝余额宝", "微信零钱", "DBS", "富途证券美股账户", "天天基金", "公积金以外的住房备用金"];
-  const savings = { base: "CNY", kv: 3, updated: "2026-12-10T10:00:00", accounts: names.map((name, i) => ({ id: `a${i}`, name, kind: i === 6 ? "stock" : i === 7 ? "fund" : "current", cur: name === "DBS" ? "SGD" : "CNY",
-    amount: name === "DBS" ? 2000 : 20000 - i * 1500, history: { "2026-12-10": name === "DBS" ? 2000 : 20000 - i * 1500 } })) };
+test("存款：资产组成的大图事无巨细——在「分类」下点「展开」弹出，账户再多也每个一条、不合并；长名字写全；每个账户和名字对得上（细的拉引线）；悬停看完整内容；手机上自动横过来", async () => {
+  const names = ["招商银行一卡通储蓄账户（工资卡）", "工商银行", "建设银行", "支付宝余额宝", "微信零钱", "DBS", "富途证券美股账户", "天天基金", "公积金以外的住房备用金", "零钱通", "积存金"];
+  const amt = (i, name) => (name === "DBS" ? 2000 : i === 9 ? 120 : i === 10 ? 300 : 20000 - i * 1500);
+  const savings = { base: "CNY", kv: 3, updated: "2026-12-10T10:00:00", accounts: names.map((name, i) => ({ id: `a${i}`, name, kind: i === 6 ? "stock" : i === 7 || i === 10 ? "fund" : "current", cur: name === "DBS" ? "SGD" : "CNY",
+    amount: amt(i, name), history: { "2026-12-10": amt(i, name) } })) };
   for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
     const p = await open({ now: "2026-12-19T15:00:00", savings, hash: "#savings", vp, touch: vp.width < 500 });
-    await p.click("#savDim [data-dim=acc]");
-    const got = await p.evaluate(() => [...document.querySelectorAll("#savFlow .sf-r")].map((t) => [...t.querySelectorAll("tspan:not(.sf-p)")].map((x) => x.textContent).join("")));
-    assert.equal(got.length, 9, `${vp.width} 每个账户一条`);
-    assert.doesNotMatch(await p.locator("#savFlow svg").textContent(), /其他 \d+ 个|…/, "不合并、不截断");
+    assert.equal(await p.locator("#savDim [data-dim=acc]").count(), 0);
+    await p.click("#savBigBtn");
+    const rot = await p.evaluate(() => [document.getElementById("savBig").classList.contains("rot"), getComputedStyle(document.getElementById("savBigInner")).transform]);
+    if (vp.width < 500) assert.deepEqual([rot[0], rot[1].startsWith("matrix(0, 1, -1, 0")], [true, true], "手机竖着：大图转 90° 横过来");
+    else assert.equal(rot[0], false);
+    const got = await p.evaluate(() => [...document.querySelectorAll("#savFlowBig .sf-r")].map((t) => [...t.querySelectorAll("tspan:not(.sf-p)")].map((x) => x.textContent).join("")));
+    assert.equal(got.length, 11, `${vp.width} 每个账户一条`);
+    assert.doesNotMatch(await p.locator("#savFlowBig svg").textContent(), /其他 \d+ 个|…/, "不合并、不截断");
     assert.ok(got.includes("招商银行一卡通储蓄账户（工资卡）"), `${vp.width} 长名字写全：${got.join(" | ")}`);
-    // 字都在卡片里，不伸出去
-    const out = await p.evaluate(() => { const c = document.getElementById("savMixCard").getBoundingClientRect(); return [...document.querySelectorAll("#savFlow .sf-r, #savFlow .sf-v")].filter((t) => t.getBoundingClientRect().right > c.right - 4).map((t) => t.textContent); });
-    assert.deepEqual(out, [], `${vp.width} 伸出卡片的字`);
-    // 每条的字不重叠：从上往下排，下一条在上一条下面
-    const boxes = await p.evaluate(() => [...document.querySelectorAll("#savFlow .sf-r")].map((t, i) => { const a = t.getBBox(), b = document.querySelectorAll("#savFlow .sf-v")[i].getBBox(); return [a.y, b.y + b.height]; }));
-    for (let i = 1; i < boxes.length; i++) assert.ok(boxes[i][0] >= boxes[i - 1][1] - 0.5, `${vp.width} 第 ${i + 1} 条和上一条的字重叠了`);
-    // DBS 那一条：浮框写全
-    const i = await p.evaluate(() => [...document.querySelectorAll("#savFlow .sf-r")].findIndex((t) => t.textContent.startsWith("DBS")));
-    const hit = p.locator(`#savFlow .sf-hit[data-ni="${i}"]`);
+    // 字都在图里、互不重叠（按图自己的坐标量，转没转都一样）
+    const geo = await p.evaluate(() => {
+      const svg = document.querySelector("#savFlowBig svg"), W = svg.viewBox.baseVal.width;
+      const t = [...svg.querySelectorAll(".sf-r")].map((x, i) => { const a = x.getBBox(), b = svg.querySelectorAll(".sf-v")[i].getBBox(); return { y0: a.y, y1: b.y + b.height, x1: Math.max(a.x + a.width, b.x + b.width) }; });
+      return { out: t.filter((x) => x.x1 > W - 1).length, overlap: t.filter((x, i) => i && x.y0 < t[i - 1].y1 - 0.5).length };
+    });
+    assert.deepEqual(geo, { out: 0, overlap: 0 }, `${vp.width} 字出界或重叠`);
+    // 每个账户都对得上：名字第一行正对自己的色块（一个都不挪开）；色块特别细的有一条同色引线从色块拉到名字
+    const align = await p.evaluate(() => [...document.querySelectorAll("#savFlowBig .sf-r")].map((t) => {
+      const i = t.dataset.ni, r = [...document.querySelectorAll(`#savFlowBig rect[data-ni="${i}"]:not(.sf-hit)`)].map((x) => x.getBBox());
+      const y0 = Math.min(...r.map((b) => b.y)), y1 = Math.max(...r.map((b) => b.y + b.height)), nodeC = (y0 + y1) / 2, labC = Number(t.getAttribute("y")) - 4;
+      if (Math.abs(nodeC - labC) > 1.5) return `${t.textContent} 错位 ${Math.round(nodeC - labC)}px`;
+      const lead = document.querySelector(`#savFlowBig .sf-lead[data-ni="${i}"]`);
+      if (!lead) return y1 - y0 >= 6 ? "" : `${t.textContent} 特别细又没有引线`;
+      const d = lead.getAttribute("d").match(/[\d.]+/g).map(Number);
+      return Math.abs(d[1] - nodeC) <= 1.5 && Math.abs(d[d.length - 1] - labC) <= 1.5 ? "" : `${t.textContent} 的引线没连上：${d.join(",")} / ${nodeC} → ${labC}`;
+    }).filter(Boolean));
+    // 中间各类的字也正对自己的块
+    const galign = await p.evaluate(() => [...document.querySelectorAll("#savFlowBig .sf-g:not(.sf-gv)")].map((t) => {
+      const r = [...document.querySelectorAll(`#savFlowBig rect[data-gi="${t.dataset.gi}"]`)].map((x) => x.getBBox());
+      const c = (Math.min(...r.map((b) => b.y)) + Math.max(...r.map((b) => b.y + b.height))) / 2;
+      return Math.abs(c - (Number(t.getAttribute("y")) - 4)) > 1.5 ? t.textContent : "";
+    }).filter(Boolean));
+    assert.deepEqual(galign, [], `${vp.width} 各类的字和块对不上`);
+    // 净资产、总资产的块是灰的（弹窗不在存款页里也要有这几个颜色），不是黑的
+    assert.deepEqual(await p.evaluate(() => ["data-li", "data-mi"].map((a) => getComputedStyle(document.querySelector(`#savFlowBig rect[${a}]`)).fill === "rgb(0, 0, 0)")), [false, false], "大图里净资产、总资产不是黑的");
+    assert.deepEqual(align, [], `${vp.width} 账户和名字对不上`);
+    assert.ok(await p.locator('#savFlowBig .sf-lead[data-ni]').count() >= 2, "零钱通、积存金这种细的有引线");
+    // DBS 那一条：浮框写全（手机上点一下，浮框跟着大图一起转）
+    const i = await p.evaluate(() => [...document.querySelectorAll("#savFlowBig .sf-r")].findIndex((t) => t.textContent.startsWith("DBS")));
+    const hit = p.locator(`#savFlowBig .sf-hit[data-ni="${i}"]`);
     if (vp.width < 500) await hit.tap(); else await hit.hover();
     assert.match((await p.locator("#tooltip").innerText()).replace(/\s+/g, " "), /^DBS 是谁的 我 类别 活钱 余额 S\$2,000 折合 ¥11,000 占总资产 [\d.]+% 上次记 12 月 10 日$/);
+    assert.equal(await p.evaluate(() => document.getElementById("tooltip").parentElement.id), "savBigInner", "浮框在大图里");
     if (vp.width < 500) {
       assert.equal(await p.locator("#tooltip.pinned").count(), 1, "手机上点开的浮框固定住");
       await hit.tap();
       assert.equal(await p.locator("#tooltip").isVisible(), false, "再点同一条收起");
     }
+    await p.click("#savBigClose");
+    assert.equal(await p.locator("#savBig").evaluate((d) => d.open), false);
+    assert.equal(await p.evaluate(() => document.getElementById("tooltip").parentElement === document.body), true, "关掉后浮框放回去");
     noErrors(p); await close(p);
   }
 });
