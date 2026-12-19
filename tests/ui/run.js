@@ -731,16 +731,16 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   await p.click("#savDim [data-dim=group]");
   const rows = async () => (await p.locator("#savAccounts .sav-acc-row").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
   assert.deepEqual(await rows(), ["DBS S$10,000 ≈ ¥55,000", "银行卡 ¥50,000"]);
-  // 每个账户单独补记 11 月 → 看出 12 月存了多少、按这个速度哪个月到目标
-  const addMonth = async (name, k, v) => {
+  // 在展开的账户里直接记：选日期（默认今天），补以前的就选那天 → 看出 12 月存了多少、按这个速度哪个月到目标
+  const record = async (name, day, v) => {
     const acc = p.locator(".sav-acc", { hasText: name });
     if (!(await acc.locator(".sav-detail").count())) await acc.locator(".sav-acc-row").click();
-    await acc.locator("[data-acc-month]").fill(k);
+    if (day) await acc.locator("[data-acc-date]").fill(day);
     await acc.locator("[data-acc-amt]").fill(String(v));
-    await acc.locator("[data-acc-add]").click();
+    await acc.locator("[data-acc-rec]").click();
   };
-  await addMonth("银行卡", "2026-11", 45000);
-  await addMonth("DBS", "2026-11", 9000);
+  await record("银行卡", "2026-11-20", 45000);
+  await record("DBS", "2026-11-05", 9000);
   assert.equal(await text(p, "savChgTitle"), "12 月比 11 月");
   assert.match(await text(p, "savChange"), /存下 \+¥10,500 占本月到手 \d+%/);
   assert.match(await text(p, "savChange"), /合计 ¥105,000/);
@@ -749,20 +749,29 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   assert.match(goal, /目标 ¥200,000 52% 还差 ¥95,000/);
   assert.match(goal, /最近平均每月存 ¥10,500 约 2027 年 10 月达到/);
   assert.equal(await p.locator("#savChart svg .sav-dots circle").count(), 2);
-  // 只更新 DBS 一个账户：展开的账户里没有单独记余额的框，「更新余额」打开同一个编辑页并停在 DBS
+  // 记录按天列出；不用再去「更新余额」窗口；日期默认今天
   const dbs = p.locator(".sav-acc", { hasText: "DBS" });
-  assert.match(await dbs.locator(".sav-detail").innerText(), /12 月\s+S\$10,000\s+\+S\$1,000[\s\S]*11 月\s+S\$9,000/);
-  assert.equal(await dbs.locator(".sav-detail input[data-acc-now], .sav-detail [data-acc-save]").count(), 0, "账户里不再单独记本月余额");
-  await dbs.locator("[data-acc-update]").click();
-  assert.equal(await p.locator("#savEditCard").isVisible(), true);
-  assert.ok(await p.evaluate(() => document.activeElement.closest(".sav-row").textContent.includes("DBS")), "打开后停在 DBS");
-  await p.keyboard.type("11000");
+  assert.match(await dbs.locator(".sav-detail").innerText(), /12 月 10 日\s+S\$10,000\s+\+S\$1,000[\s\S]*11 月 5 日\s+S\$9,000/);
+  assert.equal(await dbs.locator(".sav-detail [data-acc-update]").count(), 0);
+  assert.equal(await dbs.locator("[data-acc-date]").inputValue(), "2026-12-10", "默认今天");
+  // 几个账户一起改还是用上面的「更新余额」：边填边算合计、改过的那行标出来，记在今天
+  await p.click("#savEditBtn");
+  await p.locator(".sav-row", { hasText: "DBS" }).locator("[data-f=amount]").fill("11000");
   assert.match(await text(p, "savEdTotal"), /¥110,500/, "边填边算合计");
   assert.match(await text(p, "savEdDiff"), /比现在 \+¥5,500/);
   assert.ok(await p.locator(".sav-row", { hasText: "DBS" }).evaluate((r) => r.classList.contains("changed")), "改过的那行标出来");
   await p.click("#savSave");
   assert.equal(await text(p, "savTotal"), "¥110,500");
   assert.match(await text(p, "savChange"), /存下 \+¥16,000/);
+  // 同一个月再记一笔（12 月 3 日）：按月算还是用月底以前最后一次（10 日的）；账户走势上每次一个点，按日期放
+  await record("DBS", "2026-12-03", 10500);
+  assert.equal(await text(p, "savTotal"), "¥110,500");
+  const dbs2 = p.locator(".sav-acc", { hasText: "DBS" });
+  assert.equal(await dbs2.locator(".sav-spark .dot").count(), 3, "走势上每次记录一个点");
+  const xs = await dbs2.locator(".sav-spark .dot").evaluateAll((ds) => ds.map((d) => Number(d.getAttribute("d").match(/^M([\d.]+)/)[1])));
+  assert.ok(xs[2] - xs[1] < (xs[1] - xs[0]) / 3, `点没按日期放：${xs}`);   // 11 月 5 日、12 月 3 日、12 月 10 日
+  assert.match(await dbs2.locator(".sav-spark-ax").innerText(), /11 月 5 日\s+12 月 10 日/);
+  assert.match(await dbs2.locator(".sav-acc-row").innerText(), /较上次 \+S\$500/);
   await p.click("#savMv [data-mv=list]");                // 每月合计在「每月变化」卡里切到列表看
   assert.match(await text(p, "savHistory"), /12 月 ¥110,500 \+¥16,000 11 月 ¥94,500/);
   // 换成新元做主货币：目标按汇率换过去
@@ -1022,6 +1031,23 @@ test("存款：待报销、待还款（别人欠你的钱）算资产，归「�
   await p.keyboard.press("Enter");
   assert.match(await p.locator("#savg-recv .sav-grp-head").innerText(), /应收\s*2 个账户\s*¥6,000/);
   assert.match(await flowLabels(p), /应收 11% ¥6,000/);
+  noErrors(p); await close(p);
+});
+
+test("存款：以前按月记的余额换成日期——上次更新那个月用那天，别的月份用同一个几号；按月算的数不变", async () => {
+  const p = await open({ now: "2026-12-19T15:00:00", hash: "#savings", savings: { base: "CNY", updated: "2026-12-03", accounts: [
+    { id: "a", name: "招行卡", kind: "current", cur: "CNY", history: { "2026-02": 30000, "2026-11": 48000, "2026-12": 50000 } },
+  ] } });
+  await p.locator(".sav-acc-row").click();
+  const dates = await p.locator(".sav-detail .sav-hist tbody th").allInnerTexts();
+  assert.deepEqual(dates, ["12 月 3 日", "11 月 3 日", "2 月 3 日"]);
+  assert.match(await text(p, "savChange"), /存下 \+¥2,000/);
+  // 今天再记一笔：成了最新的一条，按月也用它
+  await p.fill("[data-acc-amt]", "52000");
+  await p.click("[data-acc-rec]");
+  assert.equal(await text(p, "savTotal"), "¥52,000");
+  assert.deepEqual((await p.locator(".sav-detail .sav-hist tbody th").allInnerTexts()).slice(0, 2), ["12 月 19 日", "12 月 3 日"]);
+  assert.match(await p.locator(".sav-rec-last").innerText(), /今天已记 · ¥52,000/);
   noErrors(p); await close(p);
 });
 

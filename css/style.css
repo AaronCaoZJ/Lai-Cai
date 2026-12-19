@@ -1643,7 +1643,21 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-detail .sav-hist tr > :last-child { padding-right: 0; }
 .sav-d-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; font-size: var(--fs-md); color: var(--text-2); }
 .sav-d-now b { color: var(--text); font-weight: 600; }
-.sav-spark { width: 100%; height: 48px; }
+/* 记一笔：日期、金额、记下一行；下面一行小字 */
+.sav-rec { display: grid; gap: 8px; }
+.sav-rec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.sav-rec-head .sav-d-k { flex-basis: auto; }
+.sav-rec-last { font-size: var(--fs-sm); color: var(--text-2); }
+.sav-rec-last b { color: var(--text); font-weight: 600; }
+.sav-rec-row { display: grid; grid-template-columns: minmax(10em, auto) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.sav-rec-row .pill-btn { height: 42px; padding: 0 20px; }
+.sav-rec-hint { margin: 0; font-size: var(--fs-xs); color: var(--text-3); }
+/* 走势：每次记录一个点，最后一次大一点；下面写第一次和最后一次的日期 */
+.sav-spark-box { display: grid; gap: 2px; }
+.sav-spark { width: 100%; height: 56px; }
+.sav-spark .dot { fill: none; stroke: var(--gc, var(--s-hf)); stroke-width: 6px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.sav-spark .dot.last { stroke-width: 9px; }
+.sav-spark-ax { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .sav-spark .ln { fill: none; stroke: var(--gc, var(--s-hf)); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .sav-spark .ar { fill: color-mix(in srgb, var(--gc, var(--s-hf)) 12%, transparent); }
 .sav-d-k { flex-basis: 100%; font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; }
@@ -1721,7 +1735,7 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-in:focus-within, .sav-row input[type="text"]:focus, .sav-row select:focus { box-shadow: 0 0 0 1.5px var(--accent); }
 .sav-del { font-size: var(--fs-xl); color: var(--text-3); }
 /* 存款页里的输入框、下拉框、金额框统一：42px 高、12px 圆角、15px 字。余额的数字加粗大一号，提示字不加粗 */
-:is(.sav-edit-card, .sav-detail, .sav-new) :is(input[type="text"], input[type="month"], select),
+:is(.sav-edit-card, .sav-detail, .sav-new) :is(input[type="text"], input[type="month"], input[type="date"], select),
 :is(.sav-edit-card, .sav-detail, .sav-new) .sav-in {
   box-sizing: border-box; height: 42px; border-radius: 12px; padding: 0 12px; border: 1px solid transparent; background: var(--fill);
   font: inherit; font-size: var(--fs-lg); color: var(--text); min-width: 0;
@@ -1795,12 +1809,10 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
   .sav-detail { padding: 12px 8px; }
   .sav-detail .sav-hist th, .sav-detail .sav-hist td { padding: 8px 4px; }
   .sav-d-now .sav-in { width: 100%; }
-  /* 补记：「补记」按钮放在小标题那一行的右边，月份和金额并排 */
-  .sav-detail .sav-add { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); row-gap: 6px; }
-  .sav-detail .sav-add .sav-d-k { grid-area: 1 / 1; align-self: center; }
-  .sav-detail .sav-add [data-acc-add] { grid-area: 1 / 2; justify-self: end; }
-  .sav-detail .sav-add input[type="month"] { grid-area: 2 / 1; width: 100%; padding: 0 10px; }
-  .sav-detail .sav-add .sav-in { grid-area: 2 / 2; width: auto; }
+  /* 记一笔：日期和金额并排，「记下」占一整行 */
+  .sav-rec-row { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .sav-rec-row input[type="date"] { width: 100%; padding: 0 10px; }
+  .sav-rec-row .pill-btn { grid-column: 1 / -1; }
 }
 
 /* ─── 收入页显示哪些卡片 ─────────────────────────────────── */
