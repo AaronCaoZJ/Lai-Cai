@@ -21,6 +21,92 @@
   const ICON = window.LaiCaiIcon;
   const $ = (id) => document.getElementById(id);
 
+  // ─── 动效：和 caozhijun.top 主页一样的「对焦」入场 ───────────────────────────
+  // 新出现的内容从模糊里浮现：透明、模糊、往下 6px、缩小一点 → 清楚、原位，650ms，几块依次错开（主页 style.css 的 Focus entrance）。
+  // 展开一个框：框从收起时的高度长到完整高度，里面新出来的内容对焦浮现；收起反过来，内容先失焦淡出，框再合上
+  // （主页 index.html 里 News 的展开收起）。系统设了「减少动态效果」或浏览器没有 element.animate：直接出现、消失
+  const FX_EASE = "cubic-bezier(.25, .8, .3, 1)", FX_SHUT = "cubic-bezier(.3, 0, .2, 1)";
+  const fxStill = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  const fxOn = () => typeof Element.prototype.animate === "function" && !(fxStill && fxStill.matches);
+  // 一组东西依次对焦浮现。lift：带不带往下 6px、缩小一点（整块进场带；框里长出来的内容只模糊、淡入）。
+  // 用单独的 translate / scale，不碰元素自己的 transform
+  function fxFocus(els, { delay = 0, step = 80, blur = 6, lift = true, max = 6 } = {}) {
+    if (!fxOn()) return [];
+    const from = { opacity: 0, filter: `blur(${blur}px)` }, to = { opacity: 1, filter: "blur(0px)" };
+    if (lift) Object.assign(from, { translate: "0 6px", scale: "0.985" }), Object.assign(to, { translate: "0 0", scale: "1" });
+    return [...els].filter(Boolean).map((el, i) => el.animate([from, to], { duration: 650, delay: delay + Math.min(i, max) * step, easing: FX_EASE, fill: "backwards" }));
+  }
+  // 失焦淡出（收起前）
+  const fxBlurOut = (els) => [...els].filter(Boolean).map((el) => el.animate([{ opacity: getComputedStyle(el).opacity, filter: "blur(0px)" }, { opacity: 0, filter: "blur(5px)" }], { duration: 180, easing: "ease-out", fill: "forwards" }));
+  // 展开 / 收起一个一直在页面上的框（卡片、一排小卡片）。set(open)：把页面改成展开或收起后的样子，要能马上重复调；
+  // parts(open)：展开后新出来、收起前要消失的那几块；after()：收起放完、页面已经改成收起之后。放到一半再点，从当时的高度往回走
+  function fxFold(box, open, set, parts, after) {
+    const now0 = getComputedStyle(box), run = box._fx;
+    const cur = { height: now0.height, paddingTop: now0.paddingTop, paddingBottom: now0.paddingBottom, marginBottom: now0.marginBottom };   // 放到一半又点：从现在看到的样子接着动
+    if (run) { box._fx = null; run.forEach((a) => a.cancel()); }
+    box.style.overflow = "";
+    if (!fxOn() || !box.isConnected) { set(open); if (!open && after) after(); return; }
+    set(false); const hShut = box.getBoundingClientRect().height;
+    set(true);
+    const cs = getComputedStyle(box);
+    let full = { height: `${box.getBoundingClientRect().height}px` }, shut = { height: `${hShut}px` };
+    if (!hShut) {
+      // 收起后整块不占地方（display: none）：内边距、和下一块之间的网格间距也一起合上，放完不会再跳一下
+      const gap = parseFloat(getComputedStyle(box.parentElement).rowGap) || 0, mb = parseFloat(cs.marginBottom) || 0;
+      full = { ...full, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, marginBottom: `${mb}px` };
+      shut = { height: "0px", paddingTop: "0px", paddingBottom: "0px", marginBottom: `${mb - gap}px` };
+    }
+    const from = run ? Object.fromEntries(Object.keys(full).map((k) => [k, cur[k]])) : open ? shut : full;
+    box.style.overflow = "hidden";
+    const anims = open
+      ? [box.animate([from, full], { duration: 480, easing: FX_EASE }), ...fxFocus(parts(true), { delay: 40, step: 50, blur: 5 })]
+      : [box.animate([from, shut], { duration: 380, delay: run ? 0 : 60, easing: FX_SHUT, fill: "forwards" }), ...fxBlurOut(parts(false))];
+    box._fx = anims;
+    Promise.all(anims.map((a) => a.finished)).then(() => {
+      if (box._fx !== anims) return;
+      box._fx = null;
+      if (!open) set(false);   // 先改成收起，再撤掉动画，中间不会闪回展开的样子
+      box.style.overflow = "";
+      anims.forEach((a) => a.cancel());
+      if (!open && after) after();
+    }, () => { /* 被反方向的一次接手了 */ });
+  }
+  // 一块刚放进页面的内容（重画出来的明细、表单）：从 0 高长出来，同时对焦浮现
+  function fxGrow(el) {
+    if (!el || !fxOn()) return;
+    const cs = getComputedStyle(el), zero = { height: "0px", paddingTop: "0px", paddingBottom: "0px", marginTop: "0px", marginBottom: "0px" };
+    const full = { height: `${el.getBoundingClientRect().height}px`, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, marginTop: cs.marginTop, marginBottom: cs.marginBottom };
+    el.style.overflow = "hidden";
+    const a = el.animate([zero, full], { duration: 480, easing: FX_EASE });
+    el.animate([{ opacity: 0, filter: "blur(5px)" }, { opacity: 1, filter: "blur(0px)" }], { duration: 650, delay: 40, easing: FX_EASE, fill: "backwards" });
+    a.finished.then(() => { if (!el._fxOut) el.style.overflow = ""; }, () => {});
+  }
+  // 一个 <details> 展开收起：里面的内容长出来、对焦浮现；收起先失焦再合上，放完才真的合上。收到一半再点又展开
+  function fxDetails(d, body, open) {
+    if (open) { body._fxOut = false; body.getAnimations().forEach((a) => a.cancel()); body.style.overflow = ""; d.open = true; fxGrow(body); }
+    else fxShrink(body, () => { d.open = false; });
+  }
+  // 一块要拿掉的内容：先失焦淡出，再合到 0 高；放完调 done（重画或藏起来），然后撤掉动画。已经在收的不重复收
+  function fxShrink(el, done) {
+    if (!el || !el.isConnected || !fxOn()) { done(); return; }
+    if (el._fxOut) return;
+    el._fxOut = true;
+    const cs = getComputedStyle(el), zero = { height: "0px", paddingTop: "0px", paddingBottom: "0px", marginTop: "0px", marginBottom: "0px" };
+    const full = { height: cs.height, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, marginTop: cs.marginTop, marginBottom: cs.marginBottom };
+    el.getAnimations().forEach((a) => a.cancel());
+    el.style.overflow = "hidden";
+    const anims = [el.animate([full, zero], { duration: 320, delay: 40, easing: FX_SHUT, fill: "forwards" }), ...fxBlurOut([el])];
+    // 放完（或者元素被重画拿掉、动画跟着没了）就收尾；收到一半又展开的（fxDetails 先清掉 _fxOut）不收尾
+    const finish = () => {
+      if (!el._fxOut) return;
+      el._fxOut = false;
+      done();
+      el.style.overflow = "";
+      anims.forEach((a) => a.cancel());
+    };
+    Promise.all(anims.map((a) => a.finished)).then(finish, finish);
+  }
+
   // ─── 时间 ──────────────────────────────────────────────────────────────────
   const params = new URLSearchParams(location.search);
   let timeOffset = 0;
@@ -2095,6 +2181,7 @@
     };
     renderSavEdit();
     renderSavings();
+    fxPage("savings");
     const f = $("savEditForm"), row = focusId && f.querySelector(`.sav-row[data-id="${CSS.escape(focusId)}"]`);
     const input = (row || f).querySelector("input[data-f=amount]");
     if (row) row.scrollIntoView({ block: "center" });
@@ -2179,6 +2266,34 @@
       S.base = e.base; S.goal = e.goal; S.plan = e.plan;
       savEdit = null;
     });
+    fxPage("savings");
+  }
+  // 点开 / 收起一个账户：明细从 0 高长出来、对焦浮现，这一行同时浮起成卡片；收起反过来，放完再重画。
+  // 开着一个又点另一个：先收起原来那个，再展开新的。收到一半又点：等收完，按最后一次点的来
+  let savClosing = null;   // 正在收起的那个：{ id, next: 收完要展开哪个 }
+  function savToggleAcc(id) {
+    if (savClosing) { savClosing.next = id === savClosing.id ? null : id; return; }
+    const q = (x) => x && $("savAccounts").querySelector(`.sav-acc[data-id="${CSS.escape(x)}"]`);
+    const old = q(savOpen), job = { id: savOpen, next: savOpen === id ? null : id };
+    const go = () => {
+      if (savClosing && savClosing !== job) return;
+      savClosing = null;
+      savOpen = job.next; savSetDraft = null; savIcoOpen = null; renderSavings();
+      const li = q(job.next);
+      if (li) { fxGrow(li.querySelector(".sav-detail")); fxRaise(li, true); }
+    };
+    if (old && old.querySelector(".sav-detail") && fxOn()) { savClosing = job; fxRaise(old, false); fxShrink(old.querySelector(".sav-detail"), go); }
+    else go();
+  }
+  // 账户这一行浮起成卡片（底色、阴影、下面的空隙一起出来，箭头转过去）或落回去
+  function fxRaise(li, up) {
+    if (!fxOn()) return;
+    const cs = getComputedStyle(li), chev = li.querySelector(".sav-acc-row .chev");
+    const flat = { backgroundColor: "rgba(0, 0, 0, 0)", boxShadow: "0 0 0 0 rgba(0, 0, 0, 0), 0 0 0 0 rgba(0, 0, 0, 0)", marginBottom: "0px" };
+    const raised = { backgroundColor: cs.backgroundColor, boxShadow: cs.boxShadow, marginBottom: cs.marginBottom };
+    const t = up ? { duration: 480, easing: FX_EASE } : { duration: 360, delay: 40, easing: FX_SHUT, fill: "forwards" };
+    li.animate(up ? [flat, raised] : [raised, flat], t);
+    if (chev) chev.animate([{ transform: `rotate(${up ? 0 : 180}deg)` }, { transform: `rotate(${up ? 180 : 0}deg)` }], t);
   }
   // 「添加账户」：在账户卡片里直接加一个，不用进「更新余额」。名字和这个月的余额都要填（新账户从这个月开始记，不算存进来的钱）
   function openSavNew() {
@@ -2202,7 +2317,8 @@
     f.style.setProperty("--gc", savGroup("current").color);
     f.hidden = false;
     $("savAddBtn").setAttribute("aria-expanded", "true");
-    f.querySelector("[data-n=name]").focus();
+    fxGrow(f);
+    f.querySelector("[data-n=name]").focus({ preventScroll: true });
   }
   // 添加账户的小圆标：选过的图标优先，没选过按名字、类型猜；通用图标用所选类型的颜色
   const savNewDraft = () => { const f = $("savNewForm"), q = (k) => f.querySelector(`[data-n=${k}]`); return { name: q("name").value, kind: q("kind").value, icon: f.dataset.icon || undefined }; };
@@ -2211,18 +2327,20 @@
     if (av) av.outerHTML = accAvatar(a);
     f.style.setProperty("--gc", savGroup(a.kind).color);
     const pick = f.querySelector("[data-n=pick]");
-    if (pick.innerHTML) pick.innerHTML = icoPicker(a, accIconKey(a) || "letter");
+    if (savNewPickOpen()) pick.innerHTML = icoPicker(a, accIconKey(a) || "letter");
   }
+  const savNewPickOpen = () => $("savNewForm").querySelector("[data-n=ico]").getAttribute("aria-expanded") === "true";
   function savNewPicker(open) {
-    const f = $("savNewForm"), a = savNewDraft();
-    f.querySelector("[data-n=pick]").innerHTML = open ? icoPicker(a, accIconKey(a) || "letter") : "";
+    const f = $("savNewForm"), a = savNewDraft(), pick = f.querySelector("[data-n=pick]");
     f.querySelectorAll("[data-n=ico]").forEach((b) => b.setAttribute("aria-expanded", String(open)));
     f.querySelector(".sav-new-head .link-btn").textContent = open ? "收起" : "换图标";
+    if (open) { pick.innerHTML = icoPicker(a, accIconKey(a) || "letter"); fxGrow(pick.firstElementChild); }
+    else fxShrink(pick.firstElementChild, () => { if (!savNewPickOpen()) pick.innerHTML = ""; });
   }
   function closeSavNew() {
     const f = $("savNewForm");
-    f.hidden = true; f.innerHTML = "";
     $("savAddBtn").setAttribute("aria-expanded", "false");
+    fxShrink(f, () => { f.hidden = true; f.innerHTML = ""; });
   }
   function saveSavNew() {
     const f = $("savNewForm"), q = (k) => f.querySelector(`[data-n=${k}]`);
@@ -2724,7 +2842,7 @@
     document.body.classList.toggle("private", !!state.privacy);
     document.body.classList.toggle("compact", !!state.compact);
     const folded = new Set(state.collapsed || []);
-    document.querySelectorAll("[data-mod-body]").forEach((el) => el.classList.toggle("mod-collapsed", folded.has(el.dataset.modBody)));
+    document.querySelectorAll("[data-mod-body]").forEach((el) => { if (!el._fx) el.classList.toggle("mod-collapsed", folded.has(el.dataset.modBody)); });   // 正在展开收起的那块等动画放完自己改
     document.querySelectorAll(".collapse-btn").forEach((b) => b.setAttribute("aria-expanded", String(!folded.has(b.dataset.mod))));
     $("privacyBtn").setAttribute("aria-pressed", String(!!state.privacy));
     applyModules();
@@ -3437,6 +3555,13 @@
   $("dupBtn").addEventListener("click", () => createProfile(true));
   $("delBtn").addEventListener("click", deleteProfile);
   $("exportBtn").addEventListener("click", exportProfiles);
+  // 「计算明细」：点标题展开收起，明细从 0 高长出来、对焦浮现；收起先失焦再合上（不用浏览器自己的瞬间开合）
+  $("details").querySelector("summary").addEventListener("click", (e) => {
+    const d = $("details"), body = $("detailsBody");
+    if (!fxOn()) return;
+    e.preventDefault();
+    fxDetails(d, body, !d.open || !!body._fxOut);
+  });
   $("importBtn").addEventListener("click", () => $("importFile").click());
   $("importFile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) importProfiles(f); e.target.value = ""; });
   $("profileBtn").addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
@@ -3444,10 +3569,25 @@
   document.addEventListener("click", (e) => {
     const b = e.target.closest(".collapse-btn");
     if (!b) return;
-    const set = new Set(state.collapsed || []);
-    set.has(b.dataset.mod) ? set.delete(b.dataset.mod) : set.add(b.dataset.mod);
+    const set = new Set(state.collapsed || []), k = b.dataset.mod, open = set.has(k);
+    open ? set.delete(k) : set.add(k);
+    const body = document.querySelector(`[data-mod-body="${k}"]`);
+    // 先存状态、写好收起后的摘要（逐月到手展开时先把图画上），再量高度开始动；这期间 applyChrome 别直接改这一块
+    const prev = body && body._fx;
+    if (body) body._fx = prev || [];
     setState({ collapsed: [...set] }, { chromeOnly: true });
-    if (b.dataset.mod === "monthly" && !set.has("monthly")) renderMonthly();
+    if (k === "monthly" && open) renderMonthly();
+    if (body) body._fx = prev;
+    if (body) {
+      // 卡片：标题栏留着，下面的东西（和标题下的小字、图例）长出来或合上；累计、倒计时这种一排小卡片：整排长出来或合上，小卡片依次浮现
+      const card = body.classList.contains("card");
+      const head = card && body.querySelector(".card-head");
+      const parts = (on) => card
+        ? [...(head ? head.querySelectorAll(".card-sub:not(.card-sum), .legend") : []), ...[...body.children].filter((c) => c !== head && !c.hidden && getComputedStyle(c).display !== "none")]
+        : [...body.children];
+      fxFold(body, open, (on) => body.classList.toggle("mod-collapsed", !on), parts,
+        () => { if (head) fxFocus(head.querySelectorAll(".card-sum"), { blur: 5, lift: false }); });
+    }
   });
   $("modePop").addEventListener("click", (e) => {
     e.stopPropagation();   // 切口径会重画弹窗，被点的按钮随即不在页面上，别让「点外面关闭」误判
@@ -3561,12 +3701,12 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && actPop) closeActPop(); });
   // 存款：一次更新所有账户；点开一个账户单独记、补记、删记录
   $("savEditBtn").addEventListener("click", () => openSavEdit());
-  $("savAddBtn").addEventListener("click", () => ($("savNewForm").hidden ? openSavNew() : closeSavNew()));
+  $("savAddBtn").addEventListener("click", () => ($("savAddBtn").getAttribute("aria-expanded") !== "true" ? openSavNew() : closeSavNew()));
   $("savNewForm").addEventListener("submit", (e) => { e.preventDefault(); saveSavNew(); });
   $("savNewForm").addEventListener("click", (e) => {
     const f = $("savNewForm"), pickBtn = e.target.closest("[data-pick]");
     if (e.target.closest("[data-n=cancel]")) { closeSavNew(); $("savAddBtn").focus(); return; }
-    if (e.target.closest("[data-n=ico]")) { savNewPicker(!f.querySelector("[data-n=pick]").innerHTML); return; }
+    if (e.target.closest("[data-n=ico]")) { savNewPicker(!savNewPickOpen()); return; }
     if (pickBtn) {   // 选了就收起；之后改名字也不会被按名字猜的盖掉
       f.dataset.icon = pickBtn.dataset.pick;
       savNewPicker(false); savNewAvatar();
@@ -3620,7 +3760,7 @@
   });
   $("savEditForm").addEventListener("submit", (e) => { e.preventDefault(); saveSavEdit(); });
   $("savEditForm").addEventListener("click", (e) => {
-    if (e.target.closest("#savCancel")) { savEdit = null; renderSavings(); return; }
+    if (e.target.closest("#savCancel")) { savEdit = null; renderSavings(); fxPage("savings"); return; }
     if (e.target.closest("#savAddAcc")) {
       readSavEdit();
       savEdit.accounts.push({ id: newId(), name: "", kind: "current", cur: savEdit.base, amount: "", rate: null, isNew: true });
@@ -3652,19 +3792,34 @@
     const li = e.target.closest(".sav-acc");
     if (!li) return;
     const id = li.dataset.id, cm = monthOf(now());
-    if (e.target.closest(".sav-acc-row")) { savOpen = savOpen === id ? null : id; savSetDraft = null; savIcoOpen = null; renderSavings(); return; }
-    if (e.target.closest(".sav-set > summary")) { setTimeout(() => { const d = li.querySelector(".sav-set"); savSetOpen = d && d.open ? id : null; if (!savSetOpen) { savSetDraft = null; savIcoOpen = null; } }); return; }
+    if (e.target.closest(".sav-acc-row")) { savToggleAcc(id); return; }
+    if (e.target.closest(".sav-set > summary")) {   // 账户设置：自己开合，好放动画；记下开着没有，重画后保持
+      const d = li.querySelector(".sav-set"), body = d.querySelector(".sav-set-body"), open = !d.open || !!body._fxOut;
+      savSetOpen = open ? id : null;
+      if (!open) { savSetDraft = null; savIcoOpen = null; }
+      if (fxOn()) { e.preventDefault(); fxDetails(d, body, open); }
+      return;
+    }
     const keepDraft = () => {   // 选图标会重画，先把设置里改了还没保存的值记下来
       const g = (k) => li.querySelector(`[data-set=${k}]`).value;
       savSetDraft = { id, name: g("name"), kind: g("kind"), cur: g("cur") };
     };
-    if (e.target.closest("[data-ico-toggle]")) { keepDraft(); savIcoOpen = savIcoOpen === id ? null : id; renderSavings(); return; }
+    const accLi = () => $("savAccounts").querySelector(`.sav-acc[data-id="${CSS.escape(id)}"]`);
+    if (e.target.closest("[data-ico-toggle]")) {   // 图标列表：长出来、对焦浮现；收起先合上再重画
+      keepDraft();
+      if (savIcoOpen === id) { savIcoOpen = null; fxShrink(li.querySelector(".sav-ico-pick"), () => { if (savIcoOpen !== id) renderSavings(); }); }
+      else { savIcoOpen = id; renderSavings(); const l2 = accLi(); fxGrow(l2 && l2.querySelector(".sav-ico-pick")); }
+      return;
+    }
     const pickBtn = e.target.closest("[data-pick]");
-    if (pickBtn) {   // 选了就生效，不用再点「保存设置」
+    if (pickBtn) {   // 选了就生效，不用再点「保存设置」；列表先合上
       keepDraft(); savIcoOpen = null;
-      savUpdate((S) => { S.accounts.find((x) => x.id === id).icon = pickBtn.dataset.pick; });
-      const b = $("savAccounts").querySelector(`.sav-acc[data-id="${CSS.escape(id)}"] [data-ico-toggle]`);
-      if (b) b.focus();
+      const icon = pickBtn.dataset.pick;
+      fxShrink(li.querySelector(".sav-ico-pick"), () => {
+        savUpdate((S) => { S.accounts.find((x) => x.id === id).icon = icon; });
+        const b = accLi() && accLi().querySelector("[data-ico-toggle]");
+        if (b) b.focus();
+      });
       return;
     }
     const val = (sel) => { const el = li.querySelector(sel); return el && String(el.value).trim() !== "" && isFinite(Number(el.value)) ? Number(el.value) : null; };
@@ -3757,7 +3912,15 @@
     for (const b of document.querySelectorAll(".tabs [data-view]")) b.setAttribute("aria-current", b.dataset.view === v ? "page" : "false");
     try { localStorage.setItem("laicai.view", v); } catch (e) { /* 记不住也没关系 */ }
     if (v === "market" && window.LaiCaiMarket) window.LaiCaiMarket.show();
-    if (!initial) window.scrollTo(0, viewScroll[v] || 0);
+    if (!initial) { window.scrollTo(0, viewScroll[v] || 0); fxPage(v); }
+  }
+  // 切到一个页面：屏幕里看得到的几块（总览、一张张卡片）从模糊里依次浮现，和主页第一屏一样；顶栏不动
+  function fxPage(v) {
+    if (!fxOn()) return;
+    const root = $(v === "market" ? "marketPage" : v === "savings" ? "savPage" : "page");
+    const pieces = [...root.children].flatMap((c) => (c.classList.contains("sav-view") ? [...c.children] : [c]))
+      .filter((c) => { if (c.hidden || !c.getClientRects().length) return false; const r = c.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
+    fxFocus(pieces, { step: 90 });
   }
   for (const nav of document.querySelectorAll(".tabs")) {
     nav.addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });

@@ -22,8 +22,9 @@ let browser, server;
 
 // 打开看板。profiles / prefs 写进 localStorage（只在这个页面第一次加载时写，刷新后保留页面自己存的）
 async function open(opts = {}) {
-  const { now = NOW, profiles, prefs, oldSettings, vp, scheme = "light", fx = 5.5, fxDown = false, sw = false, sub = "", hash = "", market = {}, savings, touch = false } = opts;
-  const ctx = await browser.newContext({ viewport: vp || { width: 1280, height: 900 }, colorScheme: scheme, acceptDownloads: true, hasTouch: touch });
+  // motion：默认按「减少动态效果」打开，展开收起、切页面马上到位，好直接检查结果；专门测动效的传 motion: true
+  const { now = NOW, profiles, prefs, oldSettings, vp, scheme = "light", fx = 5.5, fxDown = false, sw = false, sub = "", hash = "", market = {}, savings, touch = false, motion = false } = opts;
+  const ctx = await browser.newContext({ viewport: vp || { width: 1280, height: 900 }, colorScheme: scheme, acceptDownloads: true, hasTouch: touch, reducedMotion: motion ? "no-preference" : "reduce" });
   await ctx.route(/open\.er-api\.com|frankfurter/, (route) => {
     if (fxDown) return route.abort();
     const er = route.request().url().includes("er-api");
@@ -393,6 +394,206 @@ test("折叠：点标题收起，只留摘要，刷新后还是收起，再点�
   await p.click(".collapse-btn[data-mod=tiles]");
   assert.equal(await p.locator("#mod-tiles").isVisible(), true);
   assert.equal(await p.locator(".collapse-btn[data-mod=flow]").getAttribute("aria-expanded"), "false");
+  noErrors(p); await close(p);
+});
+
+test("折叠：收起和展开时标题、小字、箭头留在原地（卡片内边距不变）；存款账户点开、收起时那一行不上下挪", async () => {
+  for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    const p = await open({ vp, prefs: { modules: { flow: true } } });
+    const head = (m) => p.evaluate((m) => {
+      const c = document.querySelector(`[data-mod-body=${m}]`).getBoundingClientRect(), at = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [Math.round(r.left - c.left), Math.round(r.top - c.top)]; };
+      const sub = [...document.querySelectorAll(`[data-mod-body=${m}] .card-head .card-sub`)].find((e) => getComputedStyle(e).display !== "none");
+      const s = sub.getBoundingClientRect();
+      const v = document.querySelector(`.collapse-btn[data-mod=${m}] .chev`).getBoundingClientRect();   // 箭头量中心：转向的过渡放到一半外框会变大
+      return { h2: at(`[data-mod-body=${m}] h2`), sub: [Math.round(s.left - c.left), Math.round(s.top - c.top)], chev: [Math.round(v.left + v.width / 2 - c.left), Math.round(v.top + v.height / 2 - c.top)] };
+    }, m);
+    for (const m of ["calendar", "monthly", "flow"]) {
+      const a = await head(m);
+      await p.click(`.collapse-btn[data-mod=${m}]`);
+      assert.deepEqual(await head(m), a, `${vp.width} ${m} 收起后`);
+      await p.click(`.collapse-btn[data-mod=${m}]`);
+      assert.deepEqual(await head(m), a, `${vp.width} ${m} 再展开`);
+    }
+    await close(p);
+  }
+  const savings = { base: "CNY", kv: 3, updated: "2026-12-10T10:00:00", accounts: ["招商银行", "DBS", "微信零钱"].map((name, i) =>
+    ({ id: `a${i}`, name, kind: "current", cur: "CNY", amount: 1000 * (3 - i), history: { "2026-11-02": 900 * (3 - i), "2026-12-10": 1000 * (3 - i) } })) };
+  const p = await open({ now: "2026-12-19T15:00:00", savings, hash: "#savings" });
+  const at = (id) => p.evaluate((id) => [".sav-an", ".sav-amt", ".sav-av"].map((s) => { const r = document.querySelector(`.sav-acc[data-id=${id}] ${s}`).getBoundingClientRect(); return [Math.round(r.left + scrollX), Math.round(r.top + scrollY)]; }), id);
+  for (const id of ["a0", "a1", "a2"]) {
+    const a = await at(id);
+    await p.click(`.sav-acc[data-id=${id}] .sav-acc-row`);
+    assert.equal(await p.locator(`.sav-acc[data-id=${id}].open`).count(), 1);
+    assert.deepEqual(await at(id), a, `${id} 点开后`);
+    await p.click(`.sav-acc[data-id=${id}] .sav-acc-row`);
+    assert.deepEqual(await at(id), a, `${id} 收起后`);
+  }
+  noErrors(p); await close(p);
+});
+
+test("顶栏：收入 / 市场 / 存款是导航（没有灰底轨道，当前页用主题色），和右边「到手 / 税前 / 全包」这种分段选项一眼分开", async () => {
+  for (const scheme of ["light", "dark"]) {
+    const p = await open({ scheme });
+    await p.waitForTimeout(400);   // 配色换上时字色有个过渡
+    const st = await p.evaluate(() => {
+      const cs = (sel) => getComputedStyle(document.querySelector(sel));
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+      const probe = document.createElement("i"); probe.style.color = accent; document.body.append(probe);
+      const acc = getComputedStyle(probe).color; probe.remove();
+      return { nav: cs(".tabs-top").backgroundColor, seg: cs("#modeSeg").backgroundColor, cur: cs('.tabs-top [aria-current="page"]').color, other: cs('.tabs-top [data-view="market"]').color,
+        curBg: cs('.tabs-top [aria-current="page"]').backgroundColor, segOn: cs('#modeSeg [aria-checked="true"]').backgroundColor, acc,
+        h: [document.querySelector(".tabs-top").offsetHeight, document.querySelector("#modeSeg").offsetHeight] };
+    });
+    assert.equal(st.nav, "rgba(0, 0, 0, 0)", `${scheme} 导航没有灰底`);
+    assert.notEqual(st.seg, "rgba(0, 0, 0, 0)", `${scheme} 口径切换有灰底轨道`);
+    assert.equal(st.cur, st.acc, `${scheme} 当前页是主题色的字`);
+    assert.notEqual(st.other, st.acc);
+    assert.notEqual(st.curBg, st.segOn, `${scheme} 当前页的底色和口径切换的白色滑块不一样`);
+    assert.deepEqual(st.h, [32, 32], "两组一样高，顶栏不跳");
+    noErrors(p); await close(p);
+  }
+});
+
+test("动效：切换页面时屏幕里的几块从模糊里依次浮现（和 caozhijun.top 主页一样），顶栏不动；放完不留滤镜", async () => {
+  const savings = { base: "CNY", kv: 3, updated: "2026-11-20T10:00:00", accounts: [{ id: "a", name: "招商银行", kind: "current", cur: "CNY", amount: 5000, history: { "2026-10-20": 4000, "2026-11-20": 5000 } }] };
+  const p = await open({ motion: true, savings });
+  const fx = () => p.evaluate(() => {
+    const root = document.querySelector(".page:not([hidden])");
+    const pieces = [...root.children].flatMap((c) => (c.classList.contains("sav-view") ? [...c.children] : [c])).filter((c) => !c.hidden && c.getClientRects().length && c.getBoundingClientRect().top < innerHeight);
+    return { pieces: pieces.map((c) => c.getAnimations().map((a) => ({ delay: a.effect.getTiming().delay, from: a.effect.getKeyframes()[0], dur: a.effect.getTiming().duration }))),
+      top: document.querySelector(".topbar").getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSTransition || a instanceof CSSAnimation)).length };   // 按钮变色这种 CSS 过渡不算
+  });
+  for (const v of ["savings", "market", "income"]) {
+    await p.click(`.tabs-top [data-view=${v}]`);
+    const f = await fx();
+    assert.ok(f.pieces.length >= 2, v);
+    for (const [i, as] of f.pieces.entries()) {
+      assert.equal(as.length, 1, `${v} 第 ${i + 1} 块在浮现`);
+      assert.equal(as[0].from.filter, "blur(6px)"); assert.equal(as[0].from.opacity, "0"); assert.equal(as[0].dur, 650);
+      if (i) assert.ok(as[0].delay > f.pieces[i - 1][0].delay, "一块接一块");
+    }
+    assert.equal(f.top, 0, "顶栏不动");
+  }
+  await p.waitForTimeout(1300);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#page > *")].filter((c) => c.getAnimations().length || getComputedStyle(c).filter !== "none").length), 0, "放完不留滤镜");
+  noErrors(p); await close(p);
+});
+
+test("动效：栏目展开时框长出来、内容对焦浮现，收起时先失焦再合上，放完才藏起来；标题一直不动，下面的东西不跳；再点能往回走", async () => {
+  const p = await open({ motion: true, prefs: { modules: { details: true } } });
+  // 逐帧记下：卡片标题的位置、卡片在不在动、下面一块的位置
+  const film = (click, watch, below, ms = 900) => p.evaluate(([click, watch, below, ms]) => new Promise((done) => {
+    const frames = [], t0 = performance.now();
+    document.querySelector(click).click();
+    (function rec() {
+      const w = document.querySelector(watch);
+      frames.push({ t: performance.now() - t0, anim: w.getAnimations().length > 0, title: (w.querySelector("h2") || w).getBoundingClientRect().top + scrollY, below: document.querySelector(below).getBoundingClientRect().top + scrollY, h: w.getBoundingClientRect().height });
+      if (performance.now() - t0 < ms) requestAnimationFrame(rec); else done(frames);
+    })();
+  }), [click, watch, below, ms]);
+  // 收起的最后一刻和放完以后比：把高度动画停在结束前 1 毫秒量一次，放完再量一次，下面那块的位置不能跳
+  const endJump = (click, box, below) => p.evaluate(async ([click, box, below]) => {
+    document.querySelector(click).click();
+    const el = document.querySelector(box), a = el.getAnimations().find((x) => x.effect.getKeyframes().some((k) => k.height));
+    a.pause(); a.currentTime = a.effect.getComputedTiming().endTime - 1;
+    const y0 = document.querySelector(below).getBoundingClientRect().top;
+    a.play();
+    await new Promise((r) => setTimeout(r, 700));
+    return [y0, document.querySelector(below).getBoundingClientRect().top];
+  }, [click, box, below]);
+  // 逐月到手：收起
+  let fr = await film(".collapse-btn[data-mod=monthly]", "#monthlyCard", "[data-module=details]");
+  assert.ok(fr[1].anim && fr.some((f) => f.h < fr[0].h - 20 && f.h > 100), "高度一点点合上");
+  assert.ok(!(await p.locator("#monthlyCard").evaluate((el) => el.classList.contains("mod-collapsed"))) || fr[fr.length - 1].anim === false);
+  assert.ok(Math.max(...fr.map((f) => f.title)) - Math.min(...fr.map((f) => f.title)) < 0.5, "标题不动");
+  assert.equal(await p.locator("#monthlyCard").evaluate((el) => el.classList.contains("mod-collapsed")), true);
+  // 再展开：内容对焦浮现
+  await p.click(".collapse-btn[data-mod=monthly]");
+  const kf = await p.evaluate(() => document.getElementById("monthlyChart").getAnimations().map((x) => x.effect.getKeyframes()[0].filter));
+  assert.deepEqual(kf, ["blur(5px)"], "图表从模糊里出来");
+  await p.waitForTimeout(1400);
+  const left = await p.locator("#monthlyCard").evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSTransition || a instanceof CSSAnimation)).map((a) => `${a.effect.target.id || a.effect.target.className} ${a.playState} ${JSON.stringify(a.effect.getKeyframes()[0])}`).concat(el.style.overflow ? ["overflow"] : []));
+  assert.deepEqual(left, [], "放完不留动画、不留裁切");
+  // 放完那一下下面的卡片不跳；累计这一排收起后整排不占地方，连同网格间距
+  for (const [m, box, below] of [["calendar", "#calCard", "#monthlyCard"], ["tiles", "#mod-tiles", "[data-module=events].section-head"]]) {
+    const [y0, y1] = await endJump(`.collapse-btn[data-mod=${m}]`, box, below);
+    assert.ok(Math.abs(y0 - y1) < 1, `${m} 收起放完不跳：${y0} → ${y1}`);
+  }
+  assert.equal(await p.locator("#mod-tiles").isVisible(), false);
+  // 收到一半再点：往回展开，最后是展开的
+  await p.click(".collapse-btn[data-mod=events]");
+  await p.waitForTimeout(150);
+  await p.click(".collapse-btn[data-mod=events]");
+  await p.waitForTimeout(900);
+  assert.equal(await p.locator("#mod-events").isVisible(), true);
+  assert.equal(await p.getAttribute(".collapse-btn[data-mod=events]", "aria-expanded"), "true");
+  // 计算明细：展开长出来，收起放完才合上
+  await p.locator("#details > summary").scrollIntoViewIfNeeded();
+  await p.click("#details > summary");
+  assert.equal(await p.evaluate(() => document.getElementById("details").open), true);
+  assert.ok(await p.evaluate(() => document.getElementById("detailsBody").getAnimations().length > 0));
+  await p.waitForTimeout(800);
+  await p.click("#details > summary");
+  assert.equal(await p.evaluate(() => document.getElementById("details").open), true, "先失焦、合上");
+  await p.waitForTimeout(700);
+  assert.equal(await p.evaluate(() => document.getElementById("details").open), false);
+  noErrors(p); await close(p);
+});
+
+test("动效：存款账户点开时明细长出来、这一行原地浮起，收起先合上再重画；点开另一个时先收起原来的；账户设置、换图标、添加账户也一样", async () => {
+  const savings = { base: "CNY", kv: 3, updated: "2026-12-10T10:00:00", accounts: ["招商银行", "DBS", "微信零钱"].map((name, i) =>
+    ({ id: `a${i}`, name, kind: "current", cur: "CNY", amount: 1000 * (3 - i), history: { "2026-11-02": 900 * (3 - i), "2026-12-10": 1000 * (3 - i) } })) };
+  const p = await open({ now: "2026-12-19T15:00:00", savings, hash: "#savings", motion: true });
+  await p.waitForTimeout(900);
+  const film = (id, ms = 800) => p.evaluate(([id, ms]) => new Promise((done) => {
+    const ys = [], t0 = performance.now();
+    document.querySelector(`.sav-acc[data-id=${id}] .sav-acc-row`).click();
+    (function rec() {
+      const n = document.querySelector(`.sav-acc[data-id=${id}] .sav-an`);
+      ys.push(n.getBoundingClientRect().top + scrollY);
+      if (performance.now() - t0 < ms) requestAnimationFrame(rec); else done(ys);
+    })();
+  }), [id, ms]);
+  let ys = await film("a1");
+  assert.ok(Math.max(...ys) - Math.min(...ys) < 0.5, `点开时名字不上下挪：${Math.min(...ys)}–${Math.max(...ys)}`);
+  assert.equal(await p.locator(".sav-acc[data-id=a1].open .sav-detail").count(), 1);
+  ys = await film("a1");
+  assert.ok(Math.max(...ys) - Math.min(...ys) < 0.5, "收起时也不挪");
+  assert.equal(await p.locator(".sav-acc.open").count(), 0);
+  // 点开 a0，马上点 a2：先收起 a0，再展开 a2；收到一半连点两下，按最后一次来
+  await p.click(".sav-acc[data-id=a0] .sav-acc-row"); await p.waitForTimeout(1000);
+  const grow = await p.evaluate(() => document.querySelector(".sav-acc[data-id=a0] .sav-detail").getAnimations().length);
+  assert.equal(grow, 0, "放完不留动画");
+  await p.click(".sav-acc[data-id=a2] .sav-acc-row");
+  assert.equal(await p.locator(".sav-acc[data-id=a0].open .sav-detail").count(), 1, "原来那个先合上，还没重画");
+  await p.click(".sav-acc[data-id=a1] .sav-acc-row");
+  await p.waitForTimeout(900);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".sav-acc.open")].map((e) => e.dataset.id)), ["a1"]);
+  // 账户设置：展开长出来，收起放完才合上
+  await p.click(".sav-acc[data-id=a1] .sav-set > summary");
+  assert.ok(await p.evaluate(() => document.querySelector(".sav-acc[data-id=a1] .sav-set").open));
+  await p.waitForTimeout(700);
+  await p.click(".sav-acc[data-id=a1] [data-ico-toggle]");
+  assert.ok(await p.evaluate(() => document.querySelector(".sav-acc[data-id=a1] .sav-ico-pick").getAnimations().length > 0), "图标列表长出来");
+  await p.waitForTimeout(700);
+  await p.click('.sav-acc[data-id=a1] [data-pick="wechat"]');
+  await p.waitForTimeout(700);
+  assert.equal(await p.locator(".sav-acc[data-id=a1] .sav-ico-pick").count(), 0);
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("laicai.v2")).savings.accounts.find((a) => a.id === "a1").icon), "wechat", "选了就生效");
+  await p.click(".sav-acc[data-id=a1] .sav-set > summary");
+  assert.ok(await p.evaluate(() => document.querySelector(".sav-acc[data-id=a1] .sav-set").open), "收起放完才合上");
+  await p.waitForTimeout(700);
+  assert.ok(!(await p.evaluate(() => document.querySelector(".sav-acc[data-id=a1] .sav-set").open)));
+  // 添加账户：表单长出来，取消后合上再藏起来
+  await p.click("#savAddBtn");
+  assert.ok(await p.evaluate(() => document.getElementById("savNewForm").getAnimations().length > 0));
+  await p.waitForTimeout(700);
+  await p.click("#savNewForm [data-n=cancel]");
+  assert.equal(await p.locator("#savNewForm").isVisible(), true);
+  await p.waitForTimeout(700);
+  assert.equal(await p.locator("#savNewForm").isVisible(), false);
+  await p.click("#savAddBtn");
+  assert.equal(await p.locator("#savNewForm [data-n=name]").count(), 1, "再点又能打开");
   noErrors(p); await close(p);
 });
 
@@ -950,7 +1151,10 @@ test("存款：账户图标——按名字认出银行、支付、证券、现�
   assert.equal(await p.locator(".sav-acc", { hasText: "余额宝" }).locator(".sav-av svg").count(), 1, "标志是图，不算进文字");
   // 一类一个模块
   assert.equal(await p.locator("#savAccounts .sav-grp").count(), 3);
-  assert.notEqual(await p.locator("#savg-current").evaluate((e) => getComputedStyle(e).backgroundColor), "rgba(0, 0, 0, 0)");
+  // 每一块带一点自己这一类颜色的渐变，各类不一样
+  const grads = await p.locator("#savAccounts .sav-grp").evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundImage));
+  assert.ok(grads.every((g) => /^linear-gradient/.test(g)), grads.join(" | "));
+  assert.equal(new Set(grads).size, grads.length, "各类的渐变颜色不同");
   // 换图标：改了名字还没保存时选图标，名字不丢
   const acc = p.locator(".sav-acc", { hasText: "我的卡" });
   await acc.locator(".sav-acc-row").click();

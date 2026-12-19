@@ -221,7 +221,8 @@ h2 { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; margin:
 .brand-clock { font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .top-actions { display: flex; align-items: center; gap: 6px; }
 
-/* 分段按钮条（顶上的收入 / 市场 / 存款、到手 / 税前 / 全包、各处的切换）统一一个尺寸：32px 高、9px 圆角，里面的按钮 28px 高、7px 圆角 */
+/* 分段按钮条（到手 / 税前 / 全包和各处的切换）统一一个尺寸：32px 高、9px 圆角，里面的按钮 28px 高、7px 圆角。
+   顶栏中间的收入 / 市场 / 存款是导航，同样 32px 高，但样子不同（见 .tabs-top） */
 .segmented, .tabs-top {
   display: inline-flex; align-items: center; box-sizing: border-box;
   height: 32px; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px;
@@ -331,9 +332,10 @@ body.private .fam-amount, body.private .fam-sub b, body.private .fam-v { filter:
 .collapse-btn.icon:hover { background: var(--fill); color: var(--text); }
 .collapse-btn.icon .chev { width: 18px; height: 18px; }
 .tiles.mod-collapsed, .events.mod-collapsed { display: none; }
-.card.mod-collapsed { align-self: start; padding-top: 16px; padding-bottom: 16px; }
+/* 收起只是藏掉标题栏以外的东西：内边距、对齐都不变，标题、小字和箭头留在原地（和「计算明细」一样） */
+.card.mod-collapsed { align-self: start; }
 .card.mod-collapsed > :not(.card-head) { display: none !important; }
-.card.mod-collapsed .card-head { margin-bottom: 0; align-items: center; }
+.card.mod-collapsed .card-head { margin-bottom: 0; }
 .card.mod-collapsed .card-head .card-sub:not(.card-sum), .card.mod-collapsed .legend { display: none; }
 .card-sum { display: none; }
 .card.mod-collapsed .card-sum { display: block; }
@@ -1080,13 +1082,17 @@ body.compact .top-actions .segmented { display: inline-flex; }
   padding: 5px 14px; border-radius: 8px; font-size: var(--fs-md); font-weight: 500; color: var(--text-2); white-space: nowrap;
   transition: background 0.2s var(--ease), color 0.2s var(--ease);
 }
-.tabs-top { border-radius: 9px; }                        /* 和 .segmented 一样大 */
-.tabs-top button { padding: 0 14px; border-radius: 7px; }
+/* 顶栏的三个入口是一级导航：不要灰底轨道和白色滑块（那是页面里「到手 / 税前 / 全包」这种选项的样子），
+   当前页是主题色的浅底和主题色的字，别的页灰字，鼠标放上去才有底色 */
+.tabs-top { background: transparent; padding: 0; gap: 4px; }
+.tabs-top button { height: 32px; padding: 0 14px; border-radius: 9px; }
+.tabs-top button:hover { background: var(--fill); color: var(--text); }
 .tabs button .ic { width: 16px; height: 16px; }
 .tabs button[aria-current="page"] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04); }
-:root[data-theme="dark"] .tabs-top button[aria-current="page"] { background: #636366; }
+.tabs-top button[aria-current="page"] { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); box-shadow: none; }
+:root[data-theme="dark"] .tabs-top button[aria-current="page"] { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .tabs-top button[aria-current="page"] { background: #636366; }
+  :root:not([data-theme="light"]) .tabs-top button[aria-current="page"] { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 }
 .tabs-bottom { display: none; }
 /* 顶栏分三栏，左右等宽：入口永远在正中，切到「市场」时两边藏掉的按钮不会把它挤偏 */
@@ -1562,7 +1568,7 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sf-m { fill: var(--text-2); }
 .sf-m tspan { fill: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .sav-mix-card .sav-fx { margin: 10px 0 0; }
-/* 账户：一类一个模块（淡灰底的圆角块，和日历右边的块一样；不用分类色铺底）。
+/* 账户：一类一个模块（淡灰底的圆角块，和日历右边的块一样；左上角带一点这一类颜色的渐变，往右下淡回灰底，不整块铺色）。
    块头：小圆点、类名、几个账户、合计，下面一根占比细条；块里每个账户两行，金额一列右对齐 */
 .sav-accounts { margin: 14px 0 0; display: flex; flex-direction: column; gap: 12px; }
 .sav-gcol { display: contents; }
@@ -1570,7 +1576,13 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
   .sav-accounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
   .sav-gcol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 }
-.sav-grp { background: var(--tile); border-radius: var(--radius-sm); padding: 14px 16px 6px; scroll-margin: 90px; }
+.sav-grp {
+  --gtint: 11%;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gc) var(--gtint), var(--tile)) 0%, var(--tile) 60%);
+  border-radius: var(--radius-sm); padding: 14px 16px 6px; scroll-margin: 90px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sav-grp { --gtint: 16%; } }
+:root[data-theme="dark"] .sav-grp { --gtint: 16%; }
 .sav-grp.flash { animation: sav-flash 1.4s var(--ease); }
 @keyframes sav-flash { 0%, 35% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--gc) 45%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
 .sav-grp-head { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
@@ -1593,11 +1605,10 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
   padding: 11px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 12px; transition: background 0.15s;
 }
 .sav-acc-row.nometa .sav-an { grid-row: 1 / 3; align-self: center; }   /* 左边没有小字：名字上下居中 */
-.sav-acc.open { margin: 6px -8px 8px; background: var(--raise); border-radius: 14px; border-top-color: transparent; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 20px -10px rgba(0, 0, 0, 0.16); animation: sav-open 0.22s var(--ease); }
+/* 展开：这一行原地浮起来变成卡片，上面不加空隙，名字和金额不上下挪。展开收起的动画在 js/app.js（fxGrow / fxRaise） */
+.sav-acc.open { margin: 0 -8px 8px; background: var(--raise); border-radius: 14px; border-top-color: transparent; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 20px -10px rgba(0, 0, 0, 0.16); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sav-acc.open { background: color-mix(in srgb, var(--raise) 90%, white); } }
 :root[data-theme="dark"] .sav-acc.open { background: color-mix(in srgb, var(--raise) 90%, white); }
-@keyframes sav-open { from { opacity: 0.4; transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { .sav-acc.open { animation: none; } }
 .sav-acc.open + .sav-acc { border-top-color: transparent; }
 .sav-acc.open .sav-acc-row { width: 100%; margin: 0; border-radius: 14px 14px 0 0; }
 .sav-acc.open .sav-acc-row:hover { background: transparent; }
@@ -1683,7 +1694,7 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-ico-cur .sav-av, .sav-ico-opt .sav-av { grid-area: auto; }
 .sav-ico-cur > span:not(.sav-av) { flex: 1; min-width: 0; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sav-ico-cur > em { font-style: normal; font-size: var(--fs-md); font-weight: 500; color: var(--accent); flex: none; }
-.sav-ico-pick { grid-column: 1 / -1; display: grid; gap: 12px; padding: 2px 0 4px; animation: sav-open 0.22s var(--ease); }
+.sav-ico-pick { grid-column: 1 / -1; display: grid; gap: 12px; padding: 2px 0 4px; }
 .sav-ico-sec h4 { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-3); }
 .sav-ico-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; }
 .sav-ico-opt { display: grid; justify-items: center; gap: 5px; border: 0; background: none; border-radius: 12px; padding: 8px 2px 6px; font: inherit; color: var(--text-2); cursor: pointer; min-width: 0; }
@@ -1752,7 +1763,7 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 :is(.sav-edit-card, .sav-detail) .sav-in.big input { font-size: var(--fs-xl); font-weight: 600; }
 :is(.sav-edit-card, .sav-detail, .sav-new) input::placeholder { font-size: var(--fs-lg); font-weight: 400; color: var(--text-3); }
 /* 添加账户：账户列表上面的一个模块，和分类模块一样的淡灰底 */
-.sav-new { margin: 14px 0 0; background: var(--tile); border-radius: var(--radius-sm); padding: 14px 16px; animation: sav-open 0.22s var(--ease); }
+.sav-new { margin: 14px 0 0; background: var(--tile); border-radius: var(--radius-sm); padding: 14px 16px; }
 .sav-new-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .sav-new-head > div { display: grid; gap: 1px; min-width: 0; flex: 1; }
 .sav-new-head > .link-btn { flex: none; font-size: var(--fs-md); }
