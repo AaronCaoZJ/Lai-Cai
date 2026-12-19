@@ -341,7 +341,7 @@ body.private .fam-amount, body.private .fam-sub b, body.private .fam-v { filter:
 .card-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px 12px; margin-bottom: 14px; }
 .card-head > .legend { grid-column: 1 / -1; grid-row: 2; }
 .card-head > .collapse-btn.icon { grid-column: 2; grid-row: 1; margin: -4px -8px 0 0; }
-.card-sub { margin: 3px 0 0; color: var(--text-2); font-size: var(--fs-md); }
+.card-sub { margin: 3px 0 0; color: var(--text-2); font-size: var(--fs-md); word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }   /* 中文只在空格（「·」两边）处换行，整句放不下才拆开 */
 
 /* ─── Hero ─────────────────────────────────────────────── */
 .hero {
@@ -550,6 +550,8 @@ body.private .mode-pop .mv, body.private .mode-pop .md b { filter: blur(8px); }
 .flow-list .v { font-weight: 600; font-variant-numeric: tabular-nums; }
 .flow-list .p { color: var(--text-3); font-size: var(--fs-sm); width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
 .flow-extra { margin-top: 14px; display: grid; gap: 8px; }
+.flow-card:not(.mod-collapsed) { display: flex; flex-direction: column; }
+.flow-card .flow-extra { margin-top: auto; padding-top: 14px; }
 .flow-extra .xrow { display: flex; justify-content: space-between; gap: 10px; font-size: var(--fs-md); color: var(--text-2); background: var(--fill); border-radius: 12px; padding: 10px 12px; }
 .flow-extra .xrow b { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 
@@ -1013,6 +1015,14 @@ body.compact .top-actions .segmented { display: inline-flex; }
   .events { grid-template-columns: 1fr; }
   .details-body { grid-template-columns: 1fr; }
 }
+/* 手机上的倒计时：三张卡片合成一张分组列表（iOS 的样式），每行之间一条细线，从图标右边开始 */
+@media (max-width: 720px) {
+  .events { gap: 0; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .events .event { position: relative; background: none; box-shadow: none; border-radius: 0; padding: 14px 16px; align-items: center; }
+  .events .event + .event::before { content: ""; position: absolute; top: 0; right: 0; left: 66px; border-top: 1px solid var(--line); }
+  .events .ev-icon { width: 36px; height: 36px; border-radius: 10px; }
+  .events .ev-icon .ic { width: 20px; height: 20px; }
+}
 @media (max-width: 720px) {
   .topbar-inner { padding: 8px 16px; }
   .page { padding: 16px 16px 40px; gap: 14px; }
@@ -1105,7 +1115,7 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-refresh:hover { background: rgba(255, 255, 255, 0.2); }
 .mk-refresh .ic { width: 16px; height: 16px; }
 .mk-hero-title { font-size: var(--fs-num-m); font-weight: 700; letter-spacing: -0.02em; margin: 10px 0 4px; }
-.mk-hero-sub { margin: 0 0 18px; font-size: var(--fs-md); color: rgba(245, 245, 247, 0.72); max-width: 44em; }
+.mk-hero-sub { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; margin: 0 0 18px; font-size: var(--fs-md); color: rgba(245, 245, 247, 0.72); max-width: 44em; }
 .mk-lines { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 12px; font-size: var(--fs-lg); }
 .mk-lines li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 12px; }
 .mk-lines span { color: rgba(245, 245, 247, 0.62); }
