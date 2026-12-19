@@ -1285,6 +1285,7 @@ test("存款：账户卡片上直接「添加账户」，不用进更新余额�
   await p.fill("#savNewForm [data-n=name]", "Trust Bank");
   assert.equal(await p.locator("#savNewForm .sav-av").getAttribute("data-icon"), "trust");
   // 也可以自己选图标：点图标展开格子（和账户设置里一样），选了就收起；之后改名字不会被按名字猜的盖掉
+  assert.equal(await p.locator("#savNewForm .sav-new-head .link-btn").count(), 0, "没有单独的「换图标」文字，点图标换");
   await p.locator("#savNewForm .sav-new-ico").click();
   assert.equal(await p.locator('#savNewForm .sav-ico-opt[aria-pressed="true"]').getAttribute("data-pick"), "trust");
   assert.equal(await p.locator("#savNewForm .sav-ico-sec").count(), 6);

@@ -2676,8 +2676,7 @@
     f.innerHTML =
       `<div class="sav-new-head"><button type="button" class="sav-new-ico" data-n="ico" aria-expanded="false" aria-label="选图标" title="选图标">` +
       `${accAvatar({ name: "", kind: "current" })}<span class="sav-new-badge" aria-hidden="true">${ICON("pencil")}</span></button>` +
-      `<div><b>新账户</b><small>记下 ${ymLabel(cm)}的余额，以后在「更新余额」里每月更新</small></div>` +
-      `<button type="button" class="link-btn" data-n="ico" aria-expanded="false">换图标</button></div>` +
+      `<div><b>新账户</b><small>记下 ${ymLabel(cm)}的余额，以后在「更新余额」里每月更新</small></div></div>` +   // 换图标点左边带小铅笔的图标
       `<div data-n="pick"></div>` +
       `<div class="sav-set-body">` +
       `<label class="wide"><span>名字</span><input type="text" data-n="name" maxlength="30" placeholder="比如招行储蓄卡、Trust Bank" autocomplete="off"></label>` +
@@ -2707,7 +2706,6 @@
   function savNewPicker(open) {
     const f = $("savNewForm"), a = savNewDraft(), pick = f.querySelector("[data-n=pick]");
     f.querySelectorAll("[data-n=ico]").forEach((b) => b.setAttribute("aria-expanded", String(open)));
-    f.querySelector(".sav-new-head .link-btn").textContent = open ? "收起" : "换图标";
     if (open) { pick.innerHTML = icoPicker(a, accIconKey(a) || "letter"); fxGrow(pick.firstElementChild); }
     else fxShrink(pick.firstElementChild, () => { if (!savNewPickOpen()) pick.innerHTML = ""; });
   }
