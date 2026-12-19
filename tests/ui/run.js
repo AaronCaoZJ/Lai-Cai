@@ -614,6 +614,26 @@ test("逐月到手的小窗：电脑上鼠标移上去显示、移开收起；�
   noErrors(p); await close(p);
 });
 
+test("用词统一：「到手」是打到卡上的钱（不含公积金、股票），含公积金和股票的都叫「全包」，数也对得上", async () => {
+  const p = await open({ now: "2026-12-19T15:00:00", prefs: { modules: { flow: true, years: true, details: true } },
+    profiles: [{ id: "a", name: "x", entry: "2025-07", months: 13, perf: 2, stock: 120000 }] });
+  const all = await p.evaluate(() => document.getElementById("page").textContent);
+  assert.doesNotMatch(all, /合计到手|现金到手|到手现金/, "还有旧的说法");
+  const r = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return { cash: Math.round(x.cash_net), total: Math.round(x.total_net) }; });
+  const flow = await p.locator("#flowExtra").innerText();
+  assert.match(flow, new RegExp(`全包（到手 \\+ 公积金 \\+ 股票）\\s*¥${r.total.toLocaleString("en-US")}`));
+  assert.match(await p.locator("#flowList").innerText(), new RegExp(`到手\\s+${r.cash.toLocaleString("en-US")}`));
+  const head = await p.locator("#yearsTable thead").innerText();
+  assert.match(head, /个税\s+股票个税\s+到手\s+公积金账户\s+全包/);
+  const row = await p.locator("#yearsTable tr.current").innerText();
+  assert.ok(row.includes(r.cash.toLocaleString("en-US")) && row.includes(r.total.toLocaleString("en-US")), row);
+  assert.match(await p.locator('#modeSeg [data-mode="all"]').getAttribute("title"), /^到手（含年终奖）\+ 公积金账户/);
+  await p.locator("#monthlyCard").scrollIntoViewIfNeeded();
+  await p.hover('#monthlyChart .hit[data-m="5"]');
+  assert.match(await p.locator("#tooltip").innerText(), /当月到手/);
+  noErrors(p); await close(p);
+});
+
 test("到手核对：在逐月到手图下面的「实到」一行填，填过的数和差额一直显示；明细逐项对、原因和备注也一直显示；以后的月份不能填；新加坡按新元", async () => {
   let p = await open({ now: "2026-12-10T15:00:00" });
   assert.match(await text(p, "actNotes"), /点「实到」的格子/);
