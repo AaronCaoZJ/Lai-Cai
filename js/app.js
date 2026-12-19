@@ -1852,6 +1852,15 @@
       goal = `<div class="sav-k">还没设目标</div><p>在「更新余额」里设目标和每月计划，这里算还差多少、哪个月能到</p>` +
         (planLine ? `<p>${parts(planLine)}</p>` : "");
     }
+    // 家人的目标接在下面：各自的目标、完成度（用对方自己的货币，对方自己记的余额算）
+    for (const { user, S: T } of famSavs()) {
+      const fb = T.base;
+      if (!T.goal) { goal += `<div class="sav-fam-goal"><div class="sav-k">${esc(user)} 还没设目标</div></div>`; continue; }
+      const have = savNetOf(T, fb).net, g = T.goal, left = g.amount - have, p = Math.max(0, Math.min(1, have / g.amount));
+      goal += `<div class="sav-fam-goal"><div class="sav-k">${esc(user)} 的目标 <b class="money">${money(g.amount, fb)}</b>${g.date ? ` · ${ymLabel(g.date)}前` : ""}</div>` +
+        `<div class="sav-goal-pct"><b>${Math.floor(p * 100)}%</b>${left > 0 ? `<span>还差 <b class="money">${money(left, fb)}</b></span>` : "<span>已经达到 🎉</span>"}</div>` +
+        `<div class="meter sav"><i style="width:${pct(p)}"></i></div></div>`;
+    }
     setHTML($("savGoal"), goal);
 
     renderSavMonth(series, B, cm);
@@ -1957,25 +1966,38 @@
 
   // 「资产组成」卡：净资产 + 负债 → 总资产 → 按分类 / 账户 / 货币分开；每一块多少、占几成直接写在图右边
   function renderSavMix(br, B, curs, mixed) {
-    const dims = [["group", "分类"], ["acc", "账户"]].concat(curs.size > 1 ? [["cur", "货币"]] : []);
+    // 开着家庭共享时，家人的账户也画进来：同一类里自己的是实色，家人的接在下面，同色加斜条纹（vf = 家人那部分）
+    const fam = famSavs().map(({ user, S: T }) => ({ user, accs: T.accounts.map((a) => ({ a, b: toCur(a.amount, a.cur, B), who: user })) }));
+    const facc = fam.flatMap((f) => f.accs), fpos = facc.filter((x) => x.b > 0);
+    const allCurs = new Set([...curs, ...facc.map((x) => x.a.cur)]);
+    const dims = [["group", "分类"], ["acc", "账户"]].concat(allCurs.size > 1 ? [["cur", "货币"]] : []);
     const dim = dims.some((d) => d[0] === savDim) ? savDim : "group";
     setHTML($("savDim"), dims.map(([k, n]) => `<button type="button" role="radio" data-dim="${k}" aria-checked="${k === dim}">${n}</button>`).join(""));
+    const famTip = (list) => { const v = list.reduce((t, x) => t + x.b, 0); return v > 0 ? `其中家人的 ${money(v, B)}` : ""; };
     let nodes;
     if (dim === "group") {
-      nodes = SAV_GROUPS.filter((g) => br.groups[g.key] > 0).map((g) => {
-        const n = br.accs.filter((x) => x.b >= 0 && savGroup(x.a.kind) === g).length;
-        return { key: g.key, name: g.name, v: br.groups[g.key], color: g.color, g: g.key, tip: `${n} 个账户` };
-      }).sort((a, b) => b.v - a.v);
+      nodes = SAV_GROUPS.map((g) => {
+        const mine = br.accs.filter((x) => x.b >= 0 && savGroup(x.a.kind) === g), theirs = fpos.filter((x) => x.a.kind !== "debt" && savGroup(x.a.kind) === g);
+        const vf = theirs.reduce((t, x) => t + x.b, 0);
+        return { key: g.key, name: g.name, v: (br.groups[g.key] || 0) + vf, vf, color: g.color, g: g.key, tip: [`${mine.length + theirs.length} 个账户`, famTip(theirs)].filter(Boolean).join("，") };
+      }).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
     } else if (dim === "cur") {
-      nodes = ["CNY", "SGD"].filter((c) => br.curs[c] > 0).map((c) => {
-        const raw = br.accs.filter((x) => x.b >= 0 && x.a.cur === c).reduce((t, x) => t + x.a.amount, 0);
-        return { key: c, name: CUR[c].name, v: br.curs[c], color: c === "CNY" ? "var(--s-net)" : "var(--s-tax)", tip: c !== B ? `原币 ${money(raw, c)}` : "" };
-      }).sort((a, b) => b.v - a.v);
+      nodes = ["CNY", "SGD"].map((c) => {
+        const theirs = fpos.filter((x) => x.a.cur === c), vf = theirs.reduce((t, x) => t + x.b, 0);
+        const raw = br.accs.filter((x) => x.b >= 0 && x.a.cur === c).concat(theirs).reduce((t, x) => t + x.a.amount, 0);
+        return { key: c, name: CUR[c].name, v: br.curs[c] + vf, vf, color: c === "CNY" ? "var(--s-net)" : "var(--s-tax)", tip: [c !== B ? `原币 ${money(raw, c)}` : "", famTip(theirs)].filter(Boolean).join("，") };
+      }).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
     } else {
-      const pos = br.accs.filter((x) => x.b > 0).sort((a, b) => b.b - a.b), top = pos.length > 7 ? pos.slice(0, 6) : pos, rest = pos.slice(top.length);
-      nodes = top.map((x) => ({ key: x.a.id, name: x.a.name, v: x.b, color: savGroup(x.a.kind).color }));
-      if (rest.length) nodes.push({ key: "rest", name: `其他 ${rest.length} 个`, v: rest.reduce((t, x) => t + x.b, 0), color: "var(--sav-other)" });
+      const pos = br.accs.filter((x) => x.b > 0).concat(fpos).sort((a, b) => b.b - a.b), top = pos.length > 7 ? pos.slice(0, 6) : pos, rest = pos.slice(top.length);
+      // 家人的账户只写账户名（条纹和图下面的说明已经写了是谁的），是谁的写在鼠标停上去的说明里
+      nodes = top.map((x) => ({ key: (x.who || "") + x.a.id, name: x.a.name, v: x.b, vf: x.who ? x.b : 0, color: savGroup(x.a.kind).color, tip: x.who ? `${x.who} 的账户` : "" }));
+      if (rest.length) nodes.push({ key: "rest", name: `其他 ${rest.length} 个`, v: rest.reduce((t, x) => t + x.b, 0), vf: rest.filter((x) => x.who).reduce((t, x) => t + x.b, 0), color: "var(--sav-other)" });
     }
+    const fAssets = fpos.reduce((t, x) => t + x.b, 0), fDebt = facc.filter((x) => x.b < 0).reduce((t, x) => t - x.b, 0);
+    br = Object.assign({}, br, { assets: br.assets + fAssets, debt: br.debt + fDebt, fam: fam.length ? fam.map((f) => f.user) : null });
+    const note = $("savFlowFam");
+    note.hidden = !br.fam;
+    if (br.fam) setText(note, `条纹是 ${br.fam.join("、")} 共享的账户，总资产、净资产和负债都含家人的`);
     savFlowData = { nodes, br, B };
     drawSavFlow();
     const fx = $("savFx");
@@ -2018,16 +2040,25 @@
       links += `<path class="sf-link" style="fill:${x.color}" d="${band(xL + nw, x.y, x.y + x.h, xM, my, my + h)}"><title>${tip(x.name, x.v)}</title></path>`;
       my += h;
     }
+    // 家人的那一截：同色斜条纹（每种颜色一个条纹图案）。连线是条纹，右边的色块是条纹加一圈同色细边
+    const hatchIds = new Map(), hatch = (color) => { if (!hatchIds.has(color)) hatchIds.set(color, `sfH${hatchIds.size}`); return `url(#${hatchIds.get(color)})`; };
     my = mY;
     for (const x of R.out) {
-      const h = x.v * k;
-      links += `<path class="sf-link" style="fill:${x.color}" d="${band(xM + nw, my, my + h, xR, x.y, x.y + x.h)}"><title>${esc(tip(x.name, x.v, x.tip))}</title></path>`;
+      const h = x.v * k, fr = x.vf ? Math.min(1, x.vf / x.v) : 0, hm = h * (1 - fr), rm = x.h * (1 - fr);
+      const t = `<title>${esc(tip(x.name, x.v, x.tip))}</title>`;
+      if (fr < 1) links += `<path class="sf-link" style="fill:${x.color}" d="${band(xM + nw, my, my + hm, xR, x.y, x.y + rm)}">${t}</path>`;
+      if (fr > 0) links += `<path class="sf-link sf-fam" style="fill:${hatch(x.color)}" d="${band(xM + nw, my + hm, my + h, xR, x.y + rm, x.y + x.h)}">${t}</path>`;
       my += h;
     }
-    const rect = (x, y, h, color, t) => `<rect x="${x}" y="${y.toFixed(1)}" width="${nw}" height="${h.toFixed(1)}" rx="2" style="fill:${color}"><title>${esc(t)}</title></rect>`;
+    const rect = (x, y, h, color, t, fam) => `<rect x="${x}" y="${y.toFixed(1)}" width="${nw}" height="${h.toFixed(1)}" rx="2" ${fam ? `class="sf-fam-r" style="fill:${hatch(color)};stroke:${color}"` : `style="fill:${color}"`}><title>${esc(t)}</title></rect>`;
     Lf.out.forEach((x) => { rects += rect(xL, x.y, x.h, x.color, tip(x.name, x.v)); });
     rects += rect(xM, mY, mH, "var(--sav-total)", `总资产：${money(A, B)}`);
-    R.out.forEach((x) => { rects += rect(xR, x.y, x.h, x.color, tip(x.name, x.v, x.tip)); });
+    R.out.forEach((x) => {
+      const fr = x.vf ? Math.min(1, x.vf / x.v) : 0, rm = x.h * (1 - fr);
+      if (fr < 1) rects += rect(xR, x.y, rm, x.color, tip(x.name, x.v, x.tip));
+      if (fr > 0) rects += rect(xR, x.y + rm, x.h - rm, x.color, tip(x.name, x.v, x.tip), true);
+    });
+    const defs = hatchIds.size ? `<defs>${[...hatchIds].map(([c, id]) => `<pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.4" height="5" style="fill:${c}"/></pattern>`).join("")}</defs>` : "";
     // 文字：按位置从上往下排，挤在一起就往下推，出了底再整体往上收
     const spread = (list, minGap, lo, hi) => {
       const ys = list.map((x) => x.y + x.h / 2);
@@ -2053,8 +2084,8 @@
         `<text class="sf-v money" x="${tx}" y="${(y + 13).toFixed(1)}">${money(x.v, B)}</text>`;
       if (x.g) hits += `<rect class="sf-hit" data-g="${x.g}" x="${xR - 4}" y="${(Math.min(x.y, y - 16) - 2).toFixed(1)}" width="${rw + 4}" height="${(Math.max(x.y + x.h, y + 18) - Math.min(x.y, y - 16) + 4).toFixed(1)}"><title>${esc(tip(x.name, x.v, x.tip))} · 点一下看这一类的账户</title></rect>`;
     });
-    labels += `<text class="sf-m" x="${xM + nw / 2}" y="${(Math.min(mY, R.out[0].y, Lf.out.length ? Lf.out[0].y : mY) - 10).toFixed(1)}" text-anchor="middle">总资产 <tspan class="money">${money(A, B)}</tspan></text>`;
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="资产组成：${esc(nodes.map((x) => `${x.name} ${money(x.v, B)} ${pctOf(x.v, A)}`).join("，"))}">${links}${rects}${labels}${hits}</svg>`;
+    labels += `<text class="sf-m" x="${xM + nw / 2}" y="${(Math.min(mY, R.out[0].y, Lf.out.length ? Lf.out[0].y : mY) - 10).toFixed(1)}" text-anchor="middle">${br.fam ? "总资产（含家人）" : "总资产"} <tspan class="money">${money(A, B)}</tspan></text>`;
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="资产组成${br.fam ? "（含家人）" : ""}：${esc(nodes.map((x) => `${x.name} ${money(x.v, B)} ${pctOf(x.v, A)}`).join("，"))}">${defs}${links}${rects}${labels}${hits}</svg>`;
   }
 
   // 账户一行右边的小走势：最近 6 次记录，横着按记录的日期放（规则同 dPos），分类颜色；记录不到 2 次就空着（占位，各行对齐）
@@ -2279,6 +2310,26 @@
     return { assets, debt, net: assets - debt };
   }
   const savHas = (S) => !!S && (S.accounts.length > 0 || Object.keys(S.history).length > 0);
+  // 开着家庭共享、对方的页面传了存款的家人：[{ user, S }]
+  const famSavs = () => (session && sharing() ? family.filter((f) => !f.error && savHas(f.savings)).map((f) => ({ user: f.user, S: f.savings })) : []);
+  // 家人那一行点开：按类别列出对方的每个账户（只读）——图标、名字、上次记的日期、余额（外币的写约合多少），每类一个小计
+  let savFamOpen = new Set();   // 点开了谁
+  function famAccsHTML(T, B) {
+    const groups = SAV_GROUPS.map((g) => ({ g, list: T.accounts.filter((a) => a.kind !== "debt" && savGroup(a.kind) === g) }))
+      .concat([{ g: { name: "负债", color: "var(--sav-debt)" }, list: T.accounts.filter((a) => a.kind === "debt") }])
+      .filter((x) => x.list.length);
+    if (!groups.length) return `<p class="fam-accs-empty">对方只记了合计，没有分账户</p>`;
+    return groups.map(({ g, list }) => {
+      const sorted = list.slice().sort((a, b) => Math.abs(toCur(b.amount, b.cur, B)) - Math.abs(toCur(a.amount, a.cur, B)));
+      const sum = sorted.reduce((t, a) => t + toCur(a.amount, a.cur, B), 0);
+      return `<div class="fam-grp" style="--gc:${g.color}"><div class="fam-grp-head"><i></i><span>${g.name}</span><b class="money">${money(sum, B)}</b></div><ul>` +
+        sorted.map((a) => {
+          const last = Object.keys(a.history).sort().pop();
+          return `<li>${accAvatar(a)}<span class="fam-acc-n">${esc(a.name)}<small>${last ? `上次 ${dLabel(last)}` : ""}</small></span>` +
+            `<span class="fam-acc-v"><b class="money">${money(a.amount, a.cur)}</b>${a.cur !== B ? `<small>≈ <span class="money">${money(toCur(a.amount, a.cur, B), B)}</span></small>` : ""}</span></li>`;
+        }).join("") + `</ul></div>`;
+    }).join("");
+  }
   function renderSavFamily() {
     const card = $("savFamCard"), on = !!session && sharing() && !savEdit;
     card.hidden = !on;
@@ -2289,19 +2340,43 @@
     if (anchor && card.previousElementSibling !== anchor) anchor.after(card);
     const upd = (x) => (x ? `${dLabel(String(x).slice(0, 10))}更新` : "");
     const fx = (T) => (T.base !== B || T.accounts.some((a) => a.cur !== B) ? `按 1 新元 = ¥${savFx().toFixed(2)} 折算` : "");
-    const row = (user, me, T, why) => (savHas(T) ? { user, me, net: savNetOf(T, B), meta: [upd(T.updated), me ? "" : fx(T)] } : { user, me, net: null, meta: [why] });
+    const row = (user, me, T, why) => (savHas(T) ? { user, me, T, net: savNetOf(T, B), meta: [upd(T.updated), me ? "" : fx(T)] } : { user, me, net: null, meta: [why] });
     const rows = [row(session.user, true, S, "还没记存款")].concat(family.map((f) =>
       f.error ? { user: f.user, net: null, meta: [f.error] } : row(f.user, false, f.savings, f.savings ? "对方还没记存款" : "对方的页面还是旧版本，等对方打开一次就好")));
     const total = rows.reduce((t, r) => t + (r.net ? r.net.net : 0), 0);
     setHTML($("savFamSub"), `${rows.length > 1 ? `${rows.length} 人` : "家庭"}存款合计 <b class="money">${money(total, B)}</b>`);
-    setHTML($("savFamPeople"), rows.map((r) => `<li><span class="fam-avatar" aria-hidden="true">${esc((r.user || "?").slice(0, 1).toUpperCase())}</span>` +
-      `<span class="fam-who"><span class="fam-name">${esc(r.user)}${r.me ? "（我）" : ""}</span><span class="fam-meta">${esc(r.meta.filter(Boolean).join(" · "))}</span></span>` +
-      `<span class="fam-v"><b class="money">${r.net ? money(r.net.net, B) : "—"}</b>` +
-      `<small>${r.net && r.net.debt > 0 ? `资产 <span class="money">${money(r.net.assets, B)}</span> · 负债 <span class="money">${money(r.net.debt, B)}</span>` : ""}</small></span></li>`).join(""));
+    for (const u of savFamOpen) if (!rows.some((r) => !r.me && r.T && r.user === u)) savFamOpen.delete(u);
+    setHTML($("savFamPeople"), rows.map((r) => {
+      const inner = `<span class="fam-avatar" aria-hidden="true">${esc((r.user || "?").slice(0, 1).toUpperCase())}</span>` +
+        `<span class="fam-who"><span class="fam-name">${esc(r.user)}${r.me ? "（我）" : ""}</span><span class="fam-meta">${esc(r.meta.filter(Boolean).join(" · "))}</span></span>` +
+        `<span class="fam-v"><b class="money">${r.net ? money(r.net.net, B) : "—"}</b>` +
+        `<small>${r.net && r.net.debt > 0 ? `资产 <span class="money">${money(r.net.assets, B)}</span> · 负债 <span class="money">${money(r.net.debt, B)}</span>` : ""}</small></span>`;
+      if (r.me || !r.T) return `<li>${inner}</li>`;   // 自己的账户就在下面的「账户」卡片里
+      const open = savFamOpen.has(r.user);
+      return `<li class="fam-sav" data-user="${esc(r.user)}"><button type="button" class="fam-sav-row" aria-expanded="${open}">${inner}` +
+        `<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>` +
+        (open ? `<div class="fam-accs">${famAccsHTML(r.T, B)}</div>` : "") + `</li>`;
+    }).join(""));
     const note = familyNote && !family.length ? familyNote : "";   // 对方还没打开家庭共享、没取到数据：和收入页一样写一句
     $("savFamNote").hidden = !note;
     setText($("savFamNote"), note);
   }
+
+  // 家人那一行：点开列出对方的账户，收起先合上再重画
+  $("savFamPeople").addEventListener("click", (e) => {
+    const btn = e.target.closest(".fam-sav-row");
+    if (!btn) return;
+    const li = btn.closest("li"), u = li.dataset.user;
+    if (savFamOpen.has(u)) {
+      btn.setAttribute("aria-expanded", "false");
+      fxShrink(li.querySelector(".fam-accs"), () => { savFamOpen.delete(u); renderSavFamily(); });
+    } else {
+      savFamOpen.add(u);
+      renderSavFamily();
+      const li2 = $("savFamPeople").querySelector(`li[data-user="${CSS.escape(u)}"]`);
+      fxGrow(li2 && li2.querySelector(".fam-accs"));
+    }
+  });
 
   // 点开 / 收起一个账户：明细从 0 高长出来、对焦浮现，这一行同时浮起成卡片；收起反过来，放完再重画。
   // 开着一个又点另一个：先收起原来那个，再展开新的。收到一半又点：等收完，按最后一次点的来
@@ -2333,6 +2408,7 @@
   // 「添加账户」：在账户卡片里直接加一个，不用进「更新余额」。名字和这个月的余额都要填（新账户从这个月开始记，不算存进来的钱）
   function openSavNew() {
     const f = $("savNewForm"), B = store.savings.base, cm = monthOf(now());
+    if (f._fxOut) { f._fxOut = false; f.getAnimations().forEach((x) => x.cancel()); f.style.overflow = ""; }   // 上一次还在收起：不让它收完再把这次的清掉
     const opts = (list, v) => Object.entries(list).map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${n}</option>`).join("");
     f.innerHTML =
       `<div class="sav-new-head"><button type="button" class="sav-new-ico" data-n="ico" aria-expanded="false" aria-label="选图标" title="选图标">` +
@@ -3130,7 +3206,7 @@
   // 共享记录（laicai_share.data，base64 的 JSON）：{ v: 2, user, pub, to: { 对方: { pub: 加密时用的对方公钥, d, iv } } }
   // shareErr：自己的共享记录没传上去的原因。一直显示到下次传成功，不被「对方还没打开」盖掉
   let family = [], familyNote = "", familyKeyStr = "", shareErr = "", familyFetchedAt = 0, familyBusy = false, familyAgain = false;
-  let peers = {}, sentTo = null;          // 对方用户名 → 公钥（最近一次取到的）；上次上传时加密给了谁
+  let peers = {}, sentTo = null, famSavKey = "";          // 对方用户名 → 公钥（最近一次取到的）；上次上传时加密给了谁
   const sharing = () => !!(session && session.share && session.pair);
   const peersKey = () => Object.keys(peers).sort().map((u) => u + ":" + peers[u]).join(",");
   function resetFamily() {
@@ -3241,7 +3317,9 @@
     const on = sharing();
     $("familyHead").hidden = !on;
     $("mod-family").hidden = !on;
-    if (full) renderSavFamily();
+    // 家人的存款变了（取到新的、开关共享）才重画存款页：目标、资产组成、家庭存款都带着家人的。这里每秒都会进来，不能每次都画
+    const fk = JSON.stringify([on, familyNote, family.map((f) => [f.user, f.error || "", f.savings || null])]);
+    if (fk !== famSavKey) { famSavKey = fk; renderSavings(); }
     if (!on || !model) return;
     const t = now();
     const people = [{ user: session.user, name: state.name, M: model, me: true }]

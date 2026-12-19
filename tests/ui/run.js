@@ -585,6 +585,12 @@ test("动效：存款账户点开时明细长出来、这一行原地浮起，�
   assert.equal(await p.locator("#savNewForm").isVisible(), false);
   await p.click("#savAddBtn");
   assert.equal(await p.locator("#savNewForm [data-n=name]").count(), 1, "再点又能打开");
+  // 收到一半马上再点「添加账户」：新的表单留着，不会被上一次收起清掉
+  await p.click("#savNewForm [data-n=cancel]");
+  await p.waitForTimeout(80);
+  await p.click("#savAddBtn");
+  await p.waitForTimeout(800);
+  assert.equal(await p.locator("#savNewForm [data-n=name]").isVisible(), true, "收到一半再打开");
   noErrors(p); await close(p);
 });
 

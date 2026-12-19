@@ -279,8 +279,23 @@ LAICAI_USERS = "Aaron, friend"
     await C.fill('.sav-row[data-i="0"] [data-f=amount]', "1000");
     await C.click("#savSave"); await settle(C);
     assert.match((await famSav(C))[0], /^F friend（我） .*¥1,000$/);
+    // 朋友设一个存款目标
+    await C.click("#savEditBtn"); await C.fill("#savGoalAmt", "50000"); await C.fill("#savGoalDate", "2027-12"); await C.click("#savSave"); await settle(C);
     await reload(A); await A.click(".tabs-top [data-view=savings]");
     assert.match((await famSav(A))[1], /^F friend .*¥1,000$/);
+    // 点开朋友那一行：按类别列出他的每个账户
+    await A.click('#savFamPeople li[data-user="friend"] .fam-sav-row');
+    await A.waitForTimeout(800);
+    assert.match((await A.locator('#savFamPeople li[data-user="friend"] .fam-accs').innerText()).replace(/\s+/g, " "), /活钱 ¥1,000 .*银行卡 .*¥1,000/);
+    // 资产组成：朋友的账户也画进去，用条纹；总资产含家人
+    assert.ok(await A.locator("#savFlow .sf-fam").count() >= 1, "分流图里有家人的条纹");
+    assert.match(await A.locator("#savFlow .sf-m").textContent(), /总资产（含家人） ¥89,888/);
+    assert.match(await A.locator("#savFlowFam").innerText(), /条纹是 friend 共享的账户/);
+    await A.click('#savDim [data-dim="acc"]');
+    assert.equal(await A.locator("#savFlow .sf-fam").count(), 1, "账户视角：朋友的那个账户是条纹");
+    assert.match(await A.locator("#savFlow .sf-fam title").textContent(), /friend 的账户/);
+    // 目标：自己的（还没设）下面接着朋友的
+    assert.match((await A.locator("#savGoal").innerText()).replace(/\s+/g, " "), /还没设目标.*friend 的目标 ¥50,000 · 2027 年 12 月前 2% 还差 ¥49,000/);
     assert.match(await A.locator("#savFamSub").innerText(), /2 人存款合计 ¥89,888/);
     // 服务器上的共享记录里看不到余额
     for (const row of sql("SELECT data FROM laicai_share")) assert.ok(!/88888|"amount"/.test(Buffer.from(row.data, "base64").toString("utf8")), "共享记录里有明文");

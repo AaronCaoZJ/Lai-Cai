@@ -1258,11 +1258,34 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-view > .card { min-width: 0; }
 .sav-fam-card .card-sub { margin: 2px 0 10px; }
 .sav-fam-card .card-sub b { color: var(--text); font-weight: 600; }
+/* 家庭存款：家人那一行能点开，按类别列出对方的每个账户（只读）。类别头和下面账户卡片里的一样：小圆点、类名、小计 */
+.fam-people li.fam-sav { display: block; padding: 0; }
+.fam-sav-row {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 16px; gap: 12px; align-items: center; width: 100%;
+  padding: 8px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.fam-sav-row .chev { width: 16px; height: 16px; color: var(--text-3); transition: transform 0.2s var(--ease); }
+.fam-sav-row[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.fam-accs { padding: 2px 28px 12px 48px; display: grid; gap: 12px; }
+.fam-grp-head { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.fam-grp-head > i { width: 8px; height: 8px; border-radius: 50%; background: var(--gc); flex: none; }
+.fam-grp-head > span { font-size: var(--t-strong); font-weight: 600; }
+.fam-grp-head > b { margin-left: auto; font-size: var(--t-title); font-weight: 600; }
+.fam-grp ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.fam-grp li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 0; }
+.fam-grp .sav-av { grid-area: auto; }
+.fam-acc-n { display: flex; flex-direction: column; min-width: 0; font-size: var(--t-strong); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-acc-n small, .fam-acc-v small { font-size: var(--t-small); font-weight: 400; color: var(--text-3); }
+.fam-acc-v { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
+.fam-acc-v b { font-size: var(--t-strong); font-weight: 600; }
+.fam-accs-empty { margin: 0; font-size: var(--t-small); color: var(--text-3); }
+@media (max-width: 720px) { .fam-accs { padding: 2px 0 12px 0; } }
 .sav-hero-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px 36px; align-items: center; margin-top: 14px; }
 /* 目标：放在深色主卡右边 */
 .sav-hero .sav-goal { background: var(--hero-tile); border: 1px solid var(--hero-line); border-radius: 20px; padding: 16px 18px; }
 .sav-hero .sav-goal .sav-k, .sav-hero .sav-goal p, .sav-hero .sav-goal-pct { color: var(--hero-text-2); }
 .sav-hero .sav-goal b { color: var(--hero-text); }
+.sav-hero .sav-fam-goal { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hero-line); }   /* 家人的目标：接在自己的下面 */
 .sav-hero .sav-goal-pct > b { color: var(--hero-good); }
 .sav-hero .meter.sav { background: var(--hero-fill); }
 .sav-hero .meter.sav i { background: var(--hero-good-bar); }
@@ -1348,6 +1371,9 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 @media (max-width: 519px) { .sav-flow { min-height: 220px; } }
 .sf-link { opacity: 0.24; transition: opacity 0.15s; }
 .sf-link:hover { opacity: 0.42; }
+.sf-link.sf-fam { opacity: 0.5; }   /* 家人的那一截：条纹本身就稀，比实色的连线不透明一些才看得出 */
+.sf-link.sf-fam:hover { opacity: 0.7; }
+.sf-fam-r { stroke-width: 1; }
 .sf-l, .sf-r, .sf-m { font-size: var(--t-small); }
 .sf-l { fill: var(--text-2); }
 .sf-p { fill: var(--text-3); }
