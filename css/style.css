@@ -1550,15 +1550,15 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sf-m { fill: var(--text-2); }
 .sf-m tspan { fill: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .sav-mix-card .sav-fx { margin: 10px 0 0; }
-/* 账户：一类一块（块头：类名、几个账户、合计，下面一根占比细条；块里每个账户两行，金额一列右对齐） */
+/* 账户：一类一个模块（淡灰底的圆角块，和日历右边的块一样；不用分类色铺底）。
+   块头：小圆点、类名、几个账户、合计，下面一根占比细条；块里每个账户两行，金额一列右对齐 */
 .sav-accounts { margin: 14px 0 0; display: flex; flex-direction: column; gap: 12px; }
 .sav-gcol { display: contents; }
 @media (min-width: 900px) {
-  .sav-accounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 40px; align-items: start; }
-  .sav-gcol { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+  .sav-accounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  .sav-gcol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 }
-.sav-accounts { gap: 22px; }
-.sav-grp { padding: 2px 0 0; scroll-margin: 90px; border-radius: 14px; }
+.sav-grp { background: var(--tile); border-radius: var(--radius-sm); padding: 14px 16px 6px; scroll-margin: 90px; }
 .sav-grp.flash { animation: sav-flash 1.4s var(--ease); }
 @keyframes sav-flash { 0%, 35% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--gc) 45%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
 .sav-grp-head { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
@@ -1586,19 +1586,32 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
   padding: 11px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 12px; transition: background 0.15s;
 }
 .sav-acc-row.nometa .sav-an { grid-row: 1 / 3; align-self: center; }   /* 左边没有小字：名字上下居中 */
-.sav-acc.open { margin: 6px -8px 8px; background: var(--tile); border-radius: 16px; border-top-color: transparent; animation: sav-open 0.22s var(--ease); }
+.sav-acc.open { margin: 6px -8px 8px; background: var(--raise); border-radius: 14px; border-top-color: transparent; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 20px -10px rgba(0, 0, 0, 0.16); animation: sav-open 0.22s var(--ease); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sav-acc.open { background: color-mix(in srgb, var(--raise) 90%, white); } }
+:root[data-theme="dark"] .sav-acc.open { background: color-mix(in srgb, var(--raise) 90%, white); }
 @keyframes sav-open { from { opacity: 0.4; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .sav-acc.open { animation: none; } }
 .sav-acc.open + .sav-acc { border-top-color: transparent; }
 .sav-acc.open .sav-acc-row { width: 100%; margin: 0; border-radius: 14px 14px 0 0; }
 .sav-acc.open .sav-acc-row:hover { background: transparent; }
-.sav-acc-row:hover { background: var(--tile); }
+.sav-acc-row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
 .sav-acc-row:active { background: var(--fill); }
 .sav-av {
-  grid-area: i; align-self: center; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
-  background: color-mix(in srgb, var(--gc, var(--accent)) 15%, transparent); color: var(--gc, var(--accent)); font-size: var(--fs-lg); font-weight: 600; line-height: 1;
+  --avc: var(--av, var(--gc, var(--accent)));
+  grid-area: i; align-self: center; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: color-mix(in srgb, var(--avc) 13%, transparent); color: var(--avc); font-size: var(--fs-lg); font-weight: 600; line-height: 1;
 }
 .sav-av::before { content: attr(data-ch); }   /* 首字只是图标，不算进文字 */
+.sav-av:not([data-ch])::before { content: none; }
+.sav-av[data-long]::before { font-size: 0.74em; font-weight: 700; letter-spacing: -0.02em; }   /* 字标：UOB、OCBC */
+.sav-av[data-long="4"]::before { font-size: 0.6em; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sav-av.brand { --avc: var(--av-dk, color-mix(in oklab, var(--av) 72%, white)); } }
+:root[data-theme="dark"] .sav-av.brand { --avc: var(--av-dk, color-mix(in oklab, var(--av) 72%, white)); }
+/* 标志：实心的、线稿的、描边的各自按留白调大小，看起来一样大 */
+.acc-ic { display: block; width: 20px; height: 20px; }
+.acc-ic-f, .acc-ic-c { fill: currentColor; width: 19px; height: 19px; }
+.acc-ic-l { fill: none; stroke: currentColor; stroke-width: 3.3; stroke-linecap: round; stroke-linejoin: round; width: 24px; height: 24px; }
+.acc-ic-s { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sav-an { grid-area: n; font-size: var(--fs-lg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sav-amt { grid-area: a; justify-self: end; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sav-l2 { display: contents; font-size: var(--fs-sm); line-height: 1.35; color: var(--text-3); }
@@ -1640,6 +1653,20 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-set-body input[type="text"], .sav-set-body select { font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--fill); border: 1px solid transparent; border-radius: 10px; padding: 7px 10px; min-width: 0; }
 .sav-set-body .sav-in { border-radius: 10px; padding: 0 10px; }
 .sav-set-actions { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.sav-set-ico { grid-column: 1 / -1; display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--text-2); }
+.sav-ico-cur { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; border: 0; border-radius: 12px; background: var(--fill); padding: 5px 12px 5px 6px; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.sav-ico-cur .sav-av, .sav-ico-opt .sav-av { grid-area: auto; }
+.sav-ico-cur .sav-av { width: 34px; height: 34px; }
+.sav-ico-cur > span:not(.sav-av) { flex: 1; min-width: 0; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sav-ico-cur > em { font-style: normal; font-size: var(--fs-md); font-weight: 500; color: var(--accent); flex: none; }
+.sav-ico-pick { grid-column: 1 / -1; display: grid; gap: 12px; padding: 2px 0 4px; animation: sav-open 0.22s var(--ease); }
+.sav-ico-sec h4 { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-3); }
+.sav-ico-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; }
+.sav-ico-opt { display: grid; justify-items: center; gap: 5px; border: 0; background: none; border-radius: 12px; padding: 8px 2px 6px; font: inherit; color: var(--text-2); cursor: pointer; min-width: 0; }
+.sav-ico-opt small { font-size: var(--fs-xs); white-space: nowrap; }
+.sav-ico-opt:hover { background: var(--tile); }
+.sav-ico-opt[aria-pressed="true"] { background: var(--fill); color: var(--text); }
+.sav-ico-opt[aria-pressed="true"] .sav-av { box-shadow: 0 0 0 2px var(--raise), 0 0 0 3.5px var(--avc); }
 .sav-detail .sav-hist { margin: 0; }
 .sav-detail .sav-hist th, .sav-detail .sav-hist td { white-space: nowrap; }
 .sav-detail .sav-add { margin: 0; }
@@ -1661,7 +1688,8 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-ed-total b { font-family: var(--font-num); font-size: var(--fs-num-m); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .sav-ed-total em { font-style: normal; font-size: var(--fs-sm); color: var(--text-2); }
 .sav-ed-total em b { font-size: inherit; font-family: inherit; letter-spacing: 0; color: var(--text); }
-.sav-ed-grp h3 { display: flex; align-items: center; gap: 8px; margin: 14px 0 2px; font-size: var(--fs-md); font-weight: 600; color: var(--text-2); }
+.sav-ed-grp { margin-top: 12px; background: var(--tile); border-radius: var(--radius-sm); padding: 2px 14px; }   /* 和账户列表一样，一类一个模块 */
+.sav-ed-grp h3 { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: var(--fs-md); font-weight: 600; color: var(--text-2); }
 .sav-ed-grp h3 i { width: 8px; height: 8px; border-radius: 50%; background: var(--gc); }
 .sav-ed-grp .sav-row + .sav-row::before { content: ""; position: absolute; top: 0; left: 48px; right: 0; height: 1px; background: var(--line); }
 .sav-row { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(9em, 15em); gap: 12px; align-items: center; padding: 10px 0; }
@@ -1676,7 +1704,7 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 /* 新加的账户：名字、类型、货币、余额、年利率一行填完 */
 .sav-row.new { grid-template-columns: 36px minmax(0, 1.4fr) auto auto minmax(8em, 1fr) 6.5em 28px; }
 .sav-row.new .sav-in.rate { height: 42px; border-radius: 12px; }
-.sav-ed-goal { margin-top: 6px; background: var(--tile); border-radius: var(--radius-sm); padding: 2px 14px; }
+.sav-ed-goal { margin-top: 12px; background: var(--tile); border-radius: var(--radius-sm); padding: 2px 14px; }
 .sav-ed-goal h3 { margin: 10px 0 2px; font-size: var(--fs-md); font-weight: 600; color: var(--text-2); }
 .sav-ed-goal > label { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; font-size: var(--fs-md); color: var(--text); }
 .sav-ed-goal > label + label { border-top: 1px solid var(--line); }
@@ -1720,8 +1748,10 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
   .sav-row.new .sav-in.big { grid-area: amt; }
   .sav-row.new .sav-in.rate { grid-area: rate; }
   /* 手机上第二行「较上月」占走势和金额两列，不跟名字抢宽度；小走势只在第一行 */
-  .sav-acc-row { grid-template-columns: 36px minmax(0, 1fr) 34px auto 14px; grid-template-areas: "i n t a c" "i l s s c"; column-gap: 8px; }
-  .sav-trend { width: 34px; height: 16px; }
+  .sav-acc-row { grid-template-columns: 36px minmax(0, 1fr) 30px auto 14px; grid-template-areas: "i n t a c" "i l s s c"; column-gap: 8px; }
+  .sav-trend { width: 30px; height: 16px; }
+  .sav-accounts { margin-left: -6px; margin-right: -6px; }   /* 模块往卡片边上靠一点，给名字多留地方 */
+  .sav-grp { padding: 12px 12px 4px; }
   .sav-ed-total { justify-items: start; grid-template-columns: auto auto; align-items: baseline; column-gap: 8px; }
   .sav-ed-total span { grid-column: 1 / -1; }
   .sav-set-body { grid-template-columns: 1fr 1fr; }

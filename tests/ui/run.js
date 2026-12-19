@@ -828,7 +828,9 @@ test("存款：分类、负债和应收；每月变化只写存下多少；资�
   assert.match(await p.locator("#savg-current .sav-grp-head").innerText(), /活钱\s*2 个账户\s*¥99,550/);
   assert.equal(await p.locator("#savg-current .sav-grp-bar em").innerText(), "31%");
   assert.match(await text(p, "savAccounts"), /招行卡 ¥55,000 较上月 \+¥7,000 DBS S\$8,100 ≈ ¥44,550 较上月 \+S\$500/);
-  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#savg-current .sav-av"), "::before").content), '"招"', "账户前面是首字图标");
+  // 账户前面的小圆标：认得出的银行、证券用标志，认不出的用首字
+  assert.equal(await p.locator("#savg-current .sav-av").first().getAttribute("data-icon"), "cmb", "招行卡认出是招商银行");
+  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#savg-fixed .sav-av"), "::before").content), '"定"', "认不出的用首字");
   const rowH = await p.evaluate(() => [...document.querySelectorAll(".sav-acc-row")].map((r) => Math.round(r.getBoundingClientRect().height)));
   assert.equal(new Set(rowH).size, 1, `账户每一行一样高：${rowH}`);
   // 手机上「更新余额」常驻在底部；改的时候变成「保存」。信用卡的欠款显示成正数
@@ -892,6 +894,55 @@ test("存款：账户一行有近几个月的小走势；展开后在「账户�
   await card.locator(".sav-set > summary").click();
   await card.locator("[data-acc-del]").click();
   assert.equal(await p.locator(".sav-acc", { hasText: "信用卡" }).count(), 0);
+  noErrors(p); await close(p);
+});
+
+test("存款：账户图标——按名字认出银行、支付、证券、现金；「账户设置」里换图标，选了就生效、刷新后还在，没保存的名字不丢；新账户边打名字边换", async () => {
+  const savings = { base: "CNY", accounts: [
+    { id: "a", name: "招商银行 活期", kind: "current", cur: "CNY", history: { "2026-12": 50000 } },
+    { id: "b", name: "余额宝", kind: "current", cur: "CNY", history: { "2026-12": 20000 } },
+    { id: "c", name: "富途证券", kind: "invest", cur: "CNY", history: { "2026-12": 10000 } },
+    { id: "d", name: "沪深300 ETF", kind: "invest", cur: "CNY", history: { "2026-12": 8000 } },
+    { id: "e", name: "现金", kind: "other", cur: "CNY", history: { "2026-12": 1000 } },
+    { id: "f", name: "我的卡", kind: "current", cur: "CNY", history: { "2026-12": 3000 } },
+    { id: "g", name: "DBS", kind: "current", cur: "SGD", icon: "ocbc", history: { "2026-12": 3000 } },   // 选过的就用选的
+  ] };
+  const p = await open({ now: "2026-12-10T15:00:00", savings, hash: "#savings" });
+  const icon = (name) => p.locator(".sav-acc", { hasText: name }).locator(".sav-acc-row .sav-av").getAttribute("data-icon");
+  for (const [n, k] of [["招商银行", "cmb"], ["余额宝", "alipay"], ["富途证券", "sec-intl"], ["沪深300", "sec-cn"], ["现金", "cash"], ["我的卡", "letter"], ["DBS", "ocbc"]]) assert.equal(await icon(n), k, n);
+  assert.equal(await p.locator(".sav-acc", { hasText: "余额宝" }).locator(".sav-av svg").count(), 1, "标志是图，不算进文字");
+  // 一类一个模块
+  assert.equal(await p.locator("#savAccounts .sav-grp").count(), 3);
+  assert.notEqual(await p.locator("#savg-current").evaluate((e) => getComputedStyle(e).backgroundColor), "rgba(0, 0, 0, 0)");
+  // 换图标：改了名字还没保存时选图标，名字不丢
+  const acc = p.locator(".sav-acc", { hasText: "我的卡" });
+  await acc.locator(".sav-acc-row").click();
+  await acc.locator(".sav-set > summary").click();
+  await acc.locator("[data-set=name]").fill("我的储蓄卡");
+  await acc.locator("[data-ico-toggle]").click();
+  const open_ = p.locator(".sav-acc.open");
+  assert.deepEqual(await open_.locator(".sav-ico-sec h4").allInnerTexts(), ["中国的银行", "新加坡", "美国", "支付", "证券和现金", "其他"]);
+  assert.equal(await open_.locator('.sav-ico-opt[aria-pressed="true"]').getAttribute("data-pick"), "letter");
+  for (const k of ["icbc", "ccb", "abc", "boc", "cmb", "dbs", "ocbc", "uob", "hsbc", "chase", "bofa", "wells", "citi", "wechat", "alipay", "sec-cn", "sec-intl", "cash"])
+    assert.equal(await open_.locator(`[data-pick="${k}"]`).count(), 1, k);
+  await open_.locator('[data-pick="icbc"]').click();
+  assert.equal(await icon("我的卡"), "icbc", "选了就生效");
+  assert.equal(await p.locator(".sav-acc.open [data-set=name]").inputValue(), "我的储蓄卡", "没保存的名字还在");
+  assert.equal(await p.locator(".sav-acc.open .sav-ico-pick").count(), 0, "选完收起");
+  await p.locator(".sav-acc.open [data-acc-setsave]").click();
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal(await icon("我的储蓄卡"), "icbc", "刷新后还在");
+  // 更新余额：同样的图标；保存余额不丢选过的图标；新账户边打名字边换
+  await p.click("#savEditBtn");
+  assert.equal(await p.locator(".sav-row", { hasText: "我的储蓄卡" }).locator(".sav-av").getAttribute("data-icon"), "icbc");
+  await p.click("#savAddAcc");
+  const nw = p.locator(".sav-row.new").last();
+  await nw.locator("[data-f=name]").fill("微信零钱通");
+  assert.equal(await nw.locator(".sav-av").getAttribute("data-icon"), "wechat");
+  await nw.locator("[data-f=amount]").fill("500");
+  await p.click("#savSave");
+  assert.equal(await icon("我的储蓄卡"), "icbc");
+  assert.equal(await icon("微信零钱通"), "wechat");
   noErrors(p); await close(p);
 });
 
