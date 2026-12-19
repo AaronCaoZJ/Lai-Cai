@@ -297,6 +297,13 @@ LAICAI_USERS = "Aaron, friend"
     // 目标：自己的（还没设）下面接着朋友的
     assert.match((await A.locator("#savGoal").innerText()).replace(/\s+/g, " "), /还没设目标.*friend 的目标 ¥50,000 · 2027 年 12 月前 2% 还差 ¥49,000/);
     assert.match(await A.locator("#savFamSub").innerText(), /2 人存款合计 ¥89,888/);
+    // 每月变化：A 补记一笔 10 月的余额，凑够两个月；走势上多一条家庭合计的虚线，上面写家庭合计和比上次存下多少
+    await A.locator(".sav-acc", { hasText: "银行卡" }).locator(".sav-acc-row").click(); await A.waitForTimeout(700);
+    await A.fill(".sav-acc.open [data-acc-date]", "2026-10-15"); await A.fill(".sav-acc.open [data-acc-amt]", "80000");
+    await A.click(".sav-acc.open [data-acc-rec]"); await settle(A);
+    assert.equal(await A.locator("#savChart .sav-fam-line").count(), 1, "家庭合计的虚线");
+    assert.match(await A.locator("#savChartFam").innerText(), /实线是你的，虚线是加上 friend 的家庭合计/);
+    assert.match((await A.locator("#savChange").innerText()).replace(/\s+/g, " "), /存下 \+¥8,888 .*合计 ¥88,888 家庭合计 ¥89,888 比上次 \+¥8,888/);
     // 服务器上的共享记录里看不到余额
     for (const row of sql("SELECT data FROM laicai_share")) assert.ok(!/88888|"amount"/.test(Buffer.from(row.data, "base64").toString("utf8")), "共享记录里有明文");
     // A 的另一台设备 B 也看得到

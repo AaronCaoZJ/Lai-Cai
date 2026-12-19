@@ -1723,6 +1723,25 @@
     const ta = savTotal(a), tb = savTotal(b);
     return ta != null && tb != null ? tb - ta : null;
   }
+  // 家人的一份存款：某个月（含）以前的合计、两个月之间存下多少，折成 B。规则和自己的一样（savTotal / savChange）
+  function famTotalAt(T, k, B) {
+    let any = false, t = 0;
+    for (const a of T.accounts) { const v = accountAt(a, k); if (v != null) { any = true; t += toCur(v, a.cur, B); } }
+    if (any) return t;
+    return k in T.history ? toCur(T.history[k], "CNY", B) : null;
+  }
+  function famChange(T, a, b, B) {
+    let any = false, d = 0;
+    for (const acc of T.accounts) {
+      const va = accountAt(acc, a), vb = accountAt(acc, b);
+      if (va != null && vb != null) { any = true; d += toCur(vb - va, acc.cur, B); }
+    }
+    if (any) return d;
+    const ta = famTotalAt(T, a, B), tb = famTotalAt(T, b, B);
+    return ta != null && tb != null ? tb - ta : null;
+  }
+  // 家庭合计：自己的合计加上家人那时的合计（家人那时还没开始记的不算）
+  const famSum = (k, mine, B) => famSavs().reduce((t, f) => t + (famTotalAt(f.S, k, B) || 0), mine);
   // 这个月开始记的账户（第一个开始记账户的月份不算：那是从头记起，或者从旧版的合计接上）
   function savStarted(k) {
     const A = store.savings.accounts;
@@ -1929,7 +1948,7 @@
         return `<tr data-k="${k}"${k === sel ? ' class="sel" aria-current="true"' : ""}><th scope="row">${ymLabel(k)}${legacy ? "<small>以前记的合计</small>" : started.length ? `<small title="开始记：${esc(started.join("、"))}">${started.length > 1 ? `开始记 ${started.length} 个账户` : `开始记：${esc(started[0])}`}</small>` : ""}</th><td class="num money">${money(v, B)}</td>` +
           `<td class="num money">${d == null ? "" : signCur(d, B)}</td><td>${legacy ? `<button type="button" class="link-btn danger" data-legacy-del="${k}">删除</button>` : ""}</td></tr>`;
       }).join("") + `</tbody></table><p class="sav-note">合计按各账户那时最近一次的余额算；「存下」只看前后两次都有记录的账户，新开始记的账户不算存进来的钱。要补记以前的月份，点下面的账户，在它的明细里补记。</p>`);
-    if (savMv === "chart") renderSavChart(series);
+    if (savMv === "chart") renderSavChart(series); else $("savChartFam").hidden = true;
     renderSavChange(series, B, cm, sel);
   }
 
@@ -1944,18 +1963,24 @@
     const L = sel, total = series[i][1], legacyL = !store.savings.accounts.some((a) => accountAt(a, L) != null);
     const stat = (k, v, small, cls) => `<div class="sav-stat${cls ? " " + cls : ""}"><span>${k}</span><b class="money">${v}</b>${small ? `<small>${small}</small>` : ""}</div>`;
     const totalStat = stat("合计", money(total, B), "", "sav-stat-total");
+    // 开着家庭共享：再写家庭合计（自己加家人），小字写比上一次多存了多少（只看前后两次都有记录的账户）
+    const fams = famSavs(), famStat = (P) => {
+      if (!fams.length) return "";
+      const ft = famSum(L, total, B), fd = P ? fams.reduce((t, f) => t + (famChange(f.S, P, L, B) || 0), savChange(P, L) || 0) : null;
+      return stat("家庭合计", money(ft, B), fd == null ? "" : `比上次 <b class="money">${Math.abs(fd) < 0.5 ? "没有变化" : signCur(fd, B)}</b>`, "sav-stat-total sav-stat-fam");
+    };
     const notes = [];
     let h;
     if (i === 0) {
       setText($("savChgTitle"), ymLabel(L));
-      h = `<div class="sav-stats">${stat("存下", "—", "第一次记录")}${totalStat}</div>`;
+      h = `<div class="sav-stats">${stat("存下", "—", "第一次记录")}${totalStat}${famStat(null)}</div>`;
     } else {
       const P = series[i - 1][0], gap = monthsBetween(P, L), d = savChange(P, L) || 0, net = netThisMonth();
       setText($("savChgTitle"), `${ymLabel(L)}比 ${ymLabel(P)}`);
       let sub = "";
       if (L === cm && gap === 1 && net && net.net > 0 && d > 0) sub = `占本月到手 <b>${Math.round(toCur(d, B, "CNY") / net.net * 100)}%</b>`;
       else if (gap > 1) sub = `平均每月 <b class="money">${signCur(d / gap, B)}</b>`;
-      h = `<div class="sav-stats">${stat("存下", Math.abs(d) < 0.5 ? "没有变化" : signCur(d, B), sub)}${totalStat}</div>`;
+      h = `<div class="sav-stats">${stat("存下", Math.abs(d) < 0.5 ? "没有变化" : signCur(d, B), sub)}${totalStat}${famStat(P)}</div>`;
       const started = savStarted(L);
       if (started.length) notes.push(`${ymLabel(L)}开始记：${esc(started.map((a) => a.name).join("、"))}，不算存进来的钱`);
     }
@@ -2155,11 +2180,16 @@
   function renderSavChart(series) {
     const box = $("savChart"), B = store.savings.base;
     const pts = series.slice(-24);
+    // 开着家庭共享：多一条虚线，自己加家人的家庭合计（同一根纵轴）
+    const fams = famSavs(), fpts = fams.length ? pts.map(([k, v]) => [k, famSum(k, v, B)]) : null;
+    const legend = $("savChartFam");
+    legend.hidden = !fpts || pts.length < 2;
+    if (fpts) setText(legend, `实线是你的，虚线是加上 ${fams.map((f) => f.user).join("、")} 的家庭合计`);
     if (pts.length < 2) { box.innerHTML = `<p class="sav-chart-empty">记满两个月就能看到走势。</p>`; box.classList.add("empty"); return; }
     box.classList.remove("empty");
     const W = Math.max(280, box.clientWidth), H = Math.max(220, Math.round(box.clientHeight) || 220), ml = 44, mr = 10, mt = 14, band = 46, mb = 22 + band;   // 桌面上跟着右边的变化一样高
     const iw = W - ml - mr, ih = H - mt - mb;
-    const vals = pts.map((x) => x[1]), lo0 = Math.min(...vals), hi0 = Math.max(...vals);
+    const vals = pts.map((x) => x[1]).concat(fpts ? fpts.map((x) => x[1]) : []), lo0 = Math.min(...vals), hi0 = Math.max(...vals);
     const step = niceStep(Math.max(1, hi0 - Math.min(0, lo0)) || 1);
     const lo = Math.max(0, Math.floor(lo0 / step) * step - (lo0 > 0 ? step : 0)), hi = Math.ceil(hi0 / step) * step || step;
     const x = (i) => ml + (i / (pts.length - 1)) * iw, y = (v) => mt + ih - ((v - lo) / (hi - lo || 1)) * ih;
@@ -2171,6 +2201,8 @@
     }
     g += `</g>`; ax += `</g>`;
     const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+    const fline = fpts ? `<path class="sav-line sav-fam-line" d="${fpts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join("")}"/>` +
+      `<g class="sav-dots sav-fam-dots">${fpts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="2"><title>${ymLabel(p[0])} 家庭合计：${money(p[1], B)}</title></circle>`).join("")}</g>` : "";
     const area = `${line}L${x(pts.length - 1).toFixed(1)},${mt + ih}L${x(0).toFixed(1)},${mt + ih}Z`;
     const diffs = pts.map((p, i) => (i ? (savChange(pts[i - 1][0], p[0]) || 0) / Math.max(1, monthsBetween(pts[i - 1][0], p[0])) : null));
     const dmax = Math.max(1, ...diffs.filter((d) => d != null).map(Math.abs));
@@ -2193,10 +2225,10 @@
     const guide = si >= 0 ? `<line class="sav-guide" x1="${x(si).toFixed(1)}" x2="${x(si).toFixed(1)}" y1="${mt}" y2="${by.toFixed(1)}"/>` : "";
     const hits = pts.map((p, i) => {
       const a = i ? (x(i - 1) + x(i)) / 2 : ml - 8, b = i < pts.length - 1 ? (x(i) + x(i + 1)) / 2 : W;
-      return `<rect class="sav-hit" data-k="${p[0]}" x="${a.toFixed(1)}" y="0" width="${(b - a).toFixed(1)}" height="${H}"><title>${ymLabel(p[0])}：${money(p[1], B)}${diffs[i] != null ? `，存下 ${signCur(diffs[i], B)} / 月` : ""}</title></rect>`;
+      return `<rect class="sav-hit" data-k="${p[0]}" x="${a.toFixed(1)}" y="0" width="${(b - a).toFixed(1)}" height="${H}"><title>${ymLabel(p[0])}：${money(p[1], B)}${diffs[i] != null ? `，存下 ${signCur(diffs[i], B)} / 月` : ""}${fpts ? `；家庭合计 ${money(fpts[i][1], B)}` : ""}</title></rect>`;
     }).join("");
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="存款走势，每月合计和每月存下多少；点一个月份看那个月的变化">${g}${ax}${guide}` +
-      `<path class="sav-area" d="${area}"/><path class="sav-line" d="${line}"/><g class="sav-dots">${dots}</g>` +
+      `<path class="sav-area" d="${area}"/>${fline}<path class="sav-line" d="${line}"/><g class="sav-dots">${dots}</g>` +
       `<line class="sav-base" x1="${ml}" x2="${W - mr}" y1="${by + 0.5}" y2="${by + 0.5}"/><text class="sav-band" x="${ml - 8}" y="${by + 4}" text-anchor="end">每月</text><g class="sav-bars">${bars}</g>${xl}<g class="sav-hits">${hits}</g></svg>`;
   }
 

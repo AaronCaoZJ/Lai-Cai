@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261220t">
+  <link rel="stylesheet" href="css/style.css?v=20261220w">
 </head>
 <body>
   <header class="topbar">
@@ -311,6 +311,7 @@
         </div>
         <div class="sav-month-main">
           <div class="sav-chart" id="savChart"></div>
+          <p class="sav-fx" id="savChartFam" hidden></p>
           <div class="sav-list" id="savHistory" hidden></div>
         </div>
       </section>
@@ -336,18 +337,9 @@
 
   <!-- 市场：公开数据的「体温计」，只解释、不推荐。数据和规则在 js/market.js -->
   <main class="page market" id="marketPage" aria-label="市场" hidden>
-    <section class="mk-hero" aria-label="市场体温">
-      <div class="mk-hero-top">
-        <span class="mk-hero-label">市场体温</span>
-        <span class="mk-status"><span id="mkStatus">正在取数…</span><button type="button" class="mk-refresh" id="mkRefresh" title="重新取数" aria-label="重新取数"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button></span>
-      </div>
-      <h2 class="mk-hero-title">今天的大环境</h2>
-      <p class="mk-hero-sub">钱松不松、经济冷不冷、汇率和油价，各一句话；下面每张卡片有数字和解释。</p>
-      <ul class="mk-lines" id="mkLines"><li class="mk-loading">正在取数…</li></ul>
-    </section>
-
     <section class="mk-sec" aria-labelledby="mkIdxTitle">
-      <div class="mk-sec-head"><h2 id="mkIdxTitle">今天的指数</h2><p class="card-sub" id="mkIdxNote"></p></div>
+      <!-- 更新时间和刷新按钮放在第一节的标题右边（原来开头那块「市场体温」去掉了） -->
+      <div class="mk-sec-head mk-sec-first"><h2 id="mkIdxTitle">今天的指数</h2><span class="mk-status"><span id="mkStatus">正在取数…</span><button type="button" class="mk-refresh" id="mkRefresh" title="重新取数" aria-label="重新取数"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button></span><p class="card-sub" id="mkIdxNote"></p></div>
       <div class="mk-idxs" id="mkIndices"><p class="mk-loading">正在取数…</p></div>
     </section>
 
@@ -442,11 +434,11 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261220t"></script>
-  <script src="js/icons.js?v=20261220t"></script>
-  <script src="js/accicons.js?v=20261220t"></script>
-  <script src="js/sync.js?v=20261220t"></script>
-  <script src="js/market.js?v=20261220t"></script>
-  <script src="js/app.js?v=20261220t"></script>
+  <script src="js/salary.js?v=20261220w"></script>
+  <script src="js/icons.js?v=20261220w"></script>
+  <script src="js/accicons.js?v=20261220w"></script>
+  <script src="js/sync.js?v=20261220w"></script>
+  <script src="js/market.js?v=20261220w"></script>
+  <script src="js/app.js?v=20261220w"></script>
 </body>
 </html>

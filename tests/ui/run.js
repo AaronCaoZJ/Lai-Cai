@@ -1365,7 +1365,7 @@ test("排版：收入、存款、市场三个页面切换时顶栏一样高，�
   }
 });
 
-test("总览卡片是天色：清晨、白天、傍晚、夜里四种，三个页面一样；跨过时段自动换；卡片上的小字对比度不低于 4.5、圆环看得出", async () => {
+test("总览卡片是天色：清晨、白天、傍晚、夜里四种，收入和存款一样；跨过时段自动换；卡片上的小字对比度不低于 4.5、圆环看得出", async () => {
   const lum = (c) => { const v = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   const over = (fg, a, bg) => fg.map((f, i) => a * f + (1 - a) * bg[i]);
@@ -1375,12 +1375,12 @@ test("总览卡片是天色：清晨、白天、傍晚、夜里四种，三个�
     const p = await open({ now });
     const r = await p.evaluate(() => {
       const cs = getComputedStyle(document.documentElement), v = (k) => cs.getPropertyValue(k).trim();
-      return { sky: document.documentElement.dataset.sky, bg: ["#hero", ".sav-hero", ".mk-hero"].map((s) => getComputedStyle(document.querySelector(s)).backgroundImage),
+      return { sky: document.documentElement.dataset.sky, bg: ["#hero", ".sav-hero"].map((s) => getComputedStyle(document.querySelector(s)).backgroundImage),
         stops: [v("--sky-1"), v("--sky-2"), v("--sky-3")], glow: v("--sky-glow"), t2: getComputedStyle(document.querySelector("#heroLabel")).color, glowDivs: document.querySelectorAll(".hero-glow").length,
         rings: [".ring.r1", ".ring.r2", ".ring.r3"].map((q) => getComputedStyle(document.querySelector(q)).stroke) };
     });
     assert.equal(r.sky, sky, now);
-    assert.equal(new Set(r.bg).size, 1, "三个页面的总览卡片是同一片天");
+    assert.equal(new Set(r.bg).size, 1, "收入、存款的总览卡片是同一片天");
     assert.equal(r.glowDivs, 0, "不再有飘动的彩色光斑");
     backgrounds.add(r.bg[0]);
     // 次要色小字（总览标签那种 72% 的白）放在每一段颜色上，连光晕叠上去最亮的地方，对比度都不低于 4.5
@@ -1468,7 +1468,7 @@ test("排版：三个页面（电脑和手机）显示出来的字号、字重�
         }
         const st = (sel) => { const el = document.querySelector(sel); if (!el || !el.checkVisibility()) return null; const cs = getComputedStyle(el); return [cs.fontSize, cs.fontWeight, cs.color].join(" "); };
         return { bad, weights: [...weights].sort(), numBad: numBad.slice(0, 8), tab: getComputedStyle(document.body).fontVariantNumeric,
-          heroLabel: st("#heroLabel") || st(".mk-hero-label") || st("#savWhen"), heroNum: st("#odometer .odo-strip span") || st("#savTotal"),
+          heroLabel: st("#heroLabel") || st("#savWhen"), heroNum: st("#odometer .odo-strip span") || st("#savTotal"),
           cardTitle: [...new Set([...document.querySelectorAll(".page:not([hidden]) .card h2")].filter((h) => h.checkVisibility()).map((h) => { const cs = getComputedStyle(h); return `${cs.fontSize} ${cs.fontWeight}`; }))] };
       });
       assert.deepEqual(r.bad, [], `${vp.width} ${view} 不在规范里的字号`);
@@ -1480,7 +1480,6 @@ test("排版：三个页面（电脑和手机）显示出来的字号、字重�
       noErrors(p); await close(p);
     }
     // 同一种用途各页一样：总览卡片的标签、卡片标题；有主数字的总览（收入、存款）主数字一样大
-    assert.equal(roles.market.heroLabel, roles.income.heroLabel, `${vp.width} 市场和收入的总览标签`);
     assert.equal(roles.savings.heroLabel, roles.income.heroLabel, `${vp.width} 存款和收入的总览标签`);
     assert.equal(roles.savings.heroNum.split(" ")[0], roles.income.heroNum.split(" ")[0], `${vp.width} 存款合计和今日已赚一样大`);
     assert.deepEqual(roles.market.cardTitle, roles.income.cardTitle);
@@ -1709,7 +1708,7 @@ const cardText = (p, title) => p.evaluate((t) => {
   const c = [...document.querySelectorAll("#marketPage .mk-card")].find((c) => c.querySelector("h3").textContent === t);
   return c ? c.innerText.replace(/\s+/g, " ") : "（没有这张卡片）";
 }, title);
-test("市场：入口切换、主卡三句话、指数、各指标的数字和「现在」的说法；不再有估值（贵不贵）", async () => {
+test("市场：入口切换、指数、各指标的数字和「现在」的说法；开头没有总览卡片；冷热铺底色；高低说明在 ⓘ 里；不再有估值（贵不贵）", async () => {
   const p = await open();
   assert.equal(await p.evaluate(() => document.body.dataset.view), "income");
   assert.equal(await p.locator("#marketPage").isVisible(), false);
@@ -1726,14 +1725,18 @@ test("市场：入口切换、主卡三句话、指数、各指标的数字和�
   assert.equal(await p.locator("#modeSeg").isVisible(), false, "市场页不显示收入的口径切换");
   assert.equal(await p.locator(".tabs-top [data-view=market]").getAttribute("aria-current"), "page");
   assert.match(await p.locator("#mkStatus").innerText(), /^更新于 \d\d:\d\d$/);
-  // 主卡：钱、经济、汇率和油价三句话；估值（贵不贵）去掉了，也不再请求估值接口
+  // 开头的「市场体温」总览卡片去掉了：更新时间和刷新按钮在第一节「今天的指数」的标题右边
+  assert.equal(await p.locator("#marketPage .mk-hero, #mkLines").count(), 0);
+  assert.equal(await p.locator(".mk-sec-first #mkStatus").count(), 1);
+  assert.equal(await p.evaluate(() => document.querySelector("#marketPage > *").classList.contains("mk-sec")), true, "第一块就是指数");
+  // 估值（贵不贵）去掉了，也不再请求估值接口
   assert.equal(await p.locator("#mkTemps, #mkVal, #mkErp").count(), 0);
   assert.doesNotMatch(await text(p, "marketPage"), /贵不贵/);
   assert.equal(p.hits.valuation, 0, "还在请求估值接口");
-  const lines = await text(p, "mkLines");
-  assert.match(lines, /中国 10 年国债 1\.50%，接近近 10 年最低；美国 5\.00%，接近近 10 年最高，美联储还在加息/);
-  assert.match(lines, /中国工厂在收缩（PMI 49\.4），物价偏低（CPI 0\.7%）；美国工厂在扩张（PMI 55\.4），物价偏高（CPI 3\.7%）/);
-  assert.match(lines, /人民币今年对美元升值约 5\.3%；布伦特原油 96\.3 美元\/桶，偏高/);
+  // 冷热铺底色：偏高、偏热的淡红，偏低、偏冷的淡蓝，正常的不铺；指数卡按今天涨跌
+  const tint = (sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].map((c) => [c.dataset.level, /linear-gradient/.test(getComputedStyle(c).backgroundImage)]), sel);
+  for (const [lv, g] of await tint("#marketPage .mk-card, #marketPage .mk-idx")) assert.equal(g, lv !== "mid", `${lv} 的底色`);
+  assert.deepEqual((await tint("#mkIndices .mk-idx")).slice(0, 2).map((x) => x[0]), ["high", "low"], "上证涨、沪深300 跌");
   // 指数：今年涨跌从去年最后一个交易日算
   const idx = await p.$$eval("#mkIndices .mk-idx", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
   assert.equal(idx.length, 8);
@@ -1765,10 +1768,15 @@ test("市场：入口切换、主卡三句话、指数、各指标的数字和�
   assert.deepEqual(misaligned, [], "同一行的卡片没对齐");
   assert.match(await cardText(p, "布伦特原油"), /最低 30\.00 近 10 年 100% 的时间比现在低 最高 96\.33/);
   assert.match(await cardText(p, "美联储利率（上限）"), /的时间比现在低/);
-  // 「高了、低了」默认收起，点开能看
-  const how = p.locator(".mk-card:has(h3:text-is('工厂出厂价（PPI 同比）')) details");
-  await how.locator("summary").click();
-  assert.match(await how.innerText(), /高了：看原因/);
+  // 「高了、低了」默认收起：标题后面的 ⓘ 点开，在卡片里浮出灰色小框，不撑开卡片；点别处收起
+  const ppi = p.locator(".mk-card:has(h3:text-is('工厂出厂价（PPI 同比）'))");
+  assert.equal(await p.locator(".mk-pop:not([hidden])").count(), 0, "默认收起");
+  const h0 = await ppi.evaluate((c) => c.getBoundingClientRect().height);
+  await ppi.locator(".mk-info").click();
+  assert.match(await ppi.locator(".mk-pop").innerText(), /高了：看原因/);
+  assert.equal(await ppi.evaluate((c) => c.getBoundingClientRect().height), h0, "卡片没被撑高");
+  await p.click("#mkIdxTitle");
+  assert.equal(await p.locator(".mk-pop:not([hidden])").count(), 0, "点别处收起");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
   // 刷新后还在市场页；切回收入、刷新后在收入页；网址 #market 直接打开市场页
   await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);

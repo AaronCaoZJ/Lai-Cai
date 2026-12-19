@@ -911,28 +911,25 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 }
 
 /* ─── 市场（js/market.js） ──────────────────────────────── */
-/* 蓝 = 数字在低处，橙 = 在高处（只表示高低，不表示好坏） */
-.market { --cold: var(--s-net); --hot: var(--s-tax); }
-.mk-hero {
-  position: relative; overflow: hidden; isolation: isolate; border-radius: 30px;
-  background: var(--sky-bg); color: var(--hero-text); padding: 26px 32px 24px; box-shadow: var(--shadow-hero);
-}
-.mk-hero-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.mk-hero-label { font-size: var(--t-strong); font-weight: 500; color: var(--hero-text-2); }   /* 和今日已赚、存款合计的标签一样 */
-.mk-status { font-size: var(--t-body); color: var(--hero-text-2); display: inline-flex; align-items: center; gap: 8px; }
+/* 蓝 = 数字在低处、偏冷，红 = 在高处、偏热（只表示高低冷热，不表示好坏）。指标卡按这个铺一点淡淡的底色，指数卡按今天涨跌（涨红跌蓝） */
+.market { --cold: var(--s-net); --hot: #b9524f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .market { --hot: #d57a72; } }
+:root[data-theme="dark"] .market { --hot: #d57a72; }
+.market { --mk-tint: 12%; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .market { --mk-tint: 18%; } }
+:root[data-theme="dark"] .market { --mk-tint: 18%; }
+:is(.mk-card, .mk-idx)[data-level="high"] { background: linear-gradient(155deg, color-mix(in srgb, var(--hot) var(--mk-tint), var(--card)) 0%, var(--card) 62%); }
+:is(.mk-card, .mk-idx)[data-level="low"] { background: linear-gradient(155deg, color-mix(in srgb, var(--cold) var(--mk-tint), var(--card)) 0%, var(--card) 62%); }
+/* 更新时间和刷新按钮：在第一节「今天的指数」的标题右边 */
+.mk-sec-first { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+.mk-sec-first .card-sub { grid-column: 1 / -1; }
+.mk-status { font-size: var(--t-body); color: var(--text-2); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .mk-refresh {
-  border: 0; background: var(--hero-fill); color: var(--hero-text); width: 32px; height: 32px; border-radius: 50%;
+  border: 0; background: var(--fill); color: var(--text); width: 32px; height: 32px; border-radius: 50%;
   cursor: pointer; display: grid; place-items: center;
 }
-.mk-refresh:hover { background: var(--hero-fill-2); }
+.mk-refresh:hover { background: var(--fill-2); }
 .mk-refresh .ic { width: 16px; height: 16px; }
-.mk-hero-title { font-size: var(--t-headline); font-weight: 600; letter-spacing: -0.02em; margin: 10px 0 4px; }
-.mk-hero-sub { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; margin: 0 0 18px; font-size: var(--t-body); color: var(--hero-text-2); max-width: 44em; }
-.mk-lines { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 12px; font-size: var(--t-strong); }
-.mk-lines li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 12px; }
-.mk-lines span { color: var(--hero-text-2); }
-.mk-lines b { font-weight: 500; }
-.mk-hero .mk-loading, .mk-hero .mk-fail { color: var(--hero-text-2); }
 
 .mk-sec { display: grid; gap: 14px; }
 .mk-sec > *, .mk-grid > *, .mk-idxs > * { min-width: 0; }
@@ -972,7 +969,8 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
   .mk-grid > .mk-card > * { min-width: 0; }
 }
 .mk-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.mk-card-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.mk-card-head { display: flex; gap: 10px; align-items: flex-start; }
+.mk-card-head > .mk-badge { margin-left: auto; }
 .mk-card h3 { margin: 0; font-size: var(--t-strong); font-weight: 600; }
 .mk-badge { flex: none; font-size: var(--t-small); font-weight: 600; padding: 2px 9px; border-radius: 99px; background: var(--fill); color: var(--text-2); white-space: nowrap; }
 .mk-card[data-level="low"] .mk-badge { background: color-mix(in srgb, var(--cold) 15%, transparent); color: var(--cold); }
@@ -990,10 +988,25 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-gpct { color: var(--text-2); text-align: center; }
 .mk-now { margin: 10px 0 0; font-size: var(--t-body); line-height: 1.6; }
 .mk-now b { font-weight: 600; }
-.mk-how { font-size: var(--t-body); color: var(--text-2); margin-top: 6px; }
-.mk-how summary { cursor: pointer; color: var(--accent); font-weight: 500; padding: 4px 0; }
-.mk-how p { margin: 6px 0 0; }
-.mk-how b { color: var(--text); font-weight: 600; }
+.mk-how:empty { margin: 0; }   /* 第 7 行的占位：说明在 ⓘ 点开的浮框里 */
+.mk-card { position: relative; }
+.mk-info {
+  display: grid; place-items: center; flex: none; width: 22px; height: 22px; margin: 0 0 0 -6px; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer; position: relative;
+}
+.mk-info::after { content: ""; position: absolute; inset: -11px; }   /* 点得到的范围 44px */
+.mk-info:hover, .mk-info[aria-expanded="true"] { color: var(--accent); background: var(--fill); }
+.mk-info .ic { width: 16px; height: 16px; }
+.mk-pop {
+  position: absolute; left: 12px; right: 12px; z-index: 6; padding: 10px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 5%, var(--card)); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.14), 0 0 0 0.5px var(--line);
+  font-size: var(--t-body); color: var(--text-2); animation: mk-pop 0.18s var(--ease);
+}
+.mk-pop p { margin: 0; }
+.mk-pop p + p { margin-top: 6px; }
+.mk-pop b { color: var(--text); font-weight: 600; }
+@keyframes mk-pop { from { opacity: 0; translate: 0 -4px; } }
+@media (prefers-reduced-motion: reduce) { .mk-pop { animation: none; } }
 .mk-src { font-size: var(--t-small); color: var(--text-3); margin-top: 8px; }   /* 注脚 */
 .mk-scroll { overflow-x: auto; }
 .mk-fail, .mk-loading { color: var(--text-2); font-size: var(--t-body); margin: 0; padding: 6px 0; }
@@ -1005,8 +1018,6 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
   .mk-idxs, .mk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
-  .mk-hero { padding: 20px 18px; border-radius: 26px; }
-  .mk-lines li { grid-template-columns: 1fr; gap: 2px; }
   .mk-idxs { gap: 10px; }
   .mk-idx { padding: 12px 14px; }
   .mk-idx-sub { flex-direction: column; gap: 0; }
@@ -1321,6 +1332,9 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-area { fill: color-mix(in srgb, var(--s-hf) 16%, transparent); }
 .sav-line { fill: none; stroke: var(--s-hf); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .sav-dots circle { fill: var(--card); stroke: var(--s-hf); stroke-width: 2; }
+/* 家庭合计：同色虚线，压在自己那条实线下面 */
+.sav-fam-line { stroke-dasharray: 6 5; stroke-width: 2; opacity: 0.85; }
+.sav-fam-dots circle { fill: var(--s-hf); stroke: none; }
 .sav-base { stroke: var(--line); }
 .sav-bars .up { fill: var(--s-hf); }
 .sav-bars .down { fill: var(--s-tax); }

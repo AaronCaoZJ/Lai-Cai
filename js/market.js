@@ -281,9 +281,9 @@
   // 同一行的卡片用 CSS subgrid 共用这 8 行的行高，数字、位置条、「现在」在同一高度上，卡片底部也对齐。
   function card(o) {
     const c = h("article", "mk-card");
-    c.dataset.level = o.level || "mid";
-    const head = h("div", "mk-card-head");
-    head.append(h("h3", null, o.title));
+    c.dataset.level = o.level || "mid";   // 高 / 低 / 中：角标的颜色和卡片的底色（热的淡红、冷的淡蓝）都跟着它
+    const head = h("div", "mk-card-head"), title = h("h3", null, o.title);
+    head.append(title);
     if (o.word) head.append(h("span", "mk-badge", o.word));
     const v = h("div", "mk-value");
     v.append(h("b", null, o.value));
@@ -294,14 +294,21 @@
     else if (o.gauge && o.gauge.pct !== null && o.gauge.pct !== undefined) slot.append(gauge(o.gauge));
     const now = h("p", "mk-now");
     if (o.now) now.append(h("b", null, "现在："), o.now);
-    let how = h("div", "mk-how");
+    // 高了、低了分别说明什么：标题后面一个 ⓘ，点开在卡片里浮出一个灰色小框（不撑开卡片，同一行的卡片不跟着变高）。
+    // 第 7 行留一个空的占位，8 行的对齐不变
+    const how = h("div", "mk-how");
     if (o.high || o.low) {
-      how = h("details", "mk-how");
-      how.append(h("summary", null, "高了、低了分别说明什么"));
-      if (o.high) { const p = h("p"); p.append(h("b", null, "高了："), o.high); how.append(p); }
-      if (o.low) { const p = h("p"); p.append(h("b", null, "低了："), o.low); how.append(p); }
+      const btn = h("button", "mk-info");
+      btn.type = "button"; btn.title = "高了、低了分别说明什么"; btn.setAttribute("aria-label", "高了、低了分别说明什么"); btn.setAttribute("aria-expanded", "false");
+      btn.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
+      title.after(btn);   // 跟在标题后面（标题换行时它在标题右边，不会单独掉到下一行）
+      const pop = h("div", "mk-pop");
+      pop.hidden = true; pop.setAttribute("role", "note");
+      if (o.high) { const p = h("p"); p.append(h("b", null, "高了："), o.high); pop.append(p); }
+      if (o.low) { const p = h("p"); p.append(h("b", null, "低了："), o.low); pop.append(p); }
+      c.append(pop);
     }
-    c.append(head, h("p", "mk-plain", o.plain || ""), v, h("div", "mk-date", [o.date, o.note].filter(Boolean).join(" · ")),
+    c.prepend(head, h("p", "mk-plain", o.plain || ""), v, h("div", "mk-date", [o.date, o.note].filter(Boolean).join(" · ")),
       slot, now, how, h("div", "mk-src", o.src ? "来源：" + o.src : ""));
     return c;
   }
@@ -361,6 +368,7 @@
     const el = $("mkIndices");
     el.replaceChildren(...P.idx.map((x) => {
       const t = h("div", "mk-idx");
+      t.dataset.level = x.chg > 0 ? "high" : x.chg < 0 ? "low" : "mid";   // 今天涨了淡红、跌了淡蓝
       const top = h("div", "mk-idx-top");
       top.append(h("span", "mk-idx-name", x.name), h("span", "mk-idx-mk", x.mk));
       t.append(top, h("div", "mk-idx-last", x.last === null ? "—" : f(x.last, 2)));
@@ -659,27 +667,6 @@
     if (out.length) $("mkOut").replaceChildren(...out); else fail($("mkOut"), "汇率、油价和两融");
   }
 
-  // 主卡下面的三句话：钱、经济、外部
-  function renderSummary(S) {
-    const lines = [];
-    const B = S.bonds, C = S.china, U = S.usa, P = S.prices;
-    if (B && B.cn && B.cn[0] && B.us && B.us[0]) {
-      const pc = rank(B.cn.map((r) => r[1]), B.cn[0][1]), pu = rank(B.us.map((r) => r[1]), B.us[0][1]);
-      const fed = U && lastChange(U.fed);
-      lines.push(["钱松不松", `中国 10 年国债 ${f(B.cn[0][1], 2)}%，${histWord(pc)}；美国 ${f(B.us[0][1], 2)}%，${histWord(pu)}${fed && fed.to > fed.from ? "，美联储还在加息" : fed && fed.to < fed.from ? "，美联储在降息" : ""}。`]);
-    }
-    if (C && C.pmi && C.pmi[0] && C.cpi && C.cpi[0]) {
-      const p = C.pmi[0][1], c = C.cpi[0][1];
-      const usPmi = U && U.pmi && U.pmi[0], usCpi = U && U.cpi && U.cpi[0];
-      lines.push(["经济冷不冷", `中国工厂${p >= 50 ? "在扩张" : "在收缩"}（PMI ${f(p, 1)}），物价${c < 1 ? "偏低" : c > 3 ? "偏高" : "温和"}（CPI ${f(c, 1)}%）${usPmi ? `；美国工厂${usPmi[1] >= 50 ? "在扩张" : "在收缩"}（PMI ${f(usPmi[1], 1)}）` : ""}${usCpi ? `，物价${usCpi[1] > 2.5 ? "偏高" : "接近目标"}（CPI ${f(usCpi[1], 1)}%）` : ""}。`]);
-    }
-    if (P && P.fx && P.fx.ytd !== null) {
-      const cny = (1 / (1 + P.fx.ytd / 100) - 1) * 100;
-      lines.push(["汇率和油价", `人民币今年对美元${cny > 0 ? "升值" : "贬值"}约 ${f(Math.abs(cny), 1)}%${P.oil && P.oil.last !== null ? `；布伦特原油 ${f(P.oil.last, 1)} 美元/桶，${P.oil.last > 90 ? "偏高" : P.oil.last < 60 ? "偏低" : "在常见区间"}` : ""}。`]);
-    }
-    $("mkLines").replaceChildren(...lines.map(([k, v]) => { const li = h("li"); li.append(h("span", null, k), h("b", null, v)); return li; }));
-  }
-
   // ─── 刷新 ─────────────────────────────────────────────────────────────────
   let busy = false, loadedAt = 0, retryTimer = 0;
   const S = {};
@@ -688,17 +675,17 @@
     busy = true;
     $("mkStatus").textContent = "正在更新…";
     const safe = (fn) => () => { try { fn(); } catch (e) { console.error(e); } };
-    const drawPrices = safe(() => { if (S.prices) renderIndices(S.prices); else fail($("mkIndices"), "行情"); renderOutside(S.prices, S.margin, S.oil); renderSummary(S); });
+    const drawPrices = safe(() => { if (S.prices) renderIndices(S.prices); else fail($("mkIndices"), "行情"); renderOutside(S.prices, S.margin, S.oil); });
     const run = (k, fn) => loaders[k](force, k === "prices" ? (v) => { S.prices = v; drawPrices(); } : undefined)
       .then((v) => { S[k] = v; fn(); }, () => { S[k] = null; fn(); });
     clearTimeout(retryTimer);
     await Promise.all([
       run("prices", drawPrices),
-      run("bonds", safe(() => { renderRates(S.bonds, S.china, S.usa); renderSummary(S); })),
+      run("bonds", safe(() => renderRates(S.bonds, S.china, S.usa))),
       run("margin", safe(() => renderOutside(S.prices, S.margin, S.oil))),
       run("oil", safe(() => renderOutside(S.prices, S.margin, S.oil))),
-      run("china", safe(() => { renderRates(S.bonds, S.china, S.usa); renderEconomy(S.china, S.usa); renderSummary(S); })),
-      run("usa", safe(() => { renderRates(S.bonds, S.china, S.usa); renderEconomy(S.china, S.usa); renderSummary(S); })),
+      run("china", safe(() => { renderRates(S.bonds, S.china, S.usa); renderEconomy(S.china, S.usa); })),
+      run("usa", safe(() => { renderRates(S.bonds, S.china, S.usa); renderEconomy(S.china, S.usa); })),
     ]);
     busy = false;
     loadedAt = Date.now();
@@ -716,6 +703,24 @@
   setInterval(() => { if (!document.hidden && document.body.dataset.view === "market") show(); }, 60e3);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && document.body.dataset.view === "market") show(); });
   document.addEventListener("click", (e) => { if (e.target.closest("#mkRefresh")) refresh(true); });
+  // ⓘ：点一下浮出「高了、低了」的灰色小框，再点、点别处或按 Esc 收起；同一时间只开一个
+  const closePops = (except) => document.querySelectorAll(".mk-pop:not([hidden])").forEach((p) => {
+    if (p === except) return;
+    p.hidden = true;
+    const b = p.parentElement.querySelector(".mk-info");
+    if (b) b.setAttribute("aria-expanded", "false");
+  });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest(".mk-info");
+    if (!b) { if (!e.target.closest(".mk-pop")) closePops(); return; }
+    const c = b.closest(".mk-card"), pop = c.querySelector(".mk-pop"), head = c.querySelector(".mk-card-head");
+    const open = pop.hidden;
+    closePops(pop);
+    pop.hidden = !open;
+    b.setAttribute("aria-expanded", String(open));
+    if (open) pop.style.top = `${head.offsetTop + head.offsetHeight + 6}px`;   // 紧贴在标题下面
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePops(); });
 
   window.LaiCaiMarket = { show, refresh, state: S, rank };
 })();
