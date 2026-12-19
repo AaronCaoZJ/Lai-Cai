@@ -102,7 +102,8 @@ const VALUATION = {
 };
 
 // 在浏览器 context 上装好这些接口。返回 hits：每类接口被请求了几次（测缓存用）
-async function routeMarket(ctx, { valuationDown = false, offline = false } = {}) {
+// klineDown：这几个代码的日线一直取不到（测「走势暂时取不到」）；klineSlow：这几个代码的日线晚 ms 毫秒才回
+async function routeMarket(ctx, { offline = false, klineDown = [], klineSlow = {} } = {}) {
   const hits = { qt: 0, kline: 0, dc: 0, valuation: 0 };
   const cors = { "access-control-allow-origin": "*" };
   await ctx.route(/qt\.gtimg\.cn/, (r) => {
@@ -111,11 +112,13 @@ async function routeMarket(ctx, { valuationDown = false, offline = false } = {})
     const codes = decodeURIComponent(new URL(r.request().url()).pathname.replace(/^\/q=/, "")).split(",");   // 网址是 qt.gtimg.cn/q=代码,代码
     r.fulfill({ contentType: "text/html; charset=GBK", headers: cors, body: quoteText(codes) });
   });
-  await ctx.route(/web\.ifzq\.gtimg\.cn/, (r) => {
+  await ctx.route(/web\.ifzq\.gtimg\.cn|proxy\.finance\.qq\.com/, (r) => {
     hits.kline++;
     if (offline) return r.abort();
     const code = new URL(r.request().url()).searchParams.get("param").split(",")[0];
-    r.fulfill({ contentType: "application/json", headers: cors, body: klineJSON(code) });
+    if (klineDown.includes(code)) return r.abort();
+    const send = () => r.fulfill({ contentType: "application/json", headers: cors, body: klineJSON(code) }).catch(() => {});
+    if (klineSlow[code]) setTimeout(send, klineSlow[code]); else send();
   });
   await ctx.route(/datacenter-web\.eastmoney\.com/, (r) => {
     hits.dc++;
@@ -130,7 +133,6 @@ async function routeMarket(ctx, { valuationDown = false, offline = false } = {})
   await ctx.route("**/api/laicai/market/valuation", (r) => {
     hits.valuation++;
     if (offline) return r.abort();
-    if (valuationDown) return r.fulfill({ status: 502, contentType: "application/json", body: '{"error":"upstream"}' });
     r.fulfill({ contentType: "application/json", body: JSON.stringify(VALUATION) });
   });
   return hits;

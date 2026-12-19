@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261219d">
+  <link rel="stylesheet" href="css/style.css?v=20261219e">
 </head>
 <body>
   <header class="topbar">
@@ -334,23 +334,14 @@
         <span class="mk-hero-label">市场体温</span>
         <span class="mk-status"><span id="mkStatus">正在取数…</span><button type="button" class="mk-refresh" id="mkRefresh" title="重新取数" aria-label="重新取数"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button></span>
       </div>
-      <h2 class="mk-hero-title">三地股市贵不贵</h2>
-      <p class="mk-hero-sub">看市盈率在它自己近 10 年里的位置：越靠右，比过去越贵；左边 20% 以内算便宜，右边 20% 以内算偏贵。</p>
-      <div class="mk-temps" id="mkTemps"><p class="mk-loading">正在取数…</p></div>
-      <ul class="mk-lines" id="mkLines"></ul>
+      <h2 class="mk-hero-title">今天的大环境</h2>
+      <p class="mk-hero-sub">钱松不松、经济冷不冷、汇率和油价，各一句话；下面每张卡片有数字和解释。</p>
+      <ul class="mk-lines" id="mkLines"><li class="mk-loading">正在取数…</li></ul>
     </section>
 
     <section class="mk-sec" aria-labelledby="mkIdxTitle">
       <div class="mk-sec-head"><h2 id="mkIdxTitle">今天的指数</h2><p class="card-sub" id="mkIdxNote"></p></div>
       <div class="mk-idxs" id="mkIndices"><p class="mk-loading">正在取数…</p></div>
-    </section>
-
-    <section class="mk-sec" aria-labelledby="mkValTitle">
-      <div class="mk-sec-head"><h2 id="mkValTitle">股票贵不贵</h2><p class="card-sub">市盈率 = 股价 ÷ 每股一年赚的钱，相当于「按现在的利润，多少年回本」。不同指数之间不能直接比（科技公司天生比银行高），要和它自己的过去比。</p></div>
-      <div class="mk-two">
-        <div class="card mk-valcard" id="mkVal"><p class="mk-loading">正在取数…</p></div>
-        <div id="mkErp"></div>
-      </div>
     </section>
 
     <section class="mk-sec" aria-labelledby="mkRateTitle">
@@ -377,10 +368,9 @@
         <dt>同比</dt><dd>和去年同一个月比。CPI 同比 0.7%，就是东西比去年同月贵了 0.7%。</dd>
         <dt>分位</dt><dd>现在的数字比过去多少时间高。分位 70%，就是过去 10 年里有 70% 的时间比现在低，现在算偏高。</dd>
         <dt>百分点</dt><dd>两个百分数之差的单位。利率从 1.5% 涨到 2.0%，是涨了 0.5 个百分点，不是 0.5%。</dd>
-        <dt>股息率</dt><dd>一年的分红 ÷ 股价，类似存款利息。</dd>
         <dt>蓝色和橙色</dt><dd>蓝色表示数字在低处，橙色表示在高处。高低不等于好坏，好坏要看指标，写在每张卡片的「现在」里。</dd>
       </dl>
-      <p class="mk-disclaimer">这一页只解释公开数据是什么意思，不预测涨跌，也不给买卖建议。数字来自腾讯行情、东方财富数据中心和蛋卷基金，每张卡片都写了日期；周末和节假日显示最近一个交易日的数。</p>
+      <p class="mk-disclaimer">这一页只解释公开数据是什么意思，不预测涨跌，也不给买卖建议。数字来自腾讯行情和东方财富数据中心，每张卡片都写了日期；周末和节假日显示最近一个交易日的数。</p>
     </section>
   </main>
 
@@ -445,10 +435,10 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261219d"></script>
-  <script src="js/icons.js?v=20261219d"></script>
-  <script src="js/sync.js?v=20261219d"></script>
-  <script src="js/market.js?v=20261219d"></script>
-  <script src="js/app.js?v=20261219d"></script>
+  <script src="js/salary.js?v=20261219e"></script>
+  <script src="js/icons.js?v=20261219e"></script>
+  <script src="js/sync.js?v=20261219e"></script>
+  <script src="js/market.js?v=20261219e"></script>
+  <script src="js/app.js?v=20261219e"></script>
 </body>
 </html>

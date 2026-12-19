@@ -1096,30 +1096,14 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-refresh .ic { width: 16px; height: 16px; }
 .mk-hero-title { font-size: var(--fs-num-m); font-weight: 700; letter-spacing: -0.02em; margin: 10px 0 4px; }
 .mk-hero-sub { margin: 0 0 18px; font-size: var(--fs-md); color: rgba(245, 245, 247, 0.72); max-width: 44em; }
-.mk-temps { display: grid; gap: 14px; }
-.mk-temp { display: grid; grid-template-columns: 10em minmax(0, 1fr) 5.5em; gap: 16px; align-items: center; }
-.mk-temp-lab b { display: block; font-size: var(--fs-xl); font-weight: 600; }
-.mk-temp-lab span, .mk-temp-v span { font-size: var(--fs-md); color: rgba(245, 245, 247, 0.7); font-variant-numeric: tabular-nums; }
-.mk-temp-bar { position: relative; height: 12px; border-radius: 99px; background: linear-gradient(90deg, #5b97e0, rgba(255, 255, 255, 0.22) 50%, #e28663); }
-.mk-temp-bar::before, .mk-temp-bar::after { content: ""; position: absolute; top: -4px; bottom: -4px; width: 1px; background: rgba(255, 255, 255, 0.35); left: 20%; }
-.mk-temp-bar::after { left: 80%; }
-.mk-temp-bar i {
-  position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
-  background: #fff; box-shadow: 0 0 0 4px rgba(16, 37, 56, 0.6), 0 2px 8px rgba(0, 0, 0, 0.35);
-  transition: left 0.8s var(--ease);
-}
-.mk-temp-v { text-align: right; }
-.mk-temp-v b { display: block; font-size: var(--fs-xl); font-weight: 600; }
-.mk-temp[data-level="low"] .mk-temp-v b { color: #9cc2f2; }
-.mk-temp[data-level="high"] .mk-temp-v b { color: #f2a98c; }
-.mk-lines { list-style: none; margin: 22px 0 0; padding: 16px 0 0; border-top: 1px solid rgba(255, 255, 255, 0.12); display: grid; gap: 10px; font-size: var(--fs-md); }
+.mk-lines { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 12px; font-size: var(--fs-lg); }
 .mk-lines li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 12px; }
 .mk-lines span { color: rgba(245, 245, 247, 0.62); }
 .mk-lines b { font-weight: 500; }
 .mk-hero .mk-loading, .mk-hero .mk-fail { color: rgba(245, 245, 247, 0.72); }
 
 .mk-sec { display: grid; gap: 14px; }
-.mk-sec > *, .mk-two > *, .mk-grid > *, .mk-idxs > * { min-width: 0; }
+.mk-sec > *, .mk-grid > *, .mk-idxs > * { min-width: 0; }
 .mk-sec-head h2 { font-size: var(--fs-xl); }
 .mk-sec-head .card-sub { max-width: 52em; }
 .mk-sub { font-size: var(--fs-md); color: var(--text-2); margin: 2px 0 -4px; font-weight: 600; }
@@ -1129,11 +1113,21 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-idx-name { color: var(--text); font-weight: 600; }
 .mk-idx-last { font-family: var(--font-num); font-size: var(--fs-num-s); font-weight: 600; letter-spacing: -0.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .mk-idx-sub { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-md); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mk-range { position: relative; height: 4px; border-radius: 99px; background: var(--fill-2); margin-top: 12px; }
-.mk-range i { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--text); }
+/* 近一年走势线：一种颜色，线 2px，下面一层很淡的面积；最新一点是实心圆点，移上去时换成竖线和那一天的点 */
+.mk-spark { position: relative; height: 40px; margin-top: 10px; touch-action: pan-y; cursor: crosshair; }
+.mk-spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mk-spark-line { fill: none; stroke: var(--s-net); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.mk-spark-area { fill: color-mix(in srgb, var(--s-net) 10%, transparent); }
+.mk-spark.wait, .mk-spark.none { cursor: default; border-radius: 8px; background: var(--fill); }
+.mk-spark.wait { animation: mk-wait 1.4s ease-in-out infinite; }
+@keyframes mk-wait { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .mk-spark.wait { animation: none; } }
+.mk-spark-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--s-net); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
+.mk-spark-dot[hidden], .mk-spark-guide[hidden] { display: none; }
+.mk-spark-guide { position: absolute; top: -2px; bottom: -2px; width: 1px; margin-left: -0.5px; background: var(--text-3); pointer-events: none; }
 .mk-range-lab { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-xs); color: var(--text-3); margin-top: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mk-range-lab.on { color: var(--text); }
 
-.mk-two { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .mk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
 /* 同一行的卡片对齐：每张卡占 8 行（见 market.js 的 card()），用 subgrid 共用行高；卡片之间的上下间距用 margin */
 @supports (grid-template-rows: subgrid) {
@@ -1145,8 +1139,8 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-card-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
 .mk-card h3 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
 .mk-badge { flex: none; font-size: var(--fs-sm); font-weight: 600; padding: 2px 9px; border-radius: 99px; background: var(--fill); color: var(--text-2); white-space: nowrap; }
-.mk-card[data-level="low"] .mk-badge, tr[data-level="low"] .mk-badge { background: color-mix(in srgb, var(--cold) 15%, transparent); color: var(--cold); }
-.mk-card[data-level="high"] .mk-badge, tr[data-level="high"] .mk-badge { background: color-mix(in srgb, var(--hot) 16%, transparent); color: var(--hot); }
+.mk-card[data-level="low"] .mk-badge { background: color-mix(in srgb, var(--cold) 15%, transparent); color: var(--cold); }
+.mk-card[data-level="high"] .mk-badge { background: color-mix(in srgb, var(--hot) 16%, transparent); color: var(--hot); }
 .mk-plain { margin: 4px 0 0; font-size: var(--fs-md); color: var(--text-2); }
 .mk-gslot:empty, .mk-now:empty, div.mk-how:empty, .mk-src:empty { margin: 0; }
 .mk-value { margin-top: 8px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
@@ -1166,18 +1160,6 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-how b { color: var(--text); font-weight: 600; }
 .mk-src { font-size: var(--fs-xs); color: var(--text-3); margin-top: 8px; }
 .mk-scroll { overflow-x: auto; }
-.mk-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
-.mk-table th { text-align: left; font-size: var(--fs-sm); color: var(--text-2); font-weight: 500; padding: 0 8px 8px; white-space: nowrap; }
-.mk-table td { padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
-.mk-table td.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-.mk-table td small { color: var(--text-3); font-size: var(--fs-xs); margin-left: 4px; }
-.mk-pctcell > div { display: flex; align-items: center; gap: 8px; min-width: 12em; }
-.mk-minibar { flex: 1; min-width: 50px; height: 6px; border-radius: 99px; background: var(--fill); overflow: hidden; }
-.mk-minibar i { display: block; height: 100%; background: var(--text-3); border-radius: 99px; }
-tr[data-level="low"] .mk-minibar i { background: var(--cold); }
-tr[data-level="high"] .mk-minibar i { background: var(--hot); }
-.mk-pctnum { font-family: var(--font-num); width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
-.mk-valcard .mk-src { margin-top: 12px; }
 .mk-fail, .mk-loading { color: var(--text-2); font-size: var(--fs-md); margin: 0; padding: 6px 0; }
 .mk-glossary dl { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: 8px 16px; margin: 12px 0 0; font-size: var(--fs-md); }
 .mk-glossary dt { font-weight: 600; }
@@ -1185,14 +1167,10 @@ tr[data-level="high"] .mk-minibar i { background: var(--hot); }
 .mk-disclaimer { font-size: var(--fs-sm); color: var(--text-3); margin: 16px 0 0; }
 @media (max-width: 980px) {
   .mk-idxs, .mk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mk-two { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
   .mk-hero { padding: 20px 18px; border-radius: 26px; }
   .mk-hero-title { font-size: var(--fs-num-s); }
-  .mk-temp { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lab v" "bar bar"; gap: 8px 12px; }
-  .mk-temp-lab { grid-area: lab; } .mk-temp-v { grid-area: v; } .mk-temp-bar { grid-area: bar; margin: 4px 11px 6px; }
-  .mk-temp-lab b, .mk-temp-v b { display: inline; margin-right: 8px; }
   .mk-lines li { grid-template-columns: 1fr; gap: 2px; }
   .mk-idxs { gap: 10px; }
   .mk-idx { padding: 12px 14px; }
@@ -1204,14 +1182,6 @@ tr[data-level="high"] .mk-minibar i { background: var(--hot); }
   .mk-glossary dl { grid-template-columns: 1fr; gap: 2px; }
   .mk-glossary dd { margin-bottom: 8px; }
 }
-@media (max-width: 520px) {
-  .mk-minibar { display: none; }
-  .mk-pctcell > div { min-width: 0; }
-  .mk-table th, .mk-table td { padding-left: 4px; padding-right: 4px; }
-  .mk-valcard { padding: 16px 12px; }
-}
-@media (prefers-reduced-motion: reduce) { .mk-temp-bar i { transition: none; } }
-
 /* ─── 日历（收入页） ─────────────────────────────────────── */
 /* 颜色跟着配色走：蓝 = 上班（实心已上、描边要上），绿 = 放假，橙 = 补班，紫 = 请假，粉 = 发薪；今天用主色实心 */
 .cal-card { position: relative; }
@@ -1229,20 +1199,18 @@ tr[data-level="high"] .mk-minibar i { background: var(--hot); }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .cal-wd { text-align: center; font-size: var(--fs-sm); color: var(--text-2); padding: 0 0 4px; }
 .cal-wd.we { color: var(--text-3); }
-/* 日期数字在格子正中（略往上一点），「补班」「发薪」这些小字贴着底边；一行里的数字都对齐 */
+/* 每个格子一样大，不管这个月有没有另一边的假期、是哪个档案：数字在固定的位置，
+   底下两行小字各有固定的一行（「补班」「发薪」等一行，叠加显示的另一边假期一行），没有就空着 */
 .cal-day {
-  position: relative; height: 60px; min-width: 0; border: 0; border-radius: 12px; background: transparent; color: var(--text);
-  padding: 0 3px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; font: inherit; text-align: center;
+  position: relative; height: 72px; min-width: 0; border: 0; border-radius: 12px; background: transparent; color: var(--text);
+  padding: 0 3px 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; font: inherit; text-align: center;
 }
 button.cal-day { cursor: pointer; transition: box-shadow 0.15s var(--ease); }
 button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 .cal-n { font-family: var(--font-num); font-size: var(--fs-lg); font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.cal-sub, .cal-o { position: absolute; left: 2px; right: 2px; bottom: 5px; font-size: var(--fs-xs); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.cal-sub, .cal-o { position: absolute; left: 2px; right: 2px; bottom: 17px; font-size: var(--fs-xs); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .cal-o { bottom: 4px; font-size: var(--fs-2xs); color: var(--text-3); }
 .cal-sub:empty { display: none; }
-/* 这个月有另一边的假期：格子高一点，底下放两行小字 */
-.cal-grid.with-other .cal-day { height: 72px; padding-bottom: 16px; }
-.cal-grid.with-other .cal-sub { bottom: 17px; }
 .cal-badge { position: absolute; top: 4px; right: 6px; font-size: var(--fs-2xs); font-weight: 700; line-height: 1; }
 .cal-day[data-kind="rest"] .cal-n { color: var(--text-3); font-weight: 500; }
 .cal-day[data-kind="work"][data-done] { background: color-mix(in srgb, var(--s-net) 13%, transparent); }
@@ -1328,8 +1296,7 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 }
 @media (max-width: 520px) {
   .cal-grid { gap: 3px; }
-  .cal-day, .cal-grid.with-other .cal-day { height: 54px; padding: 0 1px 6px; border-radius: 10px; }
-  .cal-grid.with-other .cal-sub { bottom: 4px; }
+  .cal-day { height: 54px; padding: 0 1px 6px; border-radius: 10px; }
   .cal-sub { bottom: 4px; left: 1px; right: 1px; }
   .cal-n { font-size: var(--fs-lg); }
   .cal-sub { font-size: var(--fs-2xs); }

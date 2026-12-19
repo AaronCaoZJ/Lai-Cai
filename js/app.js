@@ -1239,7 +1239,6 @@
       : !years.includes(y) ? `${y} 年的${sg ? "公共假期" : "放假安排"}还没公布，先按「工作日」设置算。` : "";
     note.hidden = !note.textContent;
 
-    let withOther = false;
     let html = ["一", "二", "三", "四", "五", "六", "日"].map((w, i) => `<div class="cal-wd${i >= 5 ? " we" : ""}" aria-hidden="true">${w}</div>`).join("");
     for (let i = 0; i < 42; i++) {
       const d = addDays(start, i), k = ymd(d), inMonth = d.getMonth() === m - 1, info = dayInfo(d, s), diff = dayDiff(today, d);
@@ -1263,10 +1262,8 @@
         `${done ? " data-done" : ""}${inMonth ? "" : " data-out"} title="${label}"${tap ? ` aria-label="${label}"` : ""}>` +
         `<span class="cal-n">${d.getDate()}</span>${badge ? `<span class="cal-badge ${cls}">${badge}</span>` : ""}` +
         `<span class="cal-sub ${cls}">${sub}</span>${oh ? `<span class="cal-o">${otherTag} · ${oh.name}</span>` : ""}</${tag}>`;
-      if (oh && inMonth) withOther = true;
     }
     $("calGrid").innerHTML = html;
-    $("calGrid").classList.toggle("with-other", withOther);
 
     // 本周
     $("calWeek").innerHTML = st.week.map(({ d, info, diff, done }) => {

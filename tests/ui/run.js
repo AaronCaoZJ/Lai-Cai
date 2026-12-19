@@ -902,7 +902,7 @@ test("排版：手机上设置的名字、「A · B」短句、标签都一行�
     }
     return out;
   }, sel);
-  const short = ".row-label, .row-hint, .parts > span, .sav-stat small, .cal-sub, .mk-range-lab span, .mk-table th";
+  const short = ".row-label, .row-hint, .parts > span, .sav-stat small, .cal-sub, .mk-range-lab span";
   const profiles = [{ id: "a", name: "测试公司", entry: "2025-07", stock: 120000, dinner: true, ot_end: "20:30" }];
   for (const hash of ["#income", "#savings", "#market"]) {
     const p = await open({ now: "2026-12-10T15:05:39", vp: { width: 390, height: 844 }, profiles, prefs: { modules: { flow: true, years: true, details: true } }, savings, hash });
@@ -968,6 +968,27 @@ test("日历：本周已上班、本月和今年的工作日、年假余额、�
   assert.equal((await cal(p)).title, "2026 年 12 月");
   assert.equal(await p.locator("#calToday").isVisible(), false);
   noErrors(p); await close(p);
+});
+
+test("日历：不管哪个档案、这个月有没有另一边的假期，格子都一样大，数字和小字在同一个位置", async () => {
+  const measure = async (profile, vp) => {
+    const p = await open({ now: "2026-12-19T15:00:00", profiles: [profile], prefs: { cal_other: true }, vp });
+    const r = await p.evaluate(() => {
+      const cells = [...document.querySelectorAll("#calGrid .cal-day")];
+      const box = (e) => e.getBoundingClientRect();
+      const c = cells[10], n = c.querySelector(".cal-n");
+      return { hs: [...new Set(cells.map((e) => Math.round(box(e).height)))], nOff: Math.round(box(n).top - box(c).top), w: Math.round(box(c).width) };
+    });
+    await close(p);
+    return r;
+  };
+  for (const vp of [undefined, { width: 390, height: 844 }]) {
+    const cn = await measure({ id: "a", name: "中国" }, vp);                                   // 12 月叠加新加坡的圣诞节
+    const sg = await measure({ id: "a", name: "新加坡", region: "sg", sg_gross: 3000 }, vp);   // 12 月叠加中国：这个月没有
+    assert.equal(cn.hs.length, 1, `中国档案格子高度不一：${cn.hs}`);
+    assert.equal(sg.hs.length, 1, `新加坡档案格子高度不一：${sg.hs}`);
+    assert.deepEqual(cn, sg, `两个档案的格子不一样：${JSON.stringify(cn)} / ${JSON.stringify(sg)}`);
+  }
 });
 
 test("请假扣工资：日历上补记上个月的事假，那个月算的应发、到手、个税跟着变；年假照发；设置里可以改哪几种扣", async () => {
@@ -1079,7 +1100,7 @@ const cardText = (p, title) => p.evaluate((t) => {
   const c = [...document.querySelectorAll("#marketPage .mk-card")].find((c) => c.querySelector("h3").textContent === t);
   return c ? c.innerText.replace(/\s+/g, " ") : "（没有这张卡片）";
 }, title);
-test("市场：入口切换、三地估值温度、指数、各指标的数字和「现在」的说法", async () => {
+test("市场：入口切换、主卡三句话、指数、各指标的数字和「现在」的说法；不再有估值（贵不贵）", async () => {
   const p = await open();
   assert.equal(await p.evaluate(() => document.body.dataset.view), "income");
   assert.equal(await p.locator("#marketPage").isVisible(), false);
@@ -1096,9 +1117,10 @@ test("市场：入口切换、三地估值温度、指数、各指标的数字�
   assert.equal(await p.locator("#modeSeg").isVisible(), false, "市场页不显示收入的口径切换");
   assert.equal(await p.locator(".tabs-top [data-view=market]").getAttribute("aria-current"), "page");
   assert.match(await p.locator("#mkStatus").innerText(), /^更新于 \d\d:\d\d$/);
-  // 主卡：三地估值温度
-  const temps = await p.$$eval("#mkTemps .mk-temp", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
-  assert.deepEqual(temps, ["A 股 沪深 300 · 13.6 倍 中等 70%", "港股 恒生指数 · 10.2 倍 中等 43%", "美股 标普 500 · 22.9 倍 中等 25%"]);
+  // 主卡：钱、经济、汇率和油价三句话；估值（贵不贵）去掉了，也不再请求估值接口
+  assert.equal(await p.locator("#mkTemps, #mkVal, #mkErp").count(), 0);
+  assert.doesNotMatch(await text(p, "marketPage"), /贵不贵/);
+  assert.equal(p.hits.valuation, 0, "还在请求估值接口");
   const lines = await text(p, "mkLines");
   assert.match(lines, /中国 10 年国债 1\.50%，接近近 10 年最低；美国 5\.00%，接近近 10 年最高，美联储还在加息/);
   assert.match(lines, /中国工厂在收缩（PMI 49\.4），物价偏低（CPI 0\.7%）；美国工厂在扩张（PMI 55\.4），物价偏高（CPI 3\.7%）/);
@@ -1108,13 +1130,6 @@ test("市场：入口切换、三地估值温度、指数、各指标的数字�
   assert.equal(idx.length, 8);
   assert.match(idx[1], /^沪深300 A股 4,100\.00 今日 −0\.15% 今年 \+2\.5%/);
   assert.match(idx[6], /^标普500 美股 7,404\.20 今日 \+0\.81% 今年 \+8\.2%/);
-  // 估值表：9 个指数，分位和说法；短历史的注明起始年份
-  const rows = await p.$$eval("#mkVal tbody tr", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
-  assert.equal(rows.length, 9);
-  assert.match(rows[2], /^创业板指 28\.0 倍 8% 便宜 1\.26%$/);
-  assert.match(rows[3], /^科创50\s*2019 起 103\.9 倍 78% 中等/);
-  assert.match(rows[4], /^中证红利 9\.3 倍 88% 偏贵 4\.43%$/);
-  assert.match(await cardText(p, "股票和国债比，哪个回报高"), /5\.83 个百分点.*沪深 300 每 100 元赚 7\.33 元，国债每年 1\.50%/);
   // 各指标卡片
   assert.match(await cardText(p, "中国 10 年国债利率"), /很低 .*1\.50 %.*现在：接近近 10 年最低。钱很便宜/);
   assert.match(await cardText(p, "贷款市场报价利率（1 年期 LPR）"), /现在：自 2025 年 5 月下调到 3\.00% 以来没有变过/);
@@ -1164,15 +1179,13 @@ test("市场：入口切换、三地估值温度、指数、各指标的数字�
   noErrors(q); await close(q);
 });
 
-test("市场：手机上入口在底部；估值接口挂了只影响估值；5 分钟内重开不重复请求，点刷新才重取", async () => {
-  const p = await open({ vp: { width: 390, height: 844 }, market: { valuationDown: true } });
+test("市场：手机上入口在底部；5 分钟内重开不重复请求，点刷新才重取", async () => {
+  const p = await open({ vp: { width: 390, height: 844 } });
   assert.equal(await p.locator(".tabs-top").isVisible(), false);
   assert.equal(await p.locator(".tabs-bottom").isVisible(), true);
   await p.click(".tabs-bottom [data-view=market]");
   await marketReady(p);
-  assert.match(await text(p, "mkVal"), /指数估值暂时取不到/);
-  assert.match(await text(p, "mkTemps"), /指数估值暂时取不到/);
-  assert.match(await text(p, "mkStatus"), /有 1 项暂时取不到最新的/);
+  assert.match(await text(p, "mkStatus"), /^更新于 \d\d:\d\d$/);
   assert.ok(await p.locator("#mkRates .mk-card").count() >= 5, "利率卡片没出来");
   assert.equal(await p.locator("#mkIndices .mk-idx").count(), 8);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
@@ -1192,17 +1205,61 @@ test("市场：手机上入口在底部；估值接口挂了只影响估值；5 
   noErrors(p); await close(p);
 });
 
+test("市场：指数卡是近一年的走势线，移上去（手机上点一下）看那天的收盘；日线慢的先画数字再补线，取不到的写明并且过一会儿再试", async () => {
+  let p = await open({ hash: "#market" });
+  await marketReady(p);
+  assert.equal(await p.locator("#mkIndices .mk-idx .mk-spark svg").count(), 8, "8 个指数都有走势线");
+  assert.equal(await p.locator("#mkIndices .mk-range").count(), 0, "不再是 52 周区间的小圆点");
+  const card = p.locator("#mkIndices .mk-idx").nth(1), sp = card.locator(".mk-spark"), lab = card.locator(".mk-range-lab");
+  assert.match(await lab.innerText(), /近一年[\s\S]*(距高点|在高点)/);
+  assert.match(await sp.getAttribute("aria-label"), /沪深300近一年走势：.*现在 4,100\.00；最高/);
+  const bb = await sp.boundingBox();
+  await p.mouse.move(bb.x + 2, bb.y + bb.height / 2);   // 最左边：一年前那天
+  assert.match(await lab.innerText(), /^\d+ 月 \d+ 日\s+[\d,]+\.\d\d$/);
+  assert.equal(await card.locator(".mk-spark-guide").isVisible(), true);
+  await p.mouse.move(5, 5);
+  assert.match(await lab.innerText(), /近一年/);
+  assert.equal(await card.locator(".mk-spark-guide").isVisible(), false);
+  noErrors(p); await close(p);
+
+  // 手机上：点一下显示那天，手指抬起不收；再点一下或点别处才收
+  p = await open({ hash: "#market", vp: { width: 390, height: 844 }, touch: true });
+  await marketReady(p);
+  const c2 = p.locator("#mkIndices .mk-idx").nth(0), s2 = c2.locator(".mk-spark"), l2 = c2.locator(".mk-range-lab");
+  await s2.scrollIntoViewIfNeeded();
+  const b2 = await s2.boundingBox();
+  await p.touchscreen.tap(b2.x + b2.width / 2, b2.y + b2.height / 2);
+  await p.waitForTimeout(200);
+  assert.match(await l2.innerText(), /^\d+ 月 \d+ 日/, "点一下显示那天的收盘");
+  await p.tap("#mkIdxTitle");
+  assert.match(await l2.innerText(), /近一年/, "点别处收起");
+  noErrors(p); await close(p);
+
+  // 恒生科技的日线晚 2 秒才回：先画出数字，那张卡写「正在取…」，到了再补上线；标普 500 一直取不到：写明，并且再试过一次
+  p = await open({ hash: "#market", market: { klineSlow: { hkHSTECH: 2000 }, klineDown: ["us.INX"] } });
+  await p.waitForFunction(() => document.querySelectorAll("#mkIndices .mk-idx").length === 8);
+  const tech = p.locator("#mkIndices .mk-idx").nth(5), spx = p.locator("#mkIndices .mk-idx").nth(6);
+  assert.match(await tech.innerText(), /正在取…/);
+  assert.equal(await tech.locator(".mk-spark.wait").count(), 1);
+  await p.waitForFunction(() => document.querySelectorAll("#mkIndices .mk-idx")[5].querySelector(".mk-spark svg"), null, { timeout: 8000 });
+  assert.match(await tech.innerText(), /今年 [+−]/);
+  await p.waitForFunction(() => /走势暂时取不到/.test(document.querySelectorAll("#mkIndices .mk-idx")[6].innerText), null, { timeout: 8000 });
+  assert.match(await spx.innerText(), /标普500[\s\S]*7,404\.20/, "日线取不到，数字照样有");
+  await marketReady(p);
+  noErrors(p); await close(p);
+});
+
 test("市场：断网时用上次存下的数字，并说明不是最新的", async () => {
   const p = await open({ hash: "#market" });
   await marketReady(p);
   const ctx = p.context();
   await ctx.unrouteAll();
-  await ctx.route(/qt\.gtimg\.cn|ifzq\.gtimg\.cn|eastmoney\.com|market\/valuation|er-api|frankfurter/, (r) => r.abort());
+  await ctx.route(/qt\.gtimg\.cn|ifzq\.gtimg\.cn|finance\.qq\.com|eastmoney\.com|er-api|frankfurter/, (r) => r.abort());
   await p.click("#mkRefresh");
   await p.waitForFunction(() => /更新于/.test(document.getElementById("mkStatus").textContent) && !/正在/.test(document.getElementById("mkStatus").textContent));
-  assert.match(await text(p, "mkStatus"), /有 6 项暂时取不到最新的/);
+  assert.match(await text(p, "mkStatus"), /有 5 项暂时取不到最新的/);
   assert.equal(await p.locator("#mkIndices .mk-idx").count(), 8, "旧数字没用上");
-  assert.match(await text(p, "mkVal"), /暂时取不到最新的，用的是上次的/);
+  assert.equal(await p.locator("#mkIndices .mk-spark svg").count(), 8, "旧的走势线也用上了");
   noErrors(p); await close(p);
 });
 

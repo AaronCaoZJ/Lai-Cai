@@ -3,9 +3,9 @@
  *
  * 每次打开「市场」时取数，数字全部来自公开接口，不经过 AI，也不做推荐：
  *   腾讯行情 qt.gtimg.cn              指数、美元/人民币、布伦特原油的最新价（GBK 编码）
- *   腾讯日线 web.ifzq.gtimg.cn         指数和汇率近 300 个交易日的收盘价 → 今年涨跌、52 周高低
+ *   腾讯日线 proxy.finance.qq.com      指数和汇率近 300 个交易日的收盘价 → 今年涨跌、近一年走势线
+ *            （旧地址 web.ifzq.gtimg.cn 大约一半的回答不带跨站许可头，浏览器会拦下；只在新地址取不到时备用）
  *   东方财富数据中心 datacenter-web    中美 10 年国债、中国 PMI / CPI / PPI / M1 / M2、LPR、两融，美国宏观
- *   蛋卷基金（经主站 /api/laicai/market/valuation 转发：它不让浏览器直接请求）  指数市盈率和近 10 年分位
  * 结果存进 localStorage，过期才重取（行情 5 分钟，其余 6 小时），所以切来切去不会反复请求。
  *
  * 「现在怎么理解」由下面 IND 表里固定的规则写出来：同样的数字永远得到同样的话，规则一眼能看全。
@@ -16,9 +16,8 @@
 
   const LS = "laicai.market.v1";
   const QT = "https://qt.gtimg.cn/q=";
-  const KL = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=";
+  const KL = ["https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=", "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param="];
   const DC = "https://datacenter-web.eastmoney.com/api/data/v1/get";
-  const VAL = "/api/laicai/market/valuation";
   const MIN = 60e3, HOUR = 3600e3;
 
   const INDICES = [
@@ -64,7 +63,7 @@
     const t = setTimeout(() => ctl.abort(), ms);
     try {
       const r = await fetch(url, { signal: ctl.signal, credentials: "omit" });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
       return r;
     } finally { clearTimeout(t); }
   }
@@ -111,11 +110,29 @@
     return out;
   }
   async function kline(code, n = 300) {
-    const j = await getJSON(`${KL}${code},day,,,${n},${code.startsWith("wh") ? "" : "qfq"}`);
+    const q = `${code},day,,,${n},${code.startsWith("wh") ? "" : "qfq"}`;
+    const j = await getJSON(KL[0] + q).catch(() => getJSON(KL[1] + q));
     const d = j && j.data && j.data[code];
     const rows = d && (d.qfqday || d.day);
     if (!rows || !rows.length) throw new Error("没有日线");
     return rows.map((r) => [r[0], Number(r[2])]).filter((r) => isFinite(r[1]));
+  }
+  // 日线 → 近一年的走势点（最后一点换成最新行情；点太多就隔几天取一个，首尾和最高最低都留着）
+  function sparkOf(rows, last, time) {
+    const from = yearsAgo(rows[rows.length - 1][0], 1);
+    let pts = rows.filter((r) => r[0] > from).map((r) => [r[0], r[1]]);
+    const qd = String(time || "").replace(/\D/g, "").slice(0, 8), qDate = qd.length === 8 ? `${qd.slice(0, 4)}-${qd.slice(4, 6)}-${qd.slice(6, 8)}` : "";
+    if (last !== null && pts.length) {
+      if (qDate && qDate > pts[pts.length - 1][0]) pts.push([qDate, last]); else pts[pts.length - 1] = [pts[pts.length - 1][0], last];
+    }
+    if (pts.length > 130) {
+      const step = Math.ceil(pts.length / 130), keep = new Set([0, pts.length - 1]);
+      let hi = 0, lo = 0;
+      pts.forEach((p, i) => { if (p[1] > pts[hi][1]) hi = i; if (p[1] < pts[lo][1]) lo = i; });
+      keep.add(hi); keep.add(lo);
+      pts = pts.filter((p, i) => i % step === 0 || keep.has(i));
+    }
+    return pts;
   }
   // 日线 → 今年涨跌（相对去年最后一个交易日）、52 周高低
   function stats(rows, last) {
@@ -129,31 +146,42 @@
 
   const loaders = {
     // 指数、汇率、油价（行情 5 分钟，日线 6 小时）
-    async prices(force) {
-      const q = await cached("quotes", 5 * MIN, () => quotes(INDICES.map((x) => x.code).concat(["whUSDCNY", "hf_OIL"])), force);
-      const ks = await Promise.all(INDICES.map((x) => x.code).concat(["whUSDCNY"]).map((code) =>
-        cached("k:" + code, 6 * HOUR, () => kline(code), force).catch(() => null)));
-      const idx = INDICES.map((x, i) => {
-        const r = q[x.code] || [];
-        const rows = ks[i];
-        const last = num(r[3]) ?? (rows ? rows[rows.length - 1][1] : null);
-        const s = rows ? stats(rows, last) : { ytd: null, hi: null, lo: null };
-        return Object.assign({}, x, { last, chg: num(r[32]), time: r[30] || (rows ? rows[rows.length - 1][0] : ""), ...s });
-      });
-      const fx = q.whUSDCNY || [];
-      const fxRows = ks[INDICES.length];
-      const fxLast = num(fx[3]) ?? (fxRows ? fxRows[fxRows.length - 1][1] : null);
-      const oil = q.hf_OIL || [];
-      return {
-        idx,
-        fx: { last: fxLast, chg: num(fx[13]), date: fx[21] || (fxRows ? fxRows[fxRows.length - 1][0] : ""), ...(fxRows ? stats(fxRows, fxLast) : {}) },
-        oil: { last: num(oil[0]), chg: num(oil[1]), hi: num(oil[4]), lo: num(oil[5]), prev: num(oil[7]), date: oil[12] || "", time: oil[6] || "" },
-        stale: !!q.stale,
+    // onPart：报价到了、每个日线到了都先交一版出去画（不用等最慢的那个）
+    async prices(force, onPart) {
+      const codes = INDICES.map((x) => x.code).concat(["whUSDCNY"]);
+      const ks = codes.map(() => undefined);   // undefined = 还在取，null = 取不到
+      let q = null;
+      const build = () => {
+        const qq = q || {};
+        const idx = INDICES.map((x, i) => {
+          const r = qq[x.code] || [];
+          const rows = ks[i];
+          const last = num(r[3]) ?? (rows ? rows[rows.length - 1][1] : null);
+          const s = rows ? stats(rows, last) : { ytd: null, hi: null, lo: null };
+          const time = r[30] || (rows ? rows[rows.length - 1][0] : "");
+          return Object.assign({}, x, { last, chg: num(r[32]), time, kl: rows ? "ok" : rows === null ? "fail" : "wait",
+            spark: rows ? sparkOf(rows, last, r[30]) : null, ...s });
+        });
+        const fx = qq.whUSDCNY || [];
+        const fxRows = ks[INDICES.length] || null;
+        const fxLast = num(fx[3]) ?? (fxRows ? fxRows[fxRows.length - 1][1] : null);
+        const oil = qq.hf_OIL || [];
+        return {
+          idx,
+          fx: { last: fxLast, chg: num(fx[13]), date: fx[21] || (fxRows ? fxRows[fxRows.length - 1][0] : ""), ...(fxRows ? stats(fxRows, fxLast) : {}) },
+          oil: { last: num(oil[0]), chg: num(oil[1]), hi: num(oil[4]), lo: num(oil[5]), prev: num(oil[7]), date: oil[12] || "", time: oil[6] || "" },
+          stale: !q || !!q.stale, loading: ks.some((k) => k === undefined),
+        };
       };
-    },
-    // 指数估值（主站转发蛋卷）
-    async valuation(force) {
-      return cached("valuation", 6 * HOUR, () => getJSON(VAL), force);
+      const again = (code) => kline(code).catch(() => new Promise((ok) => setTimeout(ok, 1500)).then(() => kline(code)));
+      const kp = codes.map((code, i) => cached("k:" + code, 6 * HOUR, () => again(code), force)
+        .then((rows) => { ks[i] = rows; }, () => { ks[i] = null; })
+        .then(() => { if (q && onPart) onPart(build()); }));
+      try { q = await cached("quotes", 5 * MIN, () => quotes(codes.concat(["hf_OIL"])), force); } catch (e) { q = null; }
+      if (q && onPart) onPart(build());
+      await Promise.all(kp);
+      if (!q && ks.every((k) => !k)) throw new Error("行情取不到");
+      return build();
     },
     // 中美 10 年国债：近 10 年每天的收益率
     async bonds(force) {
@@ -202,7 +230,6 @@
   // level：low / mid / high（只表示数字在高处还是低处，用冷暖色；好坏要看指标，写在 text 里）
   const band = (p, lo = 20, hi = 80) => (p === null ? "mid" : p < lo ? "low" : p > hi ? "high" : "mid");
   const histWord = (p) => (p === null ? "" : p < 10 ? "接近近 10 年最低" : p < 20 ? "处在近 10 年的低位" : p > 90 ? "接近近 10 年最高" : p > 80 ? "处在近 10 年的高位" : "处在近 10 年的中间");
-  function valWord(p) { return p === null ? { level: "mid", word: "—" } : p < 20 ? { level: "low", word: "便宜" } : p > 80 ? { level: "high", word: "偏贵" } : { level: "mid", word: "中等" }; }
   // 最近一次变化：序列（新→旧）里第一个和最新值不同的点
   function lastChange(series) {
     if (!series || !series.length) return null;
@@ -277,17 +304,21 @@
       top.append(h("span", "mk-idx-name", x.name), h("span", "mk-idx-mk", x.mk));
       t.append(top, h("div", "mk-idx-last", x.last === null ? "—" : f(x.last, 2)));
       const sub = h("div", "mk-idx-sub");
-      sub.append(h("span", null, "今日 " + pctTxt(x.chg, 2)), h("span", null, "今年 " + pctTxt(x.ytd)));
+      sub.append(h("span", null, "今日 " + pctTxt(x.chg, 2)), h("span", null, "今年 " + (x.kl === "wait" ? "…" : pctTxt(x.ytd))));
       t.append(sub);
-      if (x.hi !== null && x.lo !== null && x.last !== null && x.hi > x.lo) {
-        const r = h("div", "mk-range");
-        const i = h("i");
-        i.style.left = ((x.last - x.lo) / (x.hi - x.lo)) * 100 + "%";
-        r.append(i);
-        r.title = `52 周最低 ${f(x.lo)}，最高 ${f(x.hi)}`;
-        const lab = h("div", "mk-range-lab"), dd = (1 - x.last / x.hi) * 100;
-        lab.append(h("span", null, "52 周区间"), h("span", null, dd < 0.05 ? "在高点" : `距高点 −${f(dd, 1)}%`));
-        t.append(r, lab);
+      if (x.kl !== "ok") {
+        const lab = h("div", "mk-range-lab");
+        lab.append(h("span", null, "近一年"), h("span", null, x.kl === "wait" ? "正在取…" : "走势暂时取不到"));
+        t.append(h("div", "mk-spark " + (x.kl === "wait" ? "wait" : "none")), lab);
+      } else if (x.hi !== null && x.lo !== null && x.last !== null && x.hi > x.lo) {
+        const dd = (1 - x.last / x.hi) * 100, rest = ["近一年", dd < 0.05 ? "在高点" : `距高点 −${f(dd, 1)}%`];
+        const lab = h("div", "mk-range-lab"), l1 = h("span", null, rest[0]), l2 = h("span", null, rest[1]);
+        lab.append(l1, l2);
+        if (x.spark && x.spark.length > 1) t.append(sparkline(x, (p) => {
+          l1.textContent = p ? md(p[0]) : rest[0]; l2.textContent = p ? f(p[1], 2) : rest[1];
+          lab.classList.toggle("on", !!p);
+        }));
+        t.append(lab);
       }
       return t;
     }));
@@ -295,74 +326,44 @@
     $("mkIdxNote").textContent = `A 股、港股是 ${String(a && a.time).length >= 8 ? md(String(a.time).replace(/^(\d{4})(\d\d)(\d\d).*/, "$1-$2-$3")) : "最近一个交易日"}的数字，美股是美东 ${u ? md(String(u.time).slice(0, 10)) : ""} 收盘。「今年」从去年最后一个交易日算起。`;
   }
 
-  // 估值表 + 三地估值温度（主卡）
-  function renderValuation(V, B) {
-    const el = $("mkVal");
-    if (!V || !V.items || !V.items.length) { fail(el, "指数估值"); return; }
-    const t = h("table", "mk-table");
-    t.innerHTML = "<thead><tr><th>指数</th><th>市盈率</th><th title='比近 10 年多少时间贵'>近 10 年分位</th><th>股息率</th></tr></thead>";
-    const tb = h("tbody");
-    for (const x of V.items) {
-      const tr = h("tr");
-      const w = valWord(x.pe_pct);
-      tr.dataset.level = w.level;
-      const n = h("td");
-      n.append(h("b", null, x.name));
-      if (x.since && x.since > "2017") n.append(h("small", null, `${x.since.slice(0, 4)} 起`));
-      const p = h("td", "mk-pctcell"), pIn = h("div");
-      const bar = h("span", "mk-minibar");
-      const i = h("i");
-      i.style.width = (x.pe_pct ?? 0) + "%";
-      bar.append(i);
-      pIn.append(bar, h("span", "mk-pctnum", x.pe_pct === null ? "—" : Math.round(x.pe_pct) + "%"), h("span", "mk-badge", w.word));
-      p.append(pIn);
-      tr.append(n, h("td", "num", x.pe === null ? "—" : f(x.pe, 1) + " 倍"), p, h("td", "num", x.dy === null ? "—" : f(x.dy, 2) + "%"));
-      tb.append(tr);
-    }
-    t.append(tb);
-    const wrap = h("div", "mk-scroll");
-    wrap.append(t);
-    el.replaceChildren(wrap, h("div", "mk-src", `来源：蛋卷基金指数估值，数据截至 ${md(V.as_of)}${V.stale ? "（暂时取不到最新的，用的是上次的）" : ""}。分位从表里写的年份起算，大多是 2016 年 8 月起的约 10 年。`));
-
-    // 股票和国债比
-    const hs = V.items.find((x) => x.code === "SH000300");
-    const cn = B && B.cn && B.cn[0];
-    const ey = hs && hs.pe ? 100 / hs.pe : null;
-    if (ey !== null && cn) {
-      const gap = ey - cn[1];
-      $("mkErp").replaceChildren(card({
-        title: "股票和国债比，哪个回报高",
-        plain: "把沪深 300 的市盈率倒过来，就是「每投 100 元，公司一年赚多少」，再和 10 年国债的利息比。",
-        value: f(gap, 2), unit: "个百分点",
-        date: `沪深 300 每 100 元赚 ${f(ey, 2)} 元，国债每年 ${f(cn[1], 2)}%`,
-        level: gap > 4 ? "low" : gap < 2 ? "high" : "mid", word: gap > 4 ? "股票相对划算" : gap < 2 ? "股票相对不划算" : "差不多",
-        now: `股票的「盈利回报」比国债高 ${f(gap, 2)} 个百分点。${gap > 4 ? "差距越大，说明同样的钱放在股票里相对更划算（但股票的盈利会波动，国债不会）。" : gap < 2 ? "差距很小，股票相对国债没什么额外回报，要承担波动却拿不到多少补偿。" : "差距在中间。"}`,
-        high: "差距大：股票相对便宜，或者国债利率很低，资金更可能从债券流向股票。",
-        low: "差距小：股票相对贵，或者国债利率高，持有债券就能拿到不错的回报。",
-        src: "蛋卷基金（市盈率）、东方财富（国债）",
-      }));
-    }
-
-    // 主卡：三地估值温度
-    const pick = [["SH000300", "A 股", "沪深 300"], ["HKHSI", "港股", "恒生指数"], ["SP500", "美股", "标普 500"]];
-    const rows = pick.map(([code, mk, name]) => {
-      const x = V.items.find((i) => i.code === code);
-      const r = h("div", "mk-temp");
-      if (!x) return r;
-      const w = valWord(x.pe_pct);
-      r.dataset.level = w.level;
-      const lab = h("div", "mk-temp-lab");
-      lab.append(h("b", null, mk), h("span", null, `${name} · ${f(x.pe, 1)} 倍`));
-      const g = h("div", "mk-temp-bar");
-      const i = h("i");
-      i.style.left = (x.pe_pct ?? 50) + "%";
-      g.append(i);
-      const v = h("div", "mk-temp-v");
-      v.append(h("b", null, w.word), h("span", null, x.pe_pct === null ? "" : `${Math.round(x.pe_pct)}%`));
-      r.append(lab, g, v);
-      return r;
+  // 近一年走势线：面积 + 线（不随宽度变粗细）+ 最新一点。指针在上面时画竖线和那一天的点，回调里换掉下面的文字
+  let sparkPinned = null;   // 手机上点开的那张卡：再点一下、点别处或滚动才收
+  document.addEventListener("pointerdown", (e) => { if (sparkPinned && !sparkPinned.box.contains(e.target)) sparkPinned.off(); }, true);
+  addEventListener("scroll", () => { if (sparkPinned) sparkPinned.off(); }, { passive: true });
+  function sparkline(x, onPick) {
+    const pts = x.spark, n = pts.length, vals = pts.map((p) => p[1]);
+    const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo) * 0.08 || 1;
+    const X = (i) => (i / (n - 1)) * 100, Y = (v) => 30 - ((v - lo + pad) / (hi - lo + 2 * pad)) * 28;
+    const line = pts.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(2)},${Y(p[1]).toFixed(2)}`).join("");
+    const box = h("div", "mk-spark");
+    box.innerHTML = `<svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">` +
+      `<path class="mk-spark-area" d="${line}L100,32L0,32Z"/><path class="mk-spark-line" d="${line}" vector-effect="non-scaling-stroke"/></svg>` +
+      `<i class="mk-spark-guide" hidden></i><i class="mk-spark-dot end"></i><i class="mk-spark-dot pick" hidden></i>`;
+    box.setAttribute("role", "img");
+    box.setAttribute("aria-label", `${x.name}近一年走势：${md(pts[0][0])} ${f(pts[0][1])}，现在 ${f(pts[n - 1][1])}；最高 ${f(hi)}，最低 ${f(lo)}`);
+    const at = (el, i) => { el.style.left = X(i) + "%"; el.style.top = (Y(pts[i][1]) / 32) * 100 + "%"; };
+    const [guide, end, pick] = box.querySelectorAll("i");
+    at(end, n - 1);
+    const show = (e) => {
+      const r = box.getBoundingClientRect(), i = Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (n - 1));
+      at(pick, i); guide.style.left = X(i) + "%";
+      guide.hidden = pick.hidden = false; end.hidden = true;
+      onPick(pts[i]);
+    };
+    const off = () => { guide.hidden = pick.hidden = true; end.hidden = false; onPick(null); if (sparkPinned && sparkPinned.box === box) sparkPinned = null; };
+    let touchDown = false;
+    box.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || touchDown) show(e); });
+    box.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") off(); });
+    box.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse") return;
+      if (sparkPinned && sparkPinned.box === box && !touchDown) { off(); return; }
+      if (sparkPinned) sparkPinned.off();
+      touchDown = true; show(e); sparkPinned = { box, off };
     });
-    $("mkTemps").replaceChildren(...rows);
+    const up = () => { touchDown = false; };
+    box.addEventListener("pointerup", up);
+    box.addEventListener("pointercancel", (e) => { up(); if (e.pointerType !== "mouse") off(); });
+    return box;
   }
 
   function renderRates(B, C, U) {
@@ -600,25 +601,29 @@
   }
 
   // ─── 刷新 ─────────────────────────────────────────────────────────────────
-  let busy = false, loadedAt = 0;
+  let busy = false, loadedAt = 0, retryTimer = 0;
   const S = {};
   async function refresh(force) {
     if (busy) return;
     busy = true;
     $("mkStatus").textContent = "正在更新…";
-    const run = (k, fn) => loaders[k](force).then((v) => { S[k] = v; fn(); }, () => { S[k] = null; fn(); });
     const safe = (fn) => () => { try { fn(); } catch (e) { console.error(e); } };
+    const drawPrices = safe(() => { if (S.prices) renderIndices(S.prices); else fail($("mkIndices"), "行情"); renderOutside(S.prices, S.margin); renderSummary(S); });
+    const run = (k, fn) => loaders[k](force, k === "prices" ? (v) => { S.prices = v; drawPrices(); } : undefined)
+      .then((v) => { S[k] = v; fn(); }, () => { S[k] = null; fn(); });
+    clearTimeout(retryTimer);
     await Promise.all([
-      run("prices", safe(() => { if (S.prices) renderIndices(S.prices); else fail($("mkIndices"), "行情"); renderOutside(S.prices, S.margin); renderSummary(S); })),
-      run("valuation", safe(() => { if (S.valuation) renderValuation(S.valuation, S.bonds); else { fail($("mkVal"), "指数估值"); fail($("mkTemps"), "指数估值"); } })),
-      run("bonds", safe(() => { renderRates(S.bonds, S.china, S.usa); renderSummary(S); if (S.valuation) renderValuation(S.valuation, S.bonds); })),
+      run("prices", drawPrices),
+      run("bonds", safe(() => { renderRates(S.bonds, S.china, S.usa); renderSummary(S); })),
       run("margin", safe(() => renderOutside(S.prices, S.margin))),
       run("china", safe(() => { renderRates(S.bonds, S.china, S.usa); renderEconomy(S.china, S.usa); renderSummary(S); })),
       run("usa", safe(() => { renderRates(S.bonds, S.china, S.usa); renderEconomy(S.china, S.usa); renderSummary(S); })),
     ]);
     busy = false;
     loadedAt = Date.now();
-    const bad = ["prices", "valuation", "bonds", "china", "usa", "margin"].filter((k) => !S[k] || S[k].stale);
+    const bad = ["prices", "bonds", "china", "usa", "margin"].filter((k) => !S[k] || S[k].stale);
+    const missing = bad.some((k) => !S[k]) || (S.prices && S.prices.idx.some((x) => x.kl === "fail"));
+    if (missing && !force) retryTimer = setTimeout(() => { if (!document.hidden && document.body.dataset.view === "market") refresh(false); }, MIN);
     const t = new Date();
     $("mkStatus").textContent = `更新于 ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}${bad.length ? ` · 有 ${bad.length} 项暂时取不到最新的` : ""}`;
   }
