@@ -516,8 +516,7 @@ test("累计按标准记法：今年已到手、已缴个税只算已经发了�
     let net = 0, tax = 0;
     for (const c of document.querySelectorAll("#monthlyChart .col")) {
       if (c.classList.contains("future")) continue;
-      const m = Number(c.dataset.m), x = r.monthly.find((q) => q.month === m), y = res.sal.monthly.find((q) => q.month === m);
-      const lump = x.lump > 0, salNet = lump ? y.net : x.net, salTax = lump ? y.tax : x.tax;
+      const m = Number(c.dataset.m), x = r.monthly.find((q) => q.month === m), pt = LaiCai.part(M.year, m), salNet = pt.salNet, salTax = pt.salTax;
       const ok = (el) => el && !el.classList.contains("fut");
       if (ok(c.querySelector('path[fill="var(--s-net)"]'))) net += salNet;
       if (ok(c.querySelector('path[fill="var(--s-lump)"]'))) net += x.net - salNet;
@@ -544,6 +543,9 @@ test("累计按标准记法：今年已到手、已缴个税只算已经发了�
   assert.ok(accNet > o.year && accNet < o.cash, o.yearSub);
   assert.ok(Math.abs(money(o.taxSub, "全年预计") - o.allTax) <= 1);
   assert.ok(Math.abs(money(await p.locator("#monthlyLegend").innerText(), "全年预计") - o.allTax) <= 1);
+  assert.ok(Math.abs(money(await p.locator("#monthlyLegend").innerText(), "已缴") - o.tax) <= 1, "图例上的已缴和卡片一样");
+  await p.hover('#monthlyChart .hit[data-m="12"]');
+  assert.match(await p.locator("#tooltip").innerText(), /其中已扣（一次性收入那部分）/);
   assert.equal(o.ring, `${Math.round(o.year / o.cash * 100)}%`);
   // 同一天里已经发了的不随时间涨：早上和晚上一样；预计累计会涨
   await close(p);
@@ -556,6 +558,21 @@ test("累计按标准记法：今年已到手、已缴个税只算已经发了�
   o = await read(p);
   assert.ok(Math.abs(o.tax - o.months.slice(0, 10).reduce((a, v) => a + v, 0)) <= 1, "只有 1–10 月的");
   assert.ok(Math.abs(o.tax - o.solidTax) <= 1 && Math.abs(o.year - o.solidNet) <= 1);
+  noErrors(p); await close(p);
+  // 1 月发第 13 薪（并入工资预扣）、春节前发年终奖（单独计税）：2 月的工资税要把 1 月并入的那笔算进累计里，图和卡片照样对得上
+  const NY = { id: "a", name: "次年发", months: 13, perf: 2, bonus_next_year: true, fixed_month: 1, perf_month: "cny" };
+  p = await open({ now: "2026-12-19T15:00:00", profiles: [NY] });
+  o = await read(p);
+  assert.ok(Math.abs(o.tax - o.solidTax) <= 1, `已缴 ${o.tax}，图上深色 ${o.solidTax}`);
+  assert.ok(Math.abs(o.year - o.solidNet) <= 1, `已到手 ${o.year}，图上深色 ${o.solidNet}`);
+  const feb = await p.evaluate(() => LaiCai.part(2026, 2));
+  assert.ok(Math.abs(feb.salTax - 1975) < 1, `2 月工资的税 ${feb.salTax}（累计里含 1 月并入的第 13 薪）`);
+  await close(p);
+  // 发当月工资的，12 月 31 日全年都发完了：已到手 = 全年现金到手，已缴 = 全年个税
+  p = await open({ now: "2026-12-31T20:00:00", profiles: [Object.assign({}, NY, { pay_month: "this" })] });
+  o = await read(p);
+  assert.ok(Math.abs(o.year - o.cash) <= 1, `已到手 ${o.year}，全年 ${o.cash}`);
+  assert.ok(Math.abs(o.tax - o.allTax) <= 1, `已缴 ${o.tax}，全年 ${o.allTax}`);
   noErrors(p); await close(p);
 });
 

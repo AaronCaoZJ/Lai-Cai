@@ -287,7 +287,7 @@
         const months = [];
         for (let m = 1; m <= 12; m++) if (inRange(y, m)) months.push(m);
         const lv = leaveDeductions(s, y, gross), r = months.length ? sgResult(months, gross, lv && lv.amounts) : null;
-        cache.set(y, r ? { year: y, row: { in_policy: true, lapse_extra: 0, r }, r, sal: r, lv } : null);
+        cache.set(y, r ? { year: y, row: { in_policy: true, lapse_extra: 0, r }, r, lv } : null);
       }
       return cache.get(y);
     };
@@ -345,13 +345,12 @@
     if (!(s.workdays || []).length) return { err: "至少选一个工作日。" };
     const payDay = clamp(Math.round(num(s.pay_day, 10)), 1, 31);
 
-    const salBase = Object.assign({}, base, { months: 12, perf_months: 0, stock_vest: 0, stock_cost: 0 });
     const cache = new Map();
     const yearRes = (y) => {
       if (!cache.has(y)) {
         const lv = leaveDeductions(s, y, base.gross), withLv = (b) => (lv ? Object.assign({}, b, { deductions: lv.amounts }) : b);
         const row = S.projectYear(withLv(base), plan, y);
-        cache.set(y, row ? { year: y, row, r: row.r, sal: S.projectYear(withLv(salBase), plan, y).r, lv } : null);
+        cache.set(y, row ? { year: y, row, r: row.r, lv } : null);
       }
       return cache.get(y);
     };
@@ -515,17 +514,26 @@
     return n;
   }
 
-  // 一个月的到手拆成「工资」和「一次性收入」两块：发一次性收入的那个月，工资部分按不含一次性收入的口径算
+  // 一个月的到手拆成「工资」和「一次性收入」两块。发一次性收入的那个月：工资部分 = 这个月不发它时的累计预扣
+  // （之前的月份照实际算，前面并入过的年终奖也算在累计里），单独计税的那笔税归一次性收入，剩下的差额也归它。
+  // 这样每个月的工资税 + 一次性收入的税 = 当月个税，各月加起来 = 全年
   const rowOf = (r, m) => r.monthly.find((x) => x.month === m);
   function part(res, m) {
-    const x = rowOf(res.r, m), y = rowOf(res.sal, m);
+    const x = rowOf(res.r, m);
     if (!x) return null;
     const pay = x.lump > 0;
+    let salTax = x.tax;
+    if (pay) {
+      const merged = (x.payments || []).filter((p) => !p.separate).reduce((a, p) => a + p.amount, 0);
+      const before = res.r.monthly.reduce((a, q) => a + (q.month < m ? q.salary_tax || 0 : 0), 0);
+      salTax = merged > 0 ? Math.max(0, S.annualTax(Math.max(0, x.cum_taxable - merged)) - before) : (x.salary_tax != null ? x.salary_tax : x.tax);
+      salTax = Math.min(salTax, x.tax);
+    }
+    const lumpTax = x.tax - salTax, lumpNet = pay ? x.lump - lumpTax : 0;
     return {
       month: m, x, gross: x.gross != null ? x.gross : res.r.inp.gross, si: res.r.si.personal, lump: x.lump, rate: x.rate,
       ded: x.ded || 0, lv: (res.lv && res.lv.months[m]) || null,   // 这个月请假扣的钱（扣过以后的 gross 是当月应发工资）
-      salNet: pay ? y.net : x.net, salTax: pay ? y.tax : x.tax,
-      lumpNet: pay ? x.net - y.net : 0, lumpTax: pay ? x.tax - y.tax : 0,
+      salNet: x.net - lumpNet, salTax, lumpNet, lumpTax: pay ? lumpTax : 0,
       net: x.net, tax: x.tax,
     };
   }
@@ -659,7 +667,7 @@
       for (const x of res.r.monthly) {
         if (x.month >= m) break;
         ytd.net += x.net; ytd.gross += (x.gross != null ? x.gross : res.r.inp.gross) + x.lump; ytd.tax += x.tax; ytd.hf += res.r.si.housing_total;
-        if (x.lump) { ytd.lumpNet += x.net - rowOf(res.sal, x.month).net; ytd.lumpGross += x.lump; }
+        if (x.lump) { ytd.lumpNet += part(res, x.month).lumpNet; ytd.lumpGross += x.lump; }
       }
       const monthFrac = Math.min(1, S_.day_basis === "21.75" ? (before + frac) / 21.75 : mf);
       ytd.net += monthEarned("net");
@@ -2062,7 +2070,7 @@
       (hasLump ? `<span><i style="background:var(--s-lump)"></i>一次性到手</span>` : "") +
       `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计 · ${payDayText(model)}</span>` +
       (hasActual ? `<span><i class="act"></i>实际到账</span>` : "") +
-      (showTax ? `<span><i style="background:var(--s-tax)"></i>每月个税 · 全年预计 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b></span>` : ""));
+      (showTax ? `<span><i style="background:var(--s-tax)"></i>每月个税 · ${!model.preview && y === now().getFullYear() ? `已缴 <b>${yuan(paidToDate(model, res, now()).tax)}</b> · ` : ""}全年预计 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b></span>` : ""));
 
     const W = Math.max(280, box.clientWidth), H = box.clientHeight || 320;
     // 底下从上到下：月份、分隔线、每月个税（小柱 + 数字）
@@ -2138,6 +2146,7 @@
         (d.lump ? `<div class="tr"><span>一次性收入</span><b>${fmt0(d.lump)}</b></div>` : "") +
         `<div class="tr"><span>五险一金</span><b>−${fmt0(d.si)}</b></div>` +
         `<div class="tr"><span>个税（预扣率 ${rateStr(d.rate)}）</span><b>−${fmt0(d.tax)}</b></div>` +
+        (d.lumpNet > 0 && salPaid(m) !== lumpPaid(m) ? `<div class="tr"><span>其中已扣（${salPaid(m) ? "工资" : "一次性收入"}那部分）</span><b>−${fmt0(salPaid(m) ? d.salTax : d.lumpTax)}</b></div>` : "") +
         `<div class="tr sum"><span><i style="background:var(--s-net)"></i>工资到手</span><b>${fmt0(d.salNet)}</b></div>` +
         (d.lumpNet ? `<div class="tr"><span><i style="background:var(--s-lump)"></i>一次性到手</span><b>${fmt0(d.lumpNet)}</b></div>` : "") +
         `<div class="tr"><span>合计到手</span><b>${fmt0(d.net)}</b></div>` +
@@ -3481,5 +3490,6 @@
   if (params.has("settings")) openSheet();
 
   // 调试 / 测试用
-  window.LaiCai = { get model() { return model; }, snapshot: () => model && snapshot(model, now()), setState, checkUpdate, setView };
+  window.LaiCai = { get model() { return model; }, snapshot: () => model && snapshot(model, now()), part: (y, m) => model && model.yearRes(y) && part(model.yearRes(y), m),
+    setState, checkUpdate, setView };
 })();
