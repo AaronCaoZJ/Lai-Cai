@@ -22,8 +22,8 @@ let browser, server;
 
 // 打开看板。profiles / prefs 写进 localStorage（只在这个页面第一次加载时写，刷新后保留页面自己存的）
 async function open(opts = {}) {
-  const { now = NOW, profiles, prefs, oldSettings, vp, scheme = "light", fx = 5.5, fxDown = false, sw = false, sub = "", hash = "", market = {}, savings } = opts;
-  const ctx = await browser.newContext({ viewport: vp || { width: 1280, height: 900 }, colorScheme: scheme, acceptDownloads: true });
+  const { now = NOW, profiles, prefs, oldSettings, vp, scheme = "light", fx = 5.5, fxDown = false, sw = false, sub = "", hash = "", market = {}, savings, touch = false } = opts;
+  const ctx = await browser.newContext({ viewport: vp || { width: 1280, height: 900 }, colorScheme: scheme, acceptDownloads: true, hasTouch: touch });
   await ctx.route(/open\.er-api\.com|frankfurter/, (route) => {
     if (fxDown) return route.abort();
     const er = route.request().url().includes("er-api");
@@ -568,11 +568,47 @@ test("累计按标准记法：今年已到手、已缴个税只算已经发了�
   const feb = await p.evaluate(() => LaiCai.part(2026, 2));
   assert.ok(Math.abs(feb.salTax - 1975) < 1, `2 月工资的税 ${feb.salTax}（累计里含 1 月并入的第 13 薪）`);
   await close(p);
+  // 还没入职（预演明年）：卡片上的「全年预计」和图例上的是同一个数；股票单独计税的另写
+  p = await open({ now: "2026-12-19T15:00:00", profiles: [{ id: "a", name: "智元", entry: "2027-03", pay_day: 1, months: 13, perf: 2, stock: 200000 }] });
+  const pv = await p.evaluate(() => ({ sub: document.getElementById("tTaxSub").innerText, leg: document.getElementById("monthlyLegend").innerText, st: LaiCai.model.yearRes(2027).r.stock_tax }));
+  assert.ok(Math.abs(money(pv.sub, "全年预计") - money(pv.leg, "全年预计")) <= 1, `${pv.sub} / ${pv.leg}`);
+  assert.ok(pv.st > 0 && Math.abs(money(pv.sub, "股票另扣") - pv.st) <= 1, pv.sub);
+  assert.doesNotMatch(pv.leg, /已缴/);
+  await close(p);
   // 发当月工资的，12 月 31 日全年都发完了：已到手 = 全年现金到手，已缴 = 全年个税
   p = await open({ now: "2026-12-31T20:00:00", profiles: [Object.assign({}, NY, { pay_month: "this" })] });
   o = await read(p);
   assert.ok(Math.abs(o.year - o.cash) <= 1, `已到手 ${o.year}，全年 ${o.cash}`);
   assert.ok(Math.abs(o.tax - o.allTax) <= 1, `已缴 ${o.tax}，全年 ${o.allTax}`);
+  noErrors(p); await close(p);
+});
+
+test("逐月到手的小窗：电脑上鼠标移上去显示、移开收起；手机上点一下显示，手指抬起不收，再点同一根、点小窗或点别处才收", async () => {
+  let p = await open({ now: "2026-12-19T15:00:00" });
+  await p.hover('#monthlyChart .hit[data-m="5"]');
+  assert.equal(await p.isVisible("#tooltip"), true);
+  assert.match(await p.locator("#tooltip h4").innerText(), /5 月/);
+  await p.mouse.move(5, 5);
+  assert.equal(await p.isVisible("#tooltip"), false);
+  await close(p);
+  p = await open({ now: "2026-12-19T15:00:00", vp: { width: 390, height: 844 }, touch: true });
+  await p.locator("#monthlyCard").scrollIntoViewIfNeeded();
+  await p.tap('#monthlyChart .hit[data-m="5"]');
+  await p.waitForTimeout(300);
+  assert.equal(await p.isVisible("#tooltip"), true, "点一下显示，抬起手指后还在");
+  assert.match(await p.locator("#tooltip h4").innerText(), /5 月/);
+  assert.equal(await p.locator('#monthlyChart .col.dim').count(), 11, "别的月份变暗");
+  await p.tap('#monthlyChart .hit[data-m="9"]');
+  assert.match(await p.locator("#tooltip h4").innerText(), /9 月/, "点另一根就换成那个月");
+  await p.tap('#monthlyChart .hit[data-m="9"]');
+  assert.equal(await p.isVisible("#tooltip"), false, "再点同一根收起");
+  await p.tap('#monthlyChart .hit[data-m="3"]');
+  await p.tap("#tooltip");
+  assert.equal(await p.isVisible("#tooltip"), false, "点小窗收起");
+  await p.tap('#monthlyChart .hit[data-m="3"]');
+  await p.tap("#monthlyTitle");
+  assert.equal(await p.isVisible("#tooltip"), false, "点别处收起");
+  assert.equal(await p.locator('#monthlyChart .col.dim').count(), 0);
   noErrors(p); await close(p);
 });
 

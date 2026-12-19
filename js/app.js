@@ -997,11 +997,14 @@
       setHTML($("tMonth"), "—"); $("tMonthBar").style.width = "0";
       setHTML($("tMonthSub"), parts(`入职后开始累计`));
       setHTML($("tYear"), "—"); $("tYearBar").style.width = "0";
-      setHTML($("tYearSub"), parts(res ? `${model.year} 年预计现金到手 <b>${yuan(res.r.cash_net)}</b>` : ""));
+      // 还没入职：写入职那年的全年预计，和逐月到手（那一年）图例上的「全年预计」同一套数
+      setHTML($("tYearSub"), parts(res ? `全年预计 <b>${yuan(res.r.cash_net)}</b> · ${model.ey} 年 ${model.em} 月入职` : ""));
       setHTML($("tTax"), "—"); $("tTaxBar").style.width = "0";
-      setHTML($("tTaxSub"), parts(res ? `${model.year} 年预计个税 <b>${yuan(res.r.total_tax)}</b>` : ""));
+      // 工资和一次性收入的税；股票归属单独计税，另写
+      setHTML($("tTaxSub"), parts(res ? `全年预计 <b>${yuan(res.r.salary_tax + res.r.bonus_tax)}</b>` +
+        (res.r.stock_tax > 0.5 ? ` · 股票另扣 <b>${yuan(res.r.stock_tax)}</b>` : ` · ${model.ey} 年`) : ""));
       setHTML($("tHf"), "—"); $("tHfBar").style.width = "0";
-      setHTML($("tHfSub"), parts(res ? `${model.year} 年预计进账 <b>${yuan(res.r.hf_account)}</b>` : ""));
+      setHTML($("tHfSub"), parts(res ? `全年预计 <b>${yuan(res.r.hf_account)}</b> · 每月 <b>${yuan(res.r.si.housing_total)}</b>` : ""));
       return;
     }
     const mAmt = snap.monthAmount(mode), mEarned = snap.monthEarned(mode);
@@ -2044,7 +2047,14 @@
     return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
   }
 
+  // 逐月到手的小窗：电脑上鼠标移上去就显示、移开就收；手机上点一下柱子显示（手指抬起来也不收），
+  // 再点同一根、点小窗或点别处、滚动页面才收起，点另一根就换成那个月
+  let chartTip = null;   // 手机上点开的 { m, hide }
+  document.addEventListener("pointerdown", (e) => { if (chartTip && !e.target.closest("#monthlyChart .hit, #tooltip")) chartTip.hide(); }, true);
+  $("tooltip").addEventListener("click", () => { if (chartTip) chartTip.hide(); });   // 点小窗本身收起（等点击结束再收，免得点穿到下面的柱子）
+  addEventListener("scroll", () => { if (chartTip) chartTip.hide(); }, { passive: true });
   function renderMonthly() {
+    if (chartTip) chartTip.hide();
     const box = $("monthlyChart");
     const snap = snapshot(model, now());
     const y = model.year, res = model.yearRes(y);
@@ -2159,12 +2169,23 @@
       tip.style.left = Math.max(8, lx) + "px";
       tip.style.top = ly + "px";
     };
-    const hide = () => { tip.hidden = true; box.querySelectorAll(".col").forEach((c) => c.classList.remove("dim")); };
+    const hide = () => {
+      tip.hidden = true; tip.classList.remove("pinned"); chartTip = null;
+      box.querySelectorAll(".col").forEach((c) => c.classList.remove("dim"));
+    };
     renderActual(y, res, narrow);
+    let ptype = "mouse";
     box.querySelectorAll(".hit").forEach((h) => {
-      h.addEventListener("pointermove", show);
-      h.addEventListener("pointerdown", show);
-      h.addEventListener("pointerleave", hide);
+      h.addEventListener("pointerdown", (e) => { ptype = e.pointerType; });
+      h.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" && !chartTip) show(e); });
+      h.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && !chartTip) hide(); });
+      h.addEventListener("click", (e) => {
+        if (ptype === "mouse") return;
+        const m = Number(h.dataset.m);
+        if (chartTip && chartTip.m === m) return hide();
+        show(e);
+        if (!tip.hidden) { tip.classList.add("pinned"); chartTip = { m, hide }; }
+      });
     });
   }
 

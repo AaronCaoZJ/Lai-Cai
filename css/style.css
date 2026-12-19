@@ -709,6 +709,7 @@ details > summary:hover .chev-btn { background: var(--fill); color: var(--text);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18), 0 0 0 0.5px var(--line);
   font-size: var(--fs-sm);
 }
+.tooltip.pinned { pointer-events: auto; }   /* 手机上点开的：点小窗本身收起，不会点穿到下面的柱子 */
 .tooltip h4 { margin: 0 0 6px; font-size: var(--fs-md); font-weight: 600; }
 .tooltip .tr { display: flex; justify-content: space-between; gap: 18px; padding: 1px 0; color: var(--text-2); }
 .tooltip .tr b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
