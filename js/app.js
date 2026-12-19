@@ -3894,7 +3894,7 @@
   $("calOther").addEventListener("change", (e) => setState({ cal_other: e.target.checked }, { chromeOnly: true }));
   $("calStats").addEventListener("click", (e) => { if (e.target.closest("[data-act=cal-settings]")) openSheet(); });
 
-  // ─── 三个入口：收入（这个看板）、市场（js/market.js）、存款 ─────────────────
+  // ─── 三个入口：收入（这个看板）、存款、市场（js/market.js） ─────────────────
   // 记住上次看的是哪个；网址带 #market / #income 时按网址来。手机上入口在屏幕底部，电脑上在顶栏。
   // 两个页面各自记住滚到哪里，切回来还在原来的位置
   const viewScroll = {};

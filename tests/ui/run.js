@@ -431,7 +431,7 @@ test("折叠：收起和展开时标题、小字、箭头留在原地（卡片�
   noErrors(p); await close(p);
 });
 
-test("顶栏：收入 / 市场 / 存款是导航（没有灰底轨道，当前页用主题色），和右边「到手 / 税前 / 全包」这种分段选项一眼分开", async () => {
+test("顶栏：收入 / 存款 / 市场是导航（没有灰底轨道，当前页用主题色），和右边「到手 / 税前 / 全包」这种分段选项一眼分开", async () => {
   for (const scheme of ["light", "dark"]) {
     const p = await open({ scheme });
     await p.waitForTimeout(400);   // 配色换上时字色有个过渡
@@ -1356,7 +1356,7 @@ test("存款：旧的分类读进来时挪一次（股票和基金、理财按�
 });
 
 // ─── 排版规则：字号只用 :root 里的几档；短文字一行写完 ─────────────────────────
-test("排版：收入、市场、存款三个页面切换时顶栏一样高，时间不跳（收入页多一个档案按钮也一样）", async () => {
+test("排版：收入、存款、市场三个页面切换时顶栏一样高，时间不跳（收入页多一个档案按钮也一样）", async () => {
   for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     const p = await open({ now: "2026-12-19T15:00:00", vp, profiles: [{ id: "a", name: "Mikomiko" }] });
     await p.evaluate(() => document.getElementById("profileBtn").classList.add("synced"));

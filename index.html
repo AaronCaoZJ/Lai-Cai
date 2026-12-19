@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261220j">
+  <link rel="stylesheet" href="css/style.css?v=20261220k">
 </head>
 <body>
   <header class="topbar">
@@ -33,11 +33,11 @@
         </div>
         <div class="profile-menu" id="profileMenu" role="menu" aria-label="企业档案" hidden></div>
       </div>
-      <!-- 三个入口：收入（下面的看板）、市场（js/market.js）、存款。手机上这一组在屏幕底部（.tabs-bottom） -->
+      <!-- 三个入口：收入（下面的看板）、存款、市场（js/market.js）。手机上这一组在屏幕底部（.tabs-bottom） -->
       <nav class="tabs tabs-top" aria-label="入口">
         <button type="button" data-view="income" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><span>收入</span></button>
-        <button type="button" data-view="market" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16v5m4-6.361V21m4-10.344V21m2-18l-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15m2 3.463V21m4-6.344V21"/></svg><span>市场</span></button>
         <button type="button" data-view="savings" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg><span>存款</span></button>
+        <button type="button" data-view="market" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16v5m4-6.361V21m4-10.344V21m2-18l-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15m2 3.463V21m4-6.344V21"/></svg><span>市场</span></button>
       </nav>
       <div class="top-actions">
         <div class="segmented" id="modeSeg" role="radiogroup" aria-label="计算口径">
@@ -56,8 +56,8 @@
   </header>
   <nav class="tabs tabs-bottom" aria-label="入口">
     <button type="button" data-view="income" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><span>收入</span></button>
-    <button type="button" data-view="market" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16v5m4-6.361V21m4-10.344V21m2-18l-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15m2 3.463V21m4-6.344V21"/></svg><span>市场</span></button>
     <button type="button" data-view="savings" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg><span>存款</span></button>
+    <button type="button" data-view="market" aria-current="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16v5m4-6.361V21m4-10.344V21m2-18l-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15m2 3.463V21m4-6.344V21"/></svg><span>市场</span></button>
   </nav>
 
   <main class="page" id="page">
@@ -437,11 +437,11 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261220j"></script>
-  <script src="js/icons.js?v=20261220j"></script>
-  <script src="js/accicons.js?v=20261220j"></script>
-  <script src="js/sync.js?v=20261220j"></script>
-  <script src="js/market.js?v=20261220j"></script>
-  <script src="js/app.js?v=20261220j"></script>
+  <script src="js/salary.js?v=20261220k"></script>
+  <script src="js/icons.js?v=20261220k"></script>
+  <script src="js/accicons.js?v=20261220k"></script>
+  <script src="js/sync.js?v=20261220k"></script>
+  <script src="js/market.js?v=20261220k"></script>
+  <script src="js/app.js?v=20261220k"></script>
 </body>
 </html>
