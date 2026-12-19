@@ -802,13 +802,13 @@ test("存款：分类、负债和应收；每月变化只写存下多少；资�
     { id: "a", name: "招行卡", kind: "current", cur: "CNY", history: { "2026-11": 48000, "2026-12": 55000 } },
     { id: "b", name: "定期", kind: "fixed", cur: "CNY", history: { "2026-11": 150000, "2026-12": 150000 } },
     { id: "c", name: "DBS", kind: "current", cur: "SGD", history: { "2026-11": 7600, "2026-12": 8100 } },
-    { id: "d", name: "指数基金", kind: "invest", cur: "CNY", history: { "2026-11": 64000, "2026-12": 60500 } },
+    { id: "d", name: "指数基金", kind: "fund", cur: "CNY", history: { "2026-11": 64000, "2026-12": 60500 } },
     { id: "e", name: "借给小王", kind: "lent", cur: "CNY", history: { "2026-12": 10000 } },
     { id: "f", name: "信用卡", kind: "debt", cur: "CNY", history: { "2026-11": 4200, "2026-12": 6300 } },   // 填正数也算欠款
   ] };
   let p = await open({ now: "2026-12-10T15:00:00", vp: { width: 390, height: 844 }, savings, hash: "#savings" });
   assert.equal(await text(p, "savTotal"), "¥313,750");                // 5.5 万 + 15 万 + S$8,100 × 5.5 + 6.05 万 + 1 万 − 6,300
-  assert.equal(await text(p, "savSub"), "总资产 ¥320,050 负债 ¥6,300 负债率 2.0% 约 S$57,045");
+  assert.equal(await text(p, "savSub"), "总资产 ¥320,050 负债 ¥6,300 负债率 2.0% 约 S$57,045 其中待收回 ¥10,000");   // 借给小王是待还款
   // 变化：只算两次都有记录的账户；借给小王是新记的，不算存进来
   const chg = await text(p, "savChange");
   assert.match(chg, /存下 \+¥4,150[\s\S]*合计 ¥313,750/);
@@ -816,22 +816,22 @@ test("存款：分类、负债和应收；每月变化只写存下多少；资�
   // 资产组成：净资产、负债 → 总资产 → 4 类；每类多少、占几成写在图右边，不再另起一排小卡片
   assert.equal(await p.locator("#savCats").count(), 0);
   assert.equal(await p.locator("#savFlow rect:not(.sf-hit)").count(), 2 + 1 + 4);
-  assert.equal(await flowLabels(p), "定期 47% ¥150,000 活钱 31% ¥99,550 股票和基金 19% ¥60,500 其他 3.1% ¥10,000");
+  assert.equal(await flowLabels(p), "定期 47% ¥150,000 活钱 31% ¥99,550 基金 19% ¥60,500 应收 3.1% ¥10,000");
   await p.click("#savDim [data-dim=acc]");
   assert.equal(await p.locator("#savFlow rect:not(.sf-hit)").count(), 2 + 1 + 5);
   assert.equal(await p.locator("#savFlow .sf-hit").count(), 0, "按账户分时不跳转");
   assert.equal(await p.locator("#savFlow .sf-v").count(), 5);
   await p.click("#savDim [data-dim=group]");
-  await p.click('#savFlow .sf-hit[data-g="other"]');      // 点图右边的一类：跳到账户列表里这一组
-  assert.ok(await p.evaluate(() => document.getElementById("savg-other").classList.contains("flash")));
+  await p.click('#savFlow .sf-hit[data-g="recv"]');      // 点图右边的一类：跳到账户列表里这一组
+  assert.ok(await p.evaluate(() => document.getElementById("savg-recv").classList.contains("flash")));
   assert.match(await text(p, "savAccounts"), /负债 1 个账户 −¥6,300 信用卡 −¥6,300 较上月多欠 ¥2,100/);
   // 账户一类一块：块头写几个账户、合计、占比；手机上一列，按合计从大到小，负债在最后
   const blocks = () => p.evaluate(() => [...document.querySelectorAll("#savAccounts .sav-grp")]
     .map((b) => ({ id: b.id, top: Math.round(b.getBoundingClientRect().top), left: Math.round(b.getBoundingClientRect().left) }))
     .sort((a, b) => a.top - b.top || a.left - b.left));
-  assert.deepEqual((await blocks()).map((b) => b.id), ["savg-fixed", "savg-current", "savg-invest", "savg-other", "savg-debt"]);
+  assert.deepEqual((await blocks()).map((b) => b.id), ["savg-fixed", "savg-current", "savg-fund", "savg-recv", "savg-debt"]);
   assert.match(await p.locator("#savg-current .sav-grp-head").innerText(), /活钱\s*2 个账户\s*¥99,550/);
-  assert.equal(await p.locator("#savg-current .sav-grp-bar em").innerText(), "31%");
+  assert.equal(await p.locator(".sav-grp-bar").count(), 0, "分类模块头上不要占比细条");
   assert.match(await text(p, "savAccounts"), /招行卡 ¥55,000 较上月 \+¥7,000 DBS S\$8,100 较上月 \+S\$500 ≈ ¥44,550/);
   // 新元账户：折合人民币写在右边金额下面，「较上月」在左边
   assert.equal(await p.locator(".sav-acc", { hasText: "DBS" }).locator(".sav-side").innerText(), "≈ ¥44,550");
@@ -909,13 +909,13 @@ test("存款：账户图标——按名字认出银行、支付、证券、现�
   const savings = { base: "CNY", accounts: [
     { id: "a", name: "招商银行 活期", kind: "current", cur: "CNY", history: { "2026-12": 50000 } },
     { id: "b", name: "余额宝", kind: "current", cur: "CNY", history: { "2026-12": 20000 } },
-    { id: "c", name: "富途证券", kind: "invest", cur: "CNY", history: { "2026-12": 10000 } },
-    { id: "d", name: "沪深300 ETF", kind: "invest", cur: "CNY", history: { "2026-12": 8000 } },
-    { id: "e", name: "现金", kind: "other", cur: "CNY", history: { "2026-12": 1000 } },
+    { id: "c", name: "富途证券", kind: "stock", cur: "CNY", history: { "2026-12": 10000 } },
+    { id: "d", name: "沪深300 ETF", kind: "fund", cur: "CNY", history: { "2026-12": 8000 } },
+    { id: "e", name: "现金", kind: "current", cur: "CNY", history: { "2026-12": 1000 } },
     { id: "f", name: "我的卡", kind: "current", cur: "CNY", history: { "2026-12": 3000 } },
     { id: "g", name: "DBS", kind: "current", cur: "SGD", icon: "ocbc", history: { "2026-12": 3000 } },   // 选过的就用选的
     { id: "h", name: "Trust Bank", kind: "current", cur: "SGD", history: { "2026-12": 2000 } },
-    { id: "i", name: "工行积存金", kind: "invest", cur: "CNY", history: { "2026-12": 6000 } },
+    { id: "i", name: "工行积存金", kind: "fund", cur: "CNY", history: { "2026-12": 6000 } },
   ] };
   const p = await open({ now: "2026-12-10T15:00:00", savings, hash: "#savings" });
   const icon = (name) => p.locator(".sav-acc", { hasText: name }).locator(".sav-acc-row .sav-av").getAttribute("data-icon");
@@ -989,6 +989,33 @@ test("存款：账户卡片上直接「添加账户」，不用进更新余额�
   noErrors(p); await close(p);
 });
 
+test("存款：待报销、待还款（别人欠你的钱）算资产，归「应收」一类；变化写多了 / 收回，不分好坏；图标按类型配", async () => {
+  const savings = { base: "CNY", accounts: [
+    { id: "a", name: "招行卡", kind: "current", cur: "CNY", history: { "2026-11": 48000, "2026-12": 50000 } },
+    { id: "r", name: "差旅", kind: "reimb", cur: "CNY", history: { "2026-11": 3000, "2026-12": 1000 } },   // 报了 2,000，钱回到招行卡
+  ] };
+  const p = await open({ now: "2026-12-10T15:00:00", savings, hash: "#savings" });
+  assert.equal(await text(p, "savTotal"), "¥51,000");
+  assert.match(await text(p, "savSub"), /其中待收回 ¥1,000/);
+  assert.match(await p.locator("#savg-recv .sav-grp-head").innerText(), /应收\s*1 个账户\s*¥1,000/);
+  const r = p.locator(".sav-acc", { hasText: "差旅" });
+  assert.equal(await r.locator(".sav-acc-row .sav-av").getAttribute("data-icon"), "reimb", "名字认不出时按类型配图标");
+  assert.equal(await r.locator(".sav-chg").innerText(), "较上月收回 ¥2,000");
+  assert.equal(await r.locator(".sav-chg").getAttribute("data-dir"), "flat", "收回只是挪到了活钱，不算亏");
+  assert.match(await text(p, "savChange"), /存下\s*没有变化/, "报销回来的钱从应收挪到活钱，不算存下");
+  // 添加账户里选待还款：说法和图标跟着换
+  await p.click("#savAddBtn");
+  await p.selectOption("#savNewForm [data-n=kind]", "lent");
+  assert.equal(await p.locator("#savNewForm [data-n=amtk]").innerText(), "别人还欠你多少");
+  assert.equal(await p.locator("#savNewForm .sav-av").getAttribute("data-icon"), "lend");
+  await p.fill("#savNewForm [data-n=name]", "小王");
+  await p.fill("#savNewForm [data-n=amount]", "5000");
+  await p.keyboard.press("Enter");
+  assert.match(await p.locator("#savg-recv .sav-grp-head").innerText(), /应收\s*2 个账户\s*¥6,000/);
+  assert.match(await flowLabels(p), /应收 11% ¥6,000/);
+  noErrors(p); await close(p);
+});
+
 test("存款：每月变化——点走势图上的月份、左右翻、切到列表点一行，上面跟着换成那个月比上一次", async () => {
   const p = await open({ now: "2026-12-10T15:00:00", hash: "#savings", savings: { base: "CNY", kv: 2, accounts: [
     { id: "a", name: "招行", kind: "current", cur: "CNY", history: { "2026-09": 1000, "2026-10": 3000, "2026-11": 4000, "2026-12": 4500 } },
@@ -1016,22 +1043,36 @@ test("存款：每月变化——点走势图上的月份、左右翻、切到�
   noErrors(p); await close(p);
 });
 
-test("存款：旧的分类自动归到新的四类（货币基金、以前选的理财 → 股票和基金，借出去的 → 其他）；之后再选理财就留在理财", async () => {
-  const p = await open({ now: "2026-12-10T15:00:00", hash: "#savings", savings: { base: "CNY", accounts: [
+test("存款：旧的分类读进来时挪一次（股票和基金、理财按名字分到股票或基金，货币基金算基金，其他按名字分到待还款、待报销或活钱）；之后选什么就是什么", async () => {
+  const p = await open({ now: "2026-12-10T15:00:00", hash: "#savings", savings: { base: "CNY", kv: 2, accounts: [
     { id: "a", name: "余额宝", kind: "mmf", cur: "CNY", history: { "2026-12": 20000 } },
     { id: "b", name: "借给小王", kind: "lent", cur: "CNY", history: { "2026-12": 5000 } },
     { id: "c", name: "银行理财", kind: "wealth", cur: "CNY", history: { "2026-12": 30000 } },
+    { id: "d", name: "富途证券", kind: "invest", cur: "CNY", history: { "2026-12": 40000 } },
+    { id: "e", name: "沪深300 ETF", kind: "invest", cur: "CNY", history: { "2026-12": 10000 } },
+    { id: "f", name: "现金", kind: "other", cur: "CNY", history: { "2026-12": 2000 } },
+    { id: "g", name: "借给老李", kind: "other", cur: "CNY", history: { "2026-12": 3000 } },
+    { id: "h", name: "差旅报销", kind: "other", cur: "CNY", history: { "2026-12": 1000 } },
   ] } });
-  assert.equal(await flowLabels(p), "股票和基金 91% ¥50,000 其他 9.1% ¥5,000");
+  const kindOf = async (name) => {
+    const acc = p.locator(".sav-acc", { hasText: name });
+    await acc.locator(".sav-acc-row").click();
+    await acc.locator(".sav-set > summary").click();
+    const v = await acc.locator("[data-set=kind]").inputValue();
+    await acc.locator(".sav-acc-row").click();
+    return v;
+  };
+  for (const [n, k] of [["余额宝", "fund"], ["借给小王", "lent"], ["银行理财", "fund"], ["富途证券", "stock"], ["沪深300 ETF", "fund"], ["现金", "current"], ["借给老李", "lent"], ["差旅报销", "reimb"]])
+    assert.equal(await kindOf(n), k, n);
+  assert.equal(await flowLabels(p), "基金 54% ¥60,000 股票 36% ¥40,000 应收 8.1% ¥9,000 活钱 1.8% ¥2,000");
   const acc = p.locator(".sav-acc", { hasText: "银行理财" });
   await acc.locator(".sav-acc-row").click();
   await acc.locator(".sav-set > summary").click();
-  assert.equal(await acc.locator("[data-set=kind]").inputValue(), "invest", "以前的理财归到股票和基金");
-  assert.deepEqual(await acc.locator("[data-set=kind] option").allInnerTexts(), ["活钱", "定期", "理财", "股票和基金", "其他", "欠款"]);
-  await acc.locator("[data-set=kind]").selectOption("wealth");   // 迁移只做一次：现在选理财，刷新后还是理财
+  assert.deepEqual(await acc.locator("[data-set=kind] option").allInnerTexts(), ["活钱", "定期", "股票", "基金", "待报销", "待还款", "欠款"]);
+  await acc.locator("[data-set=kind]").selectOption("fixed");   // 之后选什么就是什么，刷新后不再挪
   await acc.locator("[data-acc-setsave]").click();
   await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
-  assert.equal(await flowLabels(p), "理财 55% ¥30,000 股票和基金 36% ¥20,000 其他 9.1% ¥5,000");
+  assert.equal(await flowLabels(p), "股票 36% ¥40,000 定期 27% ¥30,000 基金 27% ¥30,000 应收 8.1% ¥9,000 活钱 1.8% ¥2,000");
   noErrors(p); await close(p);
 });
 

@@ -62,19 +62,29 @@
     payslips: null,                                  // 到手核对：{ "2026-11": { net, gross, si, hf, tax, note } }，填的是工资条 / 到账的实际数
   };
   // 账户类型就是存款页的分类（资产组成、变化、账户分组都按它）；颜色用配色里校验过的图表色，跟着类别走。
-  // 欠款（信用卡、贷款，或者余额填成负数的）单独算负债
-  const SAV_KINDS = { current: "活钱", fixed: "定期", wealth: "理财", invest: "股票和基金", other: "其他", debt: "欠款" };
-  const SAV_OLD_KINDS = { mmf: "invest", lent: "other" };   // 以前的「货币基金」归到股票和基金，「借出 / 应收」归到其他
-  // 分类第 2 版（kv: 2）以前选了「理财」的账户，一次性挪到股票和基金；之后再选「理财」就留在理财
-  const SAV_KV = 2;
+  // 欠款（信用卡、贷款，或者余额填成负数的）单独算负债。待报销、待还款是别人欠你的钱（你是债权人），算资产，归「应收」一类
+  const SAV_KINDS = { current: "活钱", fixed: "定期", stock: "股票", fund: "基金", reimb: "待报销", lent: "待还款", debt: "欠款" };
+  const SAV_RECV = ["reimb", "lent"];
+  // 以前的分类（第 3 版起没有了）读进来时挪一次：「股票和基金」「理财」按名字分到股票或基金（证券、券商、美股、富途……算股票，
+  // 别的算基金），货币基金算基金；「其他」按名字分到待报销、待还款，别的归活钱（比如现金）。旧版的「借出 / 应收」就是现在的「待还款」
+  const SAV_STOCK_RE = /股票|证券|券商|A ?股|美股|港股|IBKR|盈透|富途|moomoo|futu|老虎|tiger|长桥|longbridge|嘉信|schwab|robinhood|webull|微牛|stock/i;
+  const savOldKind = (a) => {
+    const n = String(a.name || "");
+    if (a.kind === "invest" || a.kind === "wealth") return SAV_STOCK_RE.test(n) ? "stock" : "fund";
+    if (a.kind === "mmf") return "fund";
+    if (/报销/.test(n)) return "reimb";
+    if (/借给|借出|欠我|还我|待还|应收/.test(n)) return "lent";
+    return "current";
+  };
+  const SAV_KV = 3;
   const SAV_GROUPS = [
     { key: "current", name: "活钱", kinds: ["current"], color: "var(--s-tax)" },
     { key: "fixed", name: "定期", kinds: ["fixed"], color: "var(--s-net)" },
-    { key: "wealth", name: "理财", kinds: ["wealth"], color: "var(--s-lump)" },
-    { key: "invest", name: "股票和基金", kinds: ["invest"], color: "var(--s-social)" },
-    { key: "other", name: "其他", kinds: ["other", "debt"], color: "var(--sav-other)" },
+    { key: "stock", name: "股票", kinds: ["stock"], color: "var(--s-lump)" },
+    { key: "fund", name: "基金", kinds: ["fund"], color: "var(--s-social)" },
+    { key: "recv", name: "应收", kinds: SAV_RECV, color: "var(--sav-recv)" },
   ];
-  const savGroup = (kind) => SAV_GROUPS.find((g) => g.kinds.includes(kind)) || SAV_GROUPS[SAV_GROUPS.length - 1];
+  const savGroup = (kind) => SAV_GROUPS.find((g) => g.kinds.includes(kind)) || SAV_GROUPS[0];
   // 档案里的「记录」（不是设置）：恢复默认、复制档案时不跟着变；家庭共享时只带 leaves（对方算今天上不上班要用），不带工资条
   const RECORD_KEYS = ["leaves", "payslips"];
   const PROFILE_KEYS = Object.keys(DEFAULTS).concat("name");
@@ -131,9 +141,8 @@
     const legacy = {};
     for (const [k, v] of Object.entries(o.history && typeof o.history === "object" ? o.history : {})) if (okM(k) && n(v) !== null) legacy[k] = n(v);
     const legacyLast = Object.keys(legacy).filter((k) => k <= cm).sort().pop();
-    const oldKinds = !(Number(o.kv) >= SAV_KV);
     const accounts = (Array.isArray(o.accounts) ? o.accounts : []).filter((a) => a && typeof a === "object").slice(0, 50).map((a) => {
-      const kind = oldKinds && a.kind === "wealth" ? "invest" : SAV_KINDS[a.kind] ? a.kind : SAV_OLD_KINDS[a.kind] || "other";
+      const kind = SAV_KINDS[a.kind] ? a.kind : savOldKind(a);
       const history = {};
       for (const [k, v] of Object.entries(a.history && typeof a.history === "object" ? a.history : {})) if (okM(k) && k <= cm && n(v) !== null) history[k] = n(v);
       let amount = n(a.amount) || 0;
@@ -1548,7 +1557,7 @@
   function accIconKey(a) {
     if (a.icon === "letter") return null;
     if (a.icon && ACC.get(a.icon)) return a.icon;
-    return ACC.guess(a.name);
+    return ACC.guess(a.name) || { reimb: "reimb", lent: "lend" }[a.kind] || null;
   }
   function accAvatar(a, key) {
     const k = key === undefined ? accIconKey(a) : key, x = k ? ACC.get(k) : null;
@@ -1689,6 +1698,7 @@
         `负债率 <b>${br.assets > 0 ? (br.debt / br.assets * 100).toFixed(1) + "%" : "—"}</b>`);
     }
     if (mixed) subs.push(`约 <b class="money">${money(toCur(total, B, other), other)}</b>`);
+    if (br.groups.recv > 0) subs.push(`其中待收回 <b class="money">${money(br.groups.recv, B)}</b>`);   // 待报销、待还款
     setHTML($("savSub"), parts(subs.join(" · ")));
     $("savSub").hidden = !subs.length;
 
@@ -1749,8 +1759,10 @@
       let chg = "";
       if (prevK) {
         const d = a.history[lastK] - a.history[prevK], when = monthsBetween(prevK, lastK) === 1 ? "较上月" : `较 ${ymLabel(prevK)}`;
-        chg = !d ? `${when}没变` : debt ? `${when}${d < 0 ? "多欠" : "还了"} <span class="money">${money(Math.abs(d), a.cur)}</span>` : `${when} <span class="money">${signCur(d, a.cur)}</span>`;
-        chg = `<span class="sav-chg" data-dir="${!d ? "flat" : d > 0 ? "up" : "down"}">${chg}</span>`;   // 欠款存的是负数：d > 0 是还了，也算往好的方向
+        const recv = SAV_RECV.includes(a.kind);
+        chg = !d ? `${when}没变` : debt ? `${when}${d < 0 ? "多欠" : "还了"} <span class="money">${money(Math.abs(d), a.cur)}</span>`
+          : recv ? `${when}${d < 0 ? "收回" : "多了"} <span class="money">${money(Math.abs(d), a.cur)}</span>` : `${when} <span class="money">${signCur(d, a.cur)}</span>`;
+        chg = `<span class="sav-chg" data-dir="${!d || recv ? "flat" : d > 0 ? "up" : "down"}">${chg}</span>`;   // 欠款存的是负数：d > 0 是还了，也算往好的方向
       }
       // 外币账户：右边金额下面写折合主货币多少，「较上月」挪到左边小字的第一项
       const fx = a.cur !== B ? `<span class="sav-fxv">≈ <span class="money">${money(b, B)}</span></span>` : "";
@@ -1767,11 +1779,9 @@
     const cols = [[], []], h = [0, 0];
     groups.forEach((g, i) => { const c = h[1] < h[0] ? 1 : 0; cols[c].push([g, i]); h[c] += 2.5 + g.list.length; });
     const block = ([g, i]) => {
-      const debt = g.key === "debt", share = debt ? 0 : g.sum / br.assets;
       return `<div class="sav-grp" id="savg-${g.key}" style="--gc:${g.color};order:${i}">` +
         `<div class="sav-grp-head"><i></i><span class="sav-grp-n">${g.name}</span><span class="sav-grp-c">${g.list.length} 个账户</span>` +
         `<b class="sav-grp-sum money">${money(g.sum, B)}</b></div>` +
-        (debt ? "" : `<div class="sav-grp-bar"><span><i style="width:${(Math.max(share, 0.004) * 100).toFixed(1)}%"></i></span><em>${pctOf(g.sum, br.assets)}</em></div>`) +
         `<ul class="sav-grp-list">${g.list.map(row).join("")}</ul></div>`;
     };
     setHTML($("savAccounts"), cols.filter((c) => c.length).map((c) => `<div class="sav-gcol">${c.map(block).join("")}</div>`).join(""));
@@ -1977,9 +1987,9 @@
     return `<div class="sav-detail">` +
       `<div class="sav-d-now"><span>${last === cm ? `${ymLabel(cm)}已记 · <b class="money">${money(debt ? Math.abs(a.amount) : a.amount, a.cur)}</b>` : `${ymLabel(cm)}还没记 · 上次 ${last ? ymLabel(last) : "—"}`}</span>` +
       `<button type="button" class="pill-btn sm" data-acc-update>更新余额</button></div>` + spark +
-      `<table class="data sav-hist"><thead><tr><th>月份</th><th class="num">${debt ? "欠款" : "余额"}</th><th class="num">比上次</th><th></th></tr></thead><tbody>${rows}</tbody></table>` +
+      `<table class="data sav-hist"><thead><tr><th>月份</th><th class="num">${debt ? "欠款" : SAV_RECV.includes(a.kind) ? "待收回" : "余额"}</th><th class="num">比上次</th><th></th></tr></thead><tbody>${rows}</tbody></table>` +
       `<div class="sav-add"><span class="sav-d-k">补记以前的月份</span><input type="month" data-acc-month max="${cm}" value="${missingMonth(a, cm)}" aria-label="补记的月份"><label class="sav-in"><span>${sign}</span>` +
-      `<input type="number" inputmode="decimal" step="any" data-acc-amt placeholder="${debt ? "欠款" : "余额"}" aria-label="那个月的${debt ? "欠款" : "余额"}"></label>` +
+      `<input type="number" inputmode="decimal" step="any" data-acc-amt placeholder="${debt ? "欠款" : SAV_RECV.includes(a.kind) ? "待收回" : "余额"}" aria-label="那个月的${debt ? "欠款" : SAV_RECV.includes(a.kind) ? "待收回金额" : "余额"}"></label>` +
       `<button type="button" class="link-btn strong" data-acc-add>补记</button></div>` +
       `<details class="sav-set"${savSetOpen === a.id ? " open" : ""}><summary>账户设置</summary><div class="sav-set-body">` +
       `<div class="sav-set-ico"><span>图标</span><button type="button" class="sav-ico-cur" data-ico-toggle aria-expanded="${icoOpen}">${accAvatar(a)}` +
@@ -2085,7 +2095,7 @@
     const opts = (list, v) => Object.entries(list).map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${n}</option>`).join("");
     const curs = { CNY: "人民币", SGD: "新元" };
     const amountIn = (a, i) => `<label class="sav-in big"><span>${CUR[a.cur].sign}</span><input type="number" inputmode="decimal" step="any" data-f="amount" value="${a.amount === "" ? "" : esc(a.amount)}" ` +
-      `placeholder="${a.kind === "debt" ? "欠多少" : "余额"}" aria-label="${esc(a.name || "新账户")}${a.kind === "debt" ? "欠多少" : "的余额"}"></label>`;
+      `placeholder="${a.kind === "debt" ? "欠多少" : SAV_RECV.includes(a.kind) ? "待收回" : "余额"}" aria-label="${esc(a.name || "新账户")}${a.kind === "debt" ? "欠多少" : SAV_RECV.includes(a.kind) ? "待收回多少" : "的余额"}"></label>`;
     // 已有的账户按分类分组（和账户列表同样的分类、同样的颜色）；新加的放最后
     const idx = e.accounts.map((a, i) => [a, i]), old = idx.filter(([a]) => !a.isNew), fresh = idx.filter(([a]) => a.isNew);
     const groups = SAV_GROUPS.map((g) => ({ g, list: old.filter(([a]) => a.kind !== "debt" && savGroup(a.kind) === g) }))
@@ -2167,7 +2177,7 @@
     const name = q("name").value.trim(), raw = q("amount").value.trim(), kind = q("kind").value, cur = q("cur").value;
     const err = (msg, el) => { q("err").textContent = msg; q("err").hidden = false; el.focus(); };
     if (!name) return err("填一个账户名字", q("name"));
-    if (raw === "" || !isFinite(Number(raw))) return err(kind === "debt" ? "填现在欠多少" : "填这个月的余额", q("amount"));
+    if (raw === "" || !isFinite(Number(raw))) return err(kind === "debt" ? "填现在欠多少" : SAV_RECV.includes(kind) ? "填还有多少没收回" : "填这个月的余额", q("amount"));
     const id = newId(), cm = monthOf(now()), v = Number(raw);
     closeSavNew();
     savUpdate((S) => { S.accounts.push({ id, name, kind, cur, amount: v, history: { [cm]: v } }); });
@@ -3484,16 +3494,18 @@
   $("savNewForm").addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSavNew(); $("savAddBtn").focus(); } });
   $("savNewForm").addEventListener("input", (e) => {   // 边打名字边换图标；改了就把提示收起来
     const f = $("savNewForm");
-    if (e.target.dataset.n === "name") { const av = f.querySelector(".sav-new-head .sav-av"); if (av) av.outerHTML = accAvatar({ name: e.target.value }); }
+    if (e.target.dataset.n === "name") { const av = f.querySelector(".sav-new-head .sav-av"); if (av) av.outerHTML = accAvatar({ name: e.target.value, kind: f.querySelector("[data-n=kind]").value }); }
     f.querySelector("[data-n=err]").hidden = true;
   });
-  $("savNewForm").addEventListener("change", (e) => {   // 换货币换符号；选欠款时写「欠多少」
+  $("savNewForm").addEventListener("change", (e) => {   // 换货币换符号；选欠款写「欠多少」，选待报销、待还款写「待收回」，图标跟着类型换
     const f = $("savNewForm"), q = (k) => f.querySelector(`[data-n=${k}]`), k = e.target.dataset.n;
     if (k === "cur") q("sign").textContent = CUR[e.target.value].sign;
     if (k === "kind") {
-      const debt = e.target.value === "debt";
-      q("amtk").textContent = debt ? "现在欠多少" : `${ymLabel(monthOf(now()))}的余额`;
-      q("amount").placeholder = debt ? "欠款" : "余额";
+      const v = e.target.value, debt = v === "debt", recv = SAV_RECV.includes(v);
+      q("amtk").textContent = debt ? "现在欠多少" : v === "reimb" ? "还没报销的金额" : v === "lent" ? "别人还欠你多少" : `${ymLabel(monthOf(now()))}的余额`;
+      q("amount").placeholder = debt ? "欠款" : recv ? "待收回" : "余额";
+      const av = f.querySelector(".sav-new-head .sav-av");
+      if (av) av.outerHTML = accAvatar({ name: q("name").value, kind: v });
     }
   });
   $("savStart").addEventListener("click", () => openSavEdit());
@@ -3553,7 +3565,7 @@
     if (e.target.dataset && (e.target.dataset.f === "amount" || e.target.dataset.f === "name")) { readSavEdit(); savEditSum(); }
     if (e.target.dataset && e.target.dataset.f === "name") {   // 新账户：边打名字边换图标（招行 → 招商银行的标志）
       const av = e.target.closest(".sav-row").querySelector(".sav-av");
-      if (av) av.outerHTML = accAvatar({ name: e.target.value });
+      if (av) av.outerHTML = accAvatar({ name: e.target.value, kind: e.target.closest(".sav-row").querySelector("[data-f=kind]").value });
     }
   });
   $("savAccounts").addEventListener("click", (e) => {

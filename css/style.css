@@ -1441,6 +1441,7 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
   --sav-net: var(--s-hf);
   --sav-debt: color-mix(in srgb, var(--text-2) 80%, var(--card));
   --sav-other: color-mix(in srgb, var(--text-3) 50%, var(--card));
+  --sav-recv: color-mix(in oklab, var(--s-net) 45%, var(--s-hf));   /* 应收（待报销、待还款）：配色里的蓝和绿调出来的青色，跟着配色变 */
   --sav-total: var(--text-2);
 }
 .sav-hero {
@@ -1574,10 +1575,6 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-grp-n { font-size: var(--fs-lg); font-weight: 600; }
 .sav-grp-c { font-size: var(--fs-sm); color: var(--text-2); }
 .sav-grp-sum { margin-left: auto; font-family: var(--font-num); font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.sav-grp-bar { display: flex; align-items: center; gap: 10px; margin: 9px 0 2px; }
-.sav-grp-bar span { flex: 1; height: 4px; border-radius: 99px; background: var(--fill); overflow: hidden; }
-.sav-grp-bar span i { display: block; height: 100%; border-radius: inherit; background: var(--gc); }
-.sav-grp-bar em { font-style: normal; font-size: var(--fs-sm); font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
 .sav-grp-list { list-style: none; margin: 6px 0 0; padding: 0; }
 .sav-grp .sav-acc { border-top: 0; }
 .sav-grp .sav-acc + .sav-acc::before { content: ""; display: block; height: 1px; margin-left: 46px; background: var(--line); }
