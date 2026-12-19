@@ -827,7 +827,10 @@ test("存款：分类、负债和应收；每月变化只写存下多少；资�
   assert.deepEqual((await blocks()).map((b) => b.id), ["savg-fixed", "savg-current", "savg-invest", "savg-other", "savg-debt"]);
   assert.match(await p.locator("#savg-current .sav-grp-head").innerText(), /活钱\s*2 个账户\s*¥99,550/);
   assert.equal(await p.locator("#savg-current .sav-grp-bar em").innerText(), "31%");
-  assert.match(await text(p, "savAccounts"), /招行卡 ¥55,000 较上月 \+¥7,000 DBS S\$8,100 ≈ ¥44,550 较上月 \+S\$500/);
+  assert.match(await text(p, "savAccounts"), /招行卡 ¥55,000 较上月 \+¥7,000 DBS S\$8,100 较上月 \+S\$500 ≈ ¥44,550/);
+  // 新元账户：折合人民币写在右边金额下面，「较上月」在左边
+  assert.equal(await p.locator(".sav-acc", { hasText: "DBS" }).locator(".sav-side").innerText(), "≈ ¥44,550");
+  assert.match(await p.locator(".sav-acc", { hasText: "DBS" }).locator(".sav-meta").innerText(), /^较上月 \+S\$500/);
   // 账户前面的小圆标：认得出的银行、证券用标志，认不出的用首字
   assert.equal(await p.locator("#savg-current .sav-av").first().getAttribute("data-icon"), "cmb", "招行卡认出是招商银行");
   assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#savg-fixed .sav-av"), "::before").content), '"定"', "认不出的用首字");

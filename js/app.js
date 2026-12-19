@@ -1734,21 +1734,23 @@
     groups.sort((a, b) => (a.key === "debt") - (b.key === "debt") || b.sum - a.sum);
     const row = ({ a, b }) => {
       const open = a.id === savOpen, ks = Object.keys(a.history).sort(), lastK = ks[ks.length - 1], prevK = ks[ks.length - 2], debt = a.kind === "debt";
-      // 左边小字：外币折合多少、利率、好久没记；右边小字：比上一次记录多了少了（欠款写多欠 / 还了）
-      // 放不下的整项不显示（不截半个词），所以要紧的放前面：好久没记、外币折合、利率
-      const meta = [lastK && lastK < cm ? `上次 ${ymLabel(lastK)}` : "", a.cur !== B ? `<span class="money">≈ ${money(b, B)}</span>` : "", a.rate > 0 ? `利率 ${+a.rate.toFixed(3)}%` : ""]
-        .filter(Boolean).map((x) => `<span>${x}</span>`).join("");
+      // 右边小字：比上一次记录多了少了（欠款写多欠 / 还了）；外币账户写折合主货币多少
+      // 左边小字：好久没记、（外币账户的）较上月、利率。放不下的整项不显示（不截半个词），所以要紧的放前面
       let chg = "";
       if (prevK) {
         const d = a.history[lastK] - a.history[prevK], when = monthsBetween(prevK, lastK) === 1 ? "较上月" : `较 ${ymLabel(prevK)}`;
         chg = !d ? `${when}没变` : debt ? `${when}${d < 0 ? "多欠" : "还了"} <span class="money">${money(Math.abs(d), a.cur)}</span>` : `${when} <span class="money">${signCur(d, a.cur)}</span>`;
         chg = `<span class="sav-chg" data-dir="${!d ? "flat" : d > 0 ? "up" : "down"}">${chg}</span>`;   // 欠款存的是负数：d > 0 是还了，也算往好的方向
       }
+      // 外币账户：右边金额下面写折合主货币多少，「较上月」挪到左边小字的第一项
+      const fx = a.cur !== B ? `<span class="sav-fxv">≈ <span class="money">${money(b, B)}</span></span>` : "";
+      const meta = [lastK && lastK < cm ? `上次 ${ymLabel(lastK)}` : "", fx ? chg : "", a.rate > 0 ? `利率 ${+a.rate.toFixed(3)}%` : ""]
+        .filter(Boolean).map((x) => `<span>${x}</span>`).join("");
       return `<li class="sav-acc${open ? " open" : ""}" data-id="${esc(a.id)}"><button type="button" class="sav-acc-row${meta ? "" : " nometa"}" aria-expanded="${open}">` +
         accAvatar(a) +
         `<span class="sav-an">${esc(a.name)}</span>${accTrend(a)}<b class="sav-amt money">${money(a.amount, a.cur)}</b>` +
         `<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>` +
-        `<span class="sav-l2"><span class="sav-meta">${meta}</span><span class="sav-side">${chg}</span></span></button>` +
+        `<span class="sav-l2"><span class="sav-meta">${meta}</span><span class="sav-side">${fx || chg}</span></span></button>` +
         (open ? savAccountDetail(a, cm, lastK) : "") + `</li>`;
     };
     // 桌面上分左右两列：按顺序放进当前矮的那一列（块头算 2.5 行），手机上按 order 排回原来的顺序
