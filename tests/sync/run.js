@@ -259,6 +259,43 @@ LAICAI_USERS = "Aaron, friend"
     assert.match((await people(B))[1], /^friend \| .*✓ 已核对/, "B 也跟着开启");
   });
 
+  // ─── 家庭存款：和收入一样，开着家庭共享就自动互通 ───
+  const famSav = (p) => p.evaluate(() => document.getElementById("savFamCard").hidden ? null
+    : [...document.querySelectorAll("#savFamPeople li")].map((li) => li.innerText.replace(/\s+/g, " ").trim()));
+  step("家庭存款：开着家庭共享，两边的存款自动互通、不用另外设置；按自己的主货币合计；服务器看不到余额；停止共享后看不到", async () => {
+    // A（aaron）记过 ¥88,888；朋友 C 没记存款
+    await reload(A); await A.click(".tabs-top [data-view=savings]");
+    let rows = await famSav(A);
+    assert.match(rows[0], /^A aaron（我） .*¥88,888$/);
+    assert.match(rows[1], /^F friend 对方还没记存款 —$/);
+    assert.match(await A.locator("#savFamSub").innerText(), /2 人存款合计 ¥88,888/);
+    await reload(C); await C.click(".tabs-top [data-view=savings]");
+    assert.equal(await C.locator("#savEmpty").isVisible(), true, "朋友自己还没记存款");
+    rows = await famSav(C);
+    assert.match(rows[0], /^F friend（我） 还没记存款 —$/);
+    assert.match(rows[1], /^A aaron .*¥88,888$/, "不用设置，朋友直接看到 A 的存款");
+    // 朋友记一笔，A 那边打开页面就有（和收入页一样：拿到过对方的数据以后，页面开着时不频繁去取）
+    await C.click("#savStart");
+    await C.fill('.sav-row[data-i="0"] [data-f=amount]', "1000");
+    await C.click("#savSave"); await settle(C);
+    assert.match((await famSav(C))[0], /^F friend（我） .*¥1,000$/);
+    await reload(A); await A.click(".tabs-top [data-view=savings]");
+    assert.match((await famSav(A))[1], /^F friend .*¥1,000$/);
+    assert.match(await A.locator("#savFamSub").innerText(), /2 人存款合计 ¥89,888/);
+    // 服务器上的共享记录里看不到余额
+    for (const row of sql("SELECT data FROM laicai_share")) assert.ok(!/88888|"amount"/.test(Buffer.from(row.data, "base64").toString("utf8")), "共享记录里有明文");
+    // A 的另一台设备 B 也看得到
+    await reload(B); await B.click(".tabs-top [data-view=savings]");
+    assert.match((await famSav(B))[1], /^F friend .*¥1,000$/);
+    // 朋友停止家庭共享：A 这边看不到朋友的存款了
+    await C.click(".tabs-top [data-view=income]"); await stop(C);
+    await reload(A); await A.click(".tabs-top [data-view=savings]");
+    assert.equal((await famSav(A)).length, 1);
+    assert.match(await A.locator("#savFamNote").innerText(), /对方还没打开家庭共享/);
+    await enable(C);
+    for (const p of [A, B]) await p.click(".tabs-top [data-view=income]");
+  });
+
   step("输错很多次也不锁：错的进不去，对的随时能进", async () => {
     D = await device("另一台");
     for (let i = 1; i <= 8; i++) assert.match(await login(D, "friend", `guess${i}xx`), /账号或密码不对/);

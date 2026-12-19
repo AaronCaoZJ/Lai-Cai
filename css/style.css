@@ -1253,6 +1253,8 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .pill-btn.on-dark { background: var(--hero-fill); color: var(--hero-text); }
 .pill-btn.on-dark:hover { background: var(--hero-fill-2); }
 .sav-view > .card { min-width: 0; }
+.sav-fam-card .card-sub { margin: 2px 0 10px; }
+.sav-fam-card .card-sub b { color: var(--text); font-weight: 600; }
 .sav-hero-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px 36px; align-items: center; margin-top: 14px; }
 /* 目标：放在深色主卡右边 */
 .sav-hero .sav-goal { background: var(--hero-tile); border: 1px solid var(--hero-line); border-radius: 20px; padding: 16px 18px; }

@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261220o">
+  <link rel="stylesheet" href="css/style.css?v=20261220q">
 </head>
 <body>
   <header class="topbar">
@@ -292,6 +292,13 @@
           <div class="sav-goal" id="savGoal" aria-label="存款目标"></div>
         </div>
       </section>
+      <!-- 家庭存款：和收入页的家庭合计一样，打开家庭共享以后两个人的存款自动互通（js/app.js 的 renderSavFamily）。自己还没记存款时挪到「添加第一个账户」下面 -->
+      <section class="card sav-fam-card" id="savFamCard" aria-labelledby="savFamTitle" hidden>
+        <div class="sav-card-head"><h2 id="savFamTitle">家庭存款</h2></div>
+        <p class="card-sub" id="savFamSub"></p>
+        <ul class="fam-people" id="savFamPeople"></ul>
+        <p class="fam-note" id="savFamNote" hidden></p>
+      </section>
       <section class="card sav-month-card" id="savMonthCard" aria-labelledby="savMonthTitle">
         <div class="sav-card-head"><h2 id="savMonthTitle">每月变化</h2><div class="segmented" id="savMv" role="radiogroup" aria-label="看走势图还是列表"><button type="button" role="radio" data-mv="chart">走势</button><button type="button" role="radio" data-mv="list">列表</button></div></div>
         <div class="sav-month-detail">
@@ -434,11 +441,11 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261220o"></script>
-  <script src="js/icons.js?v=20261220o"></script>
-  <script src="js/accicons.js?v=20261220o"></script>
-  <script src="js/sync.js?v=20261220o"></script>
-  <script src="js/market.js?v=20261220o"></script>
-  <script src="js/app.js?v=20261220o"></script>
+  <script src="js/salary.js?v=20261220q"></script>
+  <script src="js/icons.js?v=20261220q"></script>
+  <script src="js/accicons.js?v=20261220q"></script>
+  <script src="js/sync.js?v=20261220q"></script>
+  <script src="js/market.js?v=20261220q"></script>
+  <script src="js/app.js?v=20261220q"></script>
 </body>
 </html>

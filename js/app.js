@@ -1790,6 +1790,7 @@
     $("savEditCard").hidden = !savEdit;
     $("savEmpty").hidden = !!savEdit || !empty;
     $("savView").hidden = !!savEdit || empty;
+    renderSavFamily();
     if (savEdit || empty) return;
 
     const br = savBreak(), curs = new Set(S.accounts.map((a) => a.cur));
@@ -2269,6 +2270,39 @@
     });
     fxPage("savings");
   }
+  // ─── 家庭存款：和收入页的「家庭合计」一样，打开家庭共享以后两个人的存款自动互通 ─────────────
+  // 存款和当前档案放在同一份加密的共享记录里。家人的存款按这边的主货币和汇率折算，和自己的加起来
+  function savNetOf(S, base) {
+    let assets = 0, debt = 0;
+    if (S.accounts.length) for (const a of S.accounts) { const v = toCur(a.amount, a.cur, base); if (v < 0) debt -= v; else assets += v; }
+    else { const ks = Object.keys(S.history).sort(); if (ks.length) assets = toCur(S.history[ks[ks.length - 1]], "CNY", base); }   // 旧版只记了合计（人民币）
+    return { assets, debt, net: assets - debt };
+  }
+  const savHas = (S) => !!S && (S.accounts.length > 0 || Object.keys(S.history).length > 0);
+  function renderSavFamily() {
+    const card = $("savFamCard"), on = !!session && sharing() && !savEdit;
+    card.hidden = !on;
+    if (!on) return;
+    const S = store.savings, B = S.base;
+    // 自己还没记存款时，卡片放在「添加第一个账户」下面；记了就放在存款合计下面
+    const anchor = savHas(S) ? document.querySelector("#savView .sav-hero") : $("savEmpty");
+    if (anchor && card.previousElementSibling !== anchor) anchor.after(card);
+    const upd = (x) => (x ? `${dLabel(String(x).slice(0, 10))}更新` : "");
+    const fx = (T) => (T.base !== B || T.accounts.some((a) => a.cur !== B) ? `按 1 新元 = ¥${savFx().toFixed(2)} 折算` : "");
+    const row = (user, me, T, why) => (savHas(T) ? { user, me, net: savNetOf(T, B), meta: [upd(T.updated), me ? "" : fx(T)] } : { user, me, net: null, meta: [why] });
+    const rows = [row(session.user, true, S, "还没记存款")].concat(family.map((f) =>
+      f.error ? { user: f.user, net: null, meta: [f.error] } : row(f.user, false, f.savings, f.savings ? "对方还没记存款" : "对方的页面还是旧版本，等对方打开一次就好")));
+    const total = rows.reduce((t, r) => t + (r.net ? r.net.net : 0), 0);
+    setHTML($("savFamSub"), `${rows.length > 1 ? `${rows.length} 人` : "家庭"}存款合计 <b class="money">${money(total, B)}</b>`);
+    setHTML($("savFamPeople"), rows.map((r) => `<li><span class="fam-avatar" aria-hidden="true">${esc((r.user || "?").slice(0, 1).toUpperCase())}</span>` +
+      `<span class="fam-who"><span class="fam-name">${esc(r.user)}${r.me ? "（我）" : ""}</span><span class="fam-meta">${esc(r.meta.filter(Boolean).join(" · "))}</span></span>` +
+      `<span class="fam-v"><b class="money">${r.net ? money(r.net.net, B) : "—"}</b>` +
+      `<small>${r.net && r.net.debt > 0 ? `资产 <span class="money">${money(r.net.assets, B)}</span> · 负债 <span class="money">${money(r.net.debt, B)}</span>` : ""}</small></span></li>`).join(""));
+    const note = familyNote && !family.length ? familyNote : "";   // 对方还没打开家庭共享、没取到数据：和收入页一样写一句
+    $("savFamNote").hidden = !note;
+    setText($("savFamNote"), note);
+  }
+
   // 点开 / 收起一个账户：明细从 0 高长出来、对焦浮现，这一行同时浮起成卡片；收起反过来，放完再重画。
   // 开着一个又点另一个：先收起原来那个，再展开新的。收到一半又点：等收完，按最后一次点的来
   let savClosing = null;   // 正在收起的那个：{ id, next: 收完要展开哪个 }
@@ -3117,7 +3151,7 @@
       const check = M.err ? null : { year: M.year, net: checkOf(M, M.year) };
       const sending = peersKey(), to = {};
       for (const [u, pub] of Object.entries(peers)) {
-        const enc = await SYNC.encrypt(await SYNC.pairKey(s.pair, s.user, u, pub), { v: 2, user: s.user, profile, check });
+        const enc = await SYNC.encrypt(await SYNC.pairKey(s.pair, s.user, u, pub), { v: 2, user: s.user, profile, check, savings: store.savings });
         to[u] = { pub, d: enc.data, iv: enc.iv };
       }
       await SYNC.share(s, SYNC.packShare({ v: 2, user: s.user, pub: s.pair.pub, to }));
@@ -3159,7 +3193,8 @@
         if (!mine || mine.pub !== s.pair.pub) { list.push({ user: x.user, error: "等对方的页面拿到你的钥匙（对方打开一次页面就好）" }); continue; }
         try {
           const d = await SYNC.decrypt(await SYNC.pairKey(s.pair, s.user, x.user, r.pub), mine.d, mine.iv);
-          list.push({ user: x.user, profile: Object.assign({}, DEFAULTS, upgradeProfile(d.profile)), updated: x.updated, check: d.check || null });
+          list.push({ user: x.user, profile: Object.assign({}, DEFAULTS, upgradeProfile(d.profile)), updated: x.updated, check: d.check || null,
+            savings: d.savings ? cleanSavings(d.savings) : null });   // 对方的页面还是旧版本时没有这一项
         } catch (e) {
           list.push({ user: x.user, error: "解不开对方的数据，等对方打开一次页面" });
         }
@@ -3206,6 +3241,7 @@
     const on = sharing();
     $("familyHead").hidden = !on;
     $("mod-family").hidden = !on;
+    if (full) renderSavFamily();
     if (!on || !model) return;
     const t = now();
     const people = [{ user: session.user, name: state.name, M: model, me: true }]
@@ -3241,7 +3277,7 @@
   async function enableShare(silent) {
     const s = session;
     if (!s) return;
-    if (!silent && !confirm("和家人共享收入？\n\n名单里的另一个账号能看到你当前档案的全部设置（月薪、发放规则等），你也能看到对方的，看板上显示两人的合计。\n数据加密后才上传，服务器看不到。你登录的所有设备都会一起开启。")) return;
+    if (!silent && !confirm("和家人共享收入？\n\n名单里的另一个账号能看到你当前档案的全部设置（月薪、发放规则等）和你的存款（各账户的余额和记录），你也能看到对方的；收入页和存款页显示两人的合计。\n数据加密后才上传，服务器看不到。你登录的所有设备都会一起开启。")) return;
     const turnOn = async () => { if (!s.pair) s.pair = await SYNC.newPair(); s.share = true; saveSession(); };
     await turnOn();
     resetFamily();
