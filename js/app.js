@@ -2686,7 +2686,7 @@
       `<label class="wide"><span data-n="amtk">${ymLabel(cm)}的余额</span><span class="sav-in"><span data-n="sign">${CUR[B].sign}</span>` +
       `<input type="number" inputmode="decimal" step="any" data-n="amount" placeholder="余额"></span></label>` +
       `<p class="sav-new-err" data-n="err" role="alert" hidden></p>` +
-      `<div class="sav-set-actions"><button type="button" class="link-btn" data-n="cancel">取消</button><button type="submit" class="pill-btn sm">添加</button></div></div>`;
+      `<div class="sav-set-actions end"><button type="button" class="link-btn" data-n="cancel">取消</button><button type="submit" class="pill-btn sm">添加</button></div></div>`;
     delete f.dataset.icon;                       // 没选图标就按名字、类型猜
     f.style.setProperty("--gc", savGroup("current").color);
     f.hidden = false;

@@ -1277,6 +1277,9 @@ test("存款：账户卡片上直接「添加账户」，不用进更新余额�
   assert.equal(await p.locator("#savNewForm").isVisible(), true);
   assert.equal(await p.locator("#savEditCard").isVisible(), false, "不打开更新余额");
   assert.equal(await p.evaluate(() => document.activeElement.dataset.n), "name", "直接从名字开始填");
+  // 「取消」挨着「添加」放在右边（和「更新余额」的取消、保存一样），不是一个在最左一个在最右
+  const btns = await p.evaluate(() => { const f = document.getElementById("savNewForm").getBoundingClientRect(), c = document.querySelector("#savNewForm [data-n=cancel]").getBoundingClientRect(), a = document.querySelector("#savNewForm [type=submit]").getBoundingClientRect(); return { gap: Math.round(a.left - c.right), right: Math.round(f.right - a.right), cy: Math.round(c.top + c.height / 2 - a.top - a.height / 2) }; });
+  assert.ok(btns.gap > 0 && btns.gap <= 24 && btns.right <= 24 && Math.abs(btns.cy) <= 1, `取消和添加挨着、靠右：${JSON.stringify(btns)}`);
   await p.click("#savNewForm button[type=submit]");
   assert.match(await p.locator("#savNewForm [data-n=err]").innerText(), /名字/);
   await p.fill("#savNewForm [data-n=name]", "Trust Bank");

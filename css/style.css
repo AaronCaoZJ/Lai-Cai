@@ -1554,6 +1554,7 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-set-body input[type="text"], .sav-set-body select { font: inherit; font-size: var(--t-body); color: var(--text); background: var(--fill); border: 1px solid transparent; border-radius: 10px; padding: 7px 10px; min-width: 0; }
 .sav-set-body .sav-in { border-radius: 10px; padding: 0 10px; }
 .sav-set-actions { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.sav-set-actions.end { justify-content: flex-end; gap: 14px; }   /* 添加账户：「取消」挨着「添加」放在右边，和「更新余额」的取消、保存一样 */
 .sav-set-ico { grid-column: 1 / -1; display: grid; gap: 4px; font-size: var(--t-small); color: var(--text-2); }
 .sav-ico-cur { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; border: 0; border-radius: 12px; background: var(--fill); padding: 4px 12px 4px 5px; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
 .sav-ico-cur .sav-av, .sav-ico-opt .sav-av { grid-area: auto; }
