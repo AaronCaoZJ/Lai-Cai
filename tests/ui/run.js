@@ -1370,12 +1370,70 @@ test("排版：收入、市场、存款三个页面切换时顶栏一样高，�
   }
 });
 
-test("排版：样式表里没有写死的字号，都用 --fs-* 这几档", async () => {
+test("排版：样式表里的字号都用按用途起名的 --t-* 档（不写尺寸、不写 em），字重只有 400 / 500 / 600", async () => {
   const css = fs.readFileSync(path.join(ROOT, "css/style.css"), "utf8");
   const root = css.slice(0, css.indexOf("}", css.indexOf(":root")));
   const rest = css.replace(root, "");
-  const bad = [...rest.matchAll(/font-size:\s*([^;}]+)/g)].map((m) => m[1].trim()).filter((v) => !/^var\(--fs-[\w-]+\)$|^[\d.]+em$|^0$|^inherit$/.test(v));
-  assert.deepEqual(bad, [], "这些字号没有用 --fs-* 档位");
+  const bad = [...rest.matchAll(/font-size:\s*([^;}]+)/g)].map((m) => m[1].trim()).filter((v) => !/^var\(--t-[\w-]+\)$|^0$|^inherit$/.test(v));
+  assert.deepEqual(bad, [], "这些字号没有用 --t-* 档");
+  const used = new Set([...rest.matchAll(/var\(--t-([\w-]+)\)/g)].map((m) => m[1]));
+  for (const t of used) assert.match(root, new RegExp(`--t-${t}:`), `--t-${t} 在 :root 里有定义`);
+  const weights = [...css.matchAll(/font-weight:\s*([^;}]+)/g)].map((m) => m[1].trim()).filter((v) => !/^(400|500|600|inherit)$/.test(v));
+  assert.deepEqual(weights, [], "字重只用 400 / 500 / 600");
+});
+
+test("排版：三个页面（电脑和手机）显示出来的字号、字重都在规范里；同一种用途各页一样；数据类的数字是同一种数字字体、等宽", async () => {
+  const savings = { base: "CNY", kv: 3, updated: "2026-12-10T10:00:00", goal: { amount: 500000, date: "2027-12" }, plan: 8000, accounts: [
+    { id: "a1", name: "招商银行", kind: "current", cur: "CNY", amount: 52000, history: { "2026-11-02": 48000, "2026-12-10": 52000 } },
+    { id: "a2", name: "DBS", kind: "current", cur: "SGD", amount: 8000, history: { "2026-11-02": 7600, "2026-12-10": 8000 } },
+    { id: "a3", name: "信用卡", kind: "debt", cur: "CNY", amount: -3500, history: { "2026-12-10": -3500 } }] };
+  for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    const roles = {};
+    for (const view of ["income", "market", "savings"]) {
+      const p = await open({ vp, savings, hash: `#${view}`, now: "2026-12-19T15:05:39", prefs: { modules: { flow: true, years: true, details: true } },
+        profiles: [{ id: "a", name: "测试", entry: "2025-03", stock: 120000 }] });
+      if (view === "market") await p.waitForSelector(".mk-value b");
+      if (view === "income") await p.click("#details > summary");
+      if (view === "savings") await p.click(".sav-acc[data-id=a1] .sav-acc-row");
+      const r = await p.evaluate(() => {
+        const px = (v) => { const i = document.createElement("i"); i.style.fontSize = v; document.body.append(i); const n = parseFloat(getComputedStyle(i).fontSize); i.remove(); return n; };
+        const allowed = new Set(["hero", "big", "num", "num-2", "headline", "title", "strong", "body", "small", "tiny", "badge"].map((t) => px(`var(--t-${t})`)));
+        const cur = px("var(--t-cur)") / px("1em");   // 货币符号：数字的几倍
+        const bad = [], weights = new Set(), numBad = [];
+        const where = (el) => `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}.${[...el.classList].join(".")}「${el.textContent.trim().slice(0, 10)}」`;
+        for (const el of document.querySelectorAll("body *")) {
+          if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+          if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || !el.getClientRects().length) continue;
+          const cs = getComputedStyle(el), fs = parseFloat(cs.fontSize);
+          if (!fs) continue;
+          const pfs = parseFloat(getComputedStyle(el.parentElement).fontSize);
+          if (!allowed.has(fs) && Math.abs(fs - pfs * cur) > 0.05) bad.push(`${where(el)} ${fs}px`);
+          weights.add(cs.fontWeight);
+        }
+        for (const el of document.querySelectorAll(".money, b, table.data td, .flow-list .v, .flow-list .p, svg text, input[type=number]")) {
+          if (!el.checkVisibility() || !el.getClientRects().length) continue;
+          if (!/^ui-rounded/.test(getComputedStyle(el).fontFamily)) numBad.push(where(el));
+        }
+        const st = (sel) => { const el = document.querySelector(sel); if (!el || !el.checkVisibility()) return null; const cs = getComputedStyle(el); return [cs.fontSize, cs.fontWeight, cs.color].join(" "); };
+        return { bad, weights: [...weights].sort(), numBad: numBad.slice(0, 8), tab: getComputedStyle(document.body).fontVariantNumeric,
+          heroLabel: st("#heroLabel") || st(".mk-hero-label") || st("#savWhen"), heroNum: st("#odometer .odo-strip span") || st("#savTotal"),
+          cardTitle: [...new Set([...document.querySelectorAll(".page:not([hidden]) .card h2")].filter((h) => h.checkVisibility()).map((h) => { const cs = getComputedStyle(h); return `${cs.fontSize} ${cs.fontWeight}`; }))] };
+      });
+      assert.deepEqual(r.bad, [], `${vp.width} ${view} 不在规范里的字号`);
+      assert.deepEqual(r.weights, ["400", "500", "600"], `${vp.width} ${view} 字重`);
+      assert.deepEqual(r.numBad, [], `${vp.width} ${view} 这些数字没用数字字体`);
+      assert.equal(r.tab, "tabular-nums", "数字等宽");
+      assert.equal(r.cardTitle.length, 1, `${vp.width} ${view} 卡片标题只有一种：${r.cardTitle}`);
+      roles[view] = r;
+      noErrors(p); await close(p);
+    }
+    // 同一种用途各页一样：总览卡片的标签、卡片标题；有主数字的总览（收入、存款）主数字一样大
+    assert.equal(roles.market.heroLabel, roles.income.heroLabel, `${vp.width} 市场和收入的总览标签`);
+    assert.equal(roles.savings.heroLabel, roles.income.heroLabel, `${vp.width} 存款和收入的总览标签`);
+    assert.equal(roles.savings.heroNum.split(" ")[0], roles.income.heroNum.split(" ")[0], `${vp.width} 存款合计和今日已赚一样大`);
+    assert.deepEqual(roles.market.cardTitle, roles.income.cardTitle);
+    assert.deepEqual(roles.savings.cardTitle, roles.income.cardTitle);
+  }
 });
 
 test("排版：手机上设置的名字、「A · B」短句、标签都一行写完，没有被省略号截断", async () => {
