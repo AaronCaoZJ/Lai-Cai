@@ -1461,9 +1461,12 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-empty { display: grid; justify-items: start; gap: 10px; }
 .sav-empty h2 { margin: 0; }
 .sav-edit-card h2 { margin: 0 0 12px; }
+.sav-edit-card { width: 100%; max-width: 820px; justify-self: center; margin: 0 auto; }
+.sav-in input::-webkit-outer-spin-button, .sav-in input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.sav-in input[type="number"] { -moz-appearance: textfield; }
 .sav-add-acc {
-  width: 100%; border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: none;
-  color: var(--accent); font: inherit; font-size: var(--fs-md); font-weight: 500; padding: 8px; cursor: pointer;
+  justify-self: start; border: 0; border-radius: 10px; background: none; color: var(--accent); font: inherit; font-size: var(--fs-md); font-weight: 600;
+  padding: 8px 10px; margin: 2px 0 0 -10px; cursor: pointer;
 }
 .sav-add-acc:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .sav-empty p { margin: 0 0 8px; color: var(--text-2); font-size: var(--fs-md); max-width: 46em; }
@@ -1551,27 +1554,26 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-accounts { margin: 14px 0 0; display: flex; flex-direction: column; gap: 12px; }
 .sav-gcol { display: contents; }
 @media (min-width: 900px) {
-  .sav-accounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
-  .sav-gcol { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .sav-accounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 40px; align-items: start; }
+  .sav-gcol { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 }
-.sav-grp {
-  --gt: color-mix(in srgb, var(--gc) 9%, var(--card));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gc) 20%, var(--card)) 0, var(--gt) 96px) var(--gt);
-  border: 1px solid color-mix(in srgb, var(--gc) 30%, transparent); border-radius: 18px; padding: 14px 16px 4px; scroll-margin: 90px;
-}
+.sav-accounts { gap: 22px; }
+.sav-grp { padding: 2px 0 0; scroll-margin: 90px; border-radius: 14px; }
 .sav-grp.flash { animation: sav-flash 1.4s var(--ease); }
 @keyframes sav-flash { 0%, 35% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--gc) 45%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
 .sav-grp-head { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.sav-grp-head > i { width: 12px; height: 12px; border-radius: 4px; background: var(--gc); flex: none; }
+.sav-grp-head > i { width: 8px; height: 8px; border-radius: 50%; background: var(--gc); flex: none; }
 .sav-grp-n { font-size: var(--fs-lg); font-weight: 600; }
 .sav-grp-c { font-size: var(--fs-sm); color: var(--text-2); }
 .sav-grp-sum { margin-left: auto; font-family: var(--font-num); font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .sav-grp-bar { display: flex; align-items: center; gap: 10px; margin: 9px 0 2px; }
-.sav-grp-bar span { flex: 1; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--gc) 20%, transparent); overflow: hidden; }
+.sav-grp-bar span { flex: 1; height: 4px; border-radius: 99px; background: var(--fill); overflow: hidden; }
 .sav-grp-bar span i { display: block; height: 100%; border-radius: inherit; background: var(--gc); }
-.sav-grp-bar em { font-style: normal; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
-.sav-grp-list { list-style: none; margin: 8px 0 0; padding: 0; }
-.sav-grp .sav-acc { border-top-color: color-mix(in srgb, var(--gc) 22%, transparent); }
+.sav-grp-bar em { font-style: normal; font-size: var(--fs-sm); font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+.sav-grp-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.sav-grp .sav-acc { border-top: 0; }
+.sav-grp .sav-acc + .sav-acc::before { content: ""; display: block; height: 1px; margin-left: 46px; background: var(--line); }
+.sav-grp .sav-acc.open::before, .sav-grp .sav-acc.open + .sav-acc::before { background: transparent; }
 body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-grp-sum { filter: blur(8px); }
 .sav-cta { display: none; }
 .sav-sub { font-size: var(--fs-md); color: var(--text-2); margin: -2px 0 8px; }
@@ -1580,34 +1582,40 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-acc { border-top: 1px solid var(--line); }
 .sav-acc-row {
   width: 100%; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left;
-  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 16px; grid-template-areas: "i n a c" "i l l c"; column-gap: 10px; row-gap: 3px; align-items: baseline;
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) 60px minmax(7.5em, auto) 16px; grid-template-areas: "i n t a c" "i l t s c"; grid-template-rows: auto calc(var(--fs-sm) * 1.35); column-gap: 12px; row-gap: 3px; align-items: baseline;
   padding: 11px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 12px; transition: background 0.15s;
 }
 .sav-acc-row.nometa .sav-an { grid-row: 1 / 3; align-self: center; }   /* 左边没有小字：名字上下居中 */
-.sav-acc.open {
-  margin: 6px -8px 8px; background: var(--raise); border-radius: 14px; border-top-color: transparent;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gc) 22%, transparent), 0 12px 28px -18px color-mix(in srgb, var(--gc) 70%, transparent);
-}
+.sav-acc.open { margin: 6px -8px 8px; background: var(--tile); border-radius: 16px; border-top-color: transparent; animation: sav-open 0.22s var(--ease); }
+@keyframes sav-open { from { opacity: 0.4; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .sav-acc.open { animation: none; } }
 .sav-acc.open + .sav-acc { border-top-color: transparent; }
 .sav-acc.open .sav-acc-row { width: 100%; margin: 0; border-radius: 14px 14px 0 0; }
-.sav-acc.open .sav-acc-row:hover { background: color-mix(in srgb, var(--gc) 6%, transparent); }
-.sav-acc-row:hover { background: color-mix(in srgb, var(--gc, var(--accent)) 8%, transparent); }
-.sav-acc-row:active { background: color-mix(in srgb, var(--gc, var(--accent)) 14%, transparent); }
+.sav-acc.open .sav-acc-row:hover { background: transparent; }
+.sav-acc-row:hover { background: var(--tile); }
+.sav-acc-row:active { background: var(--fill); }
 .sav-av {
-  grid-area: i; align-self: center; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center;
-  background: var(--gc, var(--accent)); color: #fff; font-size: var(--fs-lg); font-weight: 600; line-height: 1;
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+  grid-area: i; align-self: center; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--gc, var(--accent)) 15%, transparent); color: var(--gc, var(--accent)); font-size: var(--fs-lg); font-weight: 600; line-height: 1;
 }
 .sav-av::before { content: attr(data-ch); }   /* 首字只是图标，不算进文字 */
 .sav-an { grid-area: n; font-size: var(--fs-lg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sav-amt { grid-area: a; justify-self: end; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sav-l2 { grid-area: l; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--fs-sm); line-height: 1.35; color: var(--text-3); }
+.sav-l2 { display: contents; font-size: var(--fs-sm); line-height: 1.35; color: var(--text-3); }
+.sav-l2 > .sav-meta { grid-area: l; }
+.sav-l2 > .sav-side { grid-area: s; justify-self: end; }
+.sav-meta, .sav-side { font-size: var(--fs-sm); line-height: 1.35; color: var(--text-3); }
+/* 近几个月的小走势：分类颜色，最后一点是个小圆点 */
+.sav-trend { grid-area: t; align-self: center; width: 60px; height: 22px; overflow: visible; }
+.sav-trend path { fill: none; stroke: var(--gc, var(--accent)); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.sav-trend circle { fill: var(--gc, var(--accent)); }
 /* 左边小字一行：放不下的项整项挤到第二行，被藏起来 */
 .sav-meta { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; height: 1.35em; overflow: hidden; }
 .sav-meta > span { white-space: nowrap; }
 .sav-meta > span + span::before { content: "·"; display: inline-block; width: 1.1em; text-align: center; }
 .sav-side { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sav-chg[data-dir="up"] .money, .sav-chg[data-dir="down"] .money { color: var(--text-2); font-weight: 600; }
+.sav-chg[data-dir="up"] .money { color: var(--good); font-weight: 600; }
+.sav-chg[data-dir="down"] .money { color: var(--danger); font-weight: 600; }
 .sav-acc-row .chev { grid-area: c; align-self: center; width: 16px; height: 16px; color: var(--text-3); transition: transform 0.2s var(--ease); }
 .sav-acc.open .sav-acc-row .chev { transform: rotate(180deg); }
 .sav-detail { border-top: 1px solid var(--line); padding: 12px 8px 12px; margin: 0; display: grid; gap: 10px; }
@@ -1617,15 +1625,26 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-detail .sav-hist td:last-child { width: 28px; text-align: right; }
 .sav-detail .sav-hist tr > :first-child { padding-left: 0; }   /* 表格左右和上面的头像、箭头对齐 */
 .sav-detail .sav-hist tr > :last-child { padding-right: 0; }
-.sav-d-now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: var(--fs-md); color: var(--text-2); }
-.sav-d-now .sav-in { width: 11em; }
-.sav-spark { width: 100%; height: 44px; }
-.sav-spark polyline { fill: none; stroke: var(--s-hf); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.sav-d-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; font-size: var(--fs-md); color: var(--text-2); }
+.sav-d-now b { color: var(--text); font-weight: 600; }
+.sav-spark { width: 100%; height: 48px; }
+.sav-spark .ln { fill: none; stroke: var(--gc, var(--s-hf)); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.sav-spark .ar { fill: color-mix(in srgb, var(--gc, var(--s-hf)) 12%, transparent); }
+.sav-d-k { flex-basis: 100%; font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; }
+.sav-set { border-top: 1px solid var(--line); padding-top: 10px; }
+.sav-set > summary { font-size: var(--fs-md); color: var(--text-2); font-weight: 600; padding: 2px 0; }
+.sav-set > summary::after { content: "›"; display: inline-block; margin-left: 6px; color: var(--text-3); transition: transform 0.2s var(--ease); }
+.sav-set[open] > summary::after { transform: rotate(90deg); }
+.sav-set-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 10px; }
+.sav-set-body > label { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--text-2); min-width: 0; }
+.sav-set-body input[type="text"], .sav-set-body select { font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--fill); border: 1px solid transparent; border-radius: 10px; padding: 7px 10px; min-width: 0; }
+.sav-set-body .sav-in { border-radius: 10px; padding: 0 10px; }
+.sav-set-actions { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .sav-detail .sav-hist { margin: 0; }
 .sav-detail .sav-hist th, .sav-detail .sav-hist td { white-space: nowrap; }
 .sav-detail .sav-add { margin: 0; }
 .sav-detail .sav-add .sav-in { width: 10em; }
-.sav-acc-del { margin-left: auto; font-size: var(--fs-md); }
+.sav-set-actions .link-btn { font-size: var(--fs-md); }
 .pill-btn.sm { font-size: var(--fs-md); padding: 5px 14px; }
 
 .sav-hist { margin-top: 8px; }
@@ -1635,7 +1654,34 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-add input[type="month"], .sav-goal-edit input[type="month"] { font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--fill); border: 1px solid transparent; border-radius: 8px; padding: 4px 8px; }
 .sav-edit { display: grid; gap: 10px; }
 .sav-rows { display: grid; gap: 8px; }
-.sav-row { display: grid; grid-template-columns: minmax(0, 1.3fr) auto auto minmax(0, 1.2fr) minmax(0, 0.8fr) auto; gap: 8px; align-items: center; }
+.sav-ed-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px 20px; padding-bottom: 4px; }
+.sav-ed-hint { margin: 3px 0 0; font-size: var(--fs-sm); color: var(--text-3); max-width: 34em; }
+.sav-ed-total { display: grid; justify-items: end; gap: 1px; }
+.sav-ed-total span { font-size: var(--fs-sm); color: var(--text-2); }
+.sav-ed-total b { font-family: var(--font-num); font-size: var(--fs-num-m); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.sav-ed-total em { font-style: normal; font-size: var(--fs-sm); color: var(--text-2); }
+.sav-ed-total em b { font-size: inherit; font-family: inherit; letter-spacing: 0; color: var(--text); }
+.sav-ed-grp h3 { display: flex; align-items: center; gap: 8px; margin: 14px 0 2px; font-size: var(--fs-md); font-weight: 600; color: var(--text-2); }
+.sav-ed-grp h3 i { width: 8px; height: 8px; border-radius: 50%; background: var(--gc); }
+.sav-ed-grp .sav-row + .sav-row::before { content: ""; position: absolute; top: 0; left: 48px; right: 0; height: 1px; background: var(--line); }
+.sav-row { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(9em, 15em); gap: 12px; align-items: center; padding: 10px 0; }
+.sav-row .sav-av { grid-area: auto; }
+.sav-ed-n { min-width: 0; display: grid; gap: 1px; }
+.sav-ed-n b { font-size: var(--fs-lg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sav-ed-n small { font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.sav-in.big { height: 42px; border-radius: 12px; padding: 0 12px; }
+.sav-in.big input { font-size: var(--fs-xl); font-weight: 600; }
+.sav-row.changed .sav-in.big { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.sav-row.changed .sav-ed-n small::after { content: " · 改了"; color: var(--accent); }
+/* 新加的账户：名字、类型、货币、余额、年利率一行填完 */
+.sav-row.new { grid-template-columns: 36px minmax(0, 1.4fr) auto auto minmax(8em, 1fr) 6.5em 28px; }
+.sav-row.new .sav-in.rate { height: 42px; border-radius: 12px; }
+.sav-ed-goal { margin-top: 6px; background: var(--tile); border-radius: var(--radius-sm); padding: 2px 14px; }
+.sav-ed-goal h3 { margin: 10px 0 2px; font-size: var(--fs-md); font-weight: 600; color: var(--text-2); }
+.sav-ed-goal > label { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; font-size: var(--fs-md); color: var(--text); }
+.sav-ed-goal > label + label { border-top: 1px solid var(--line); }
+.sav-ed-goal .sav-in, .sav-ed-goal select, .sav-ed-goal input[type="month"] { width: 13em; max-width: 60%; }
+.sav-ed-goal select, .sav-ed-goal input[type="month"] { font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--fill); border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; }
 .sav-row input[type="text"], .sav-row select {
   font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--fill); border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; min-width: 0;
 }
@@ -1664,14 +1710,21 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
   .sav-hero-body { grid-template-columns: 1fr; }
   .sav-hero { padding: 20px 20px; border-radius: 26px; }
   .sav-goal-edit { grid-template-columns: 1fr; }
-  .sav-row { grid-template-columns: minmax(0, 1fr) 7em 4.8em 28px; grid-template-areas: "name kind cur del" "amt amt rate rate"; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-  .sav-row [data-f="cur"] { grid-area: cur; }
-  .sav-row [data-f="name"] { grid-area: name; }
-  .sav-row [data-f="kind"] { grid-area: kind; }
-  .sav-row .sav-del { grid-area: del; }
-  .sav-row .sav-in:nth-of-type(1) { grid-area: amt; }
-  .sav-row .sav-in:nth-of-type(2) { grid-area: rate; }
-  .sav-grp { padding: 12px 14px 2px; }
+  .sav-row { grid-template-columns: 36px minmax(0, 1fr) minmax(7.5em, 44%); gap: 10px; }
+  .sav-row.new { grid-template-columns: 36px minmax(0, 1fr) 6.2em 4.8em 28px; grid-template-areas: "i name kind cur del" ". amt amt rate rate"; row-gap: 8px; }
+  .sav-row.new .sav-av { grid-area: i; }
+  .sav-row.new [data-f="name"] { grid-area: name; }
+  .sav-row.new [data-f="kind"] { grid-area: kind; }
+  .sav-row.new [data-f="cur"] { grid-area: cur; }
+  .sav-row.new .sav-del { grid-area: del; }
+  .sav-row.new .sav-in.big { grid-area: amt; }
+  .sav-row.new .sav-in.rate { grid-area: rate; }
+  /* 手机上第二行「较上月」占走势和金额两列，不跟名字抢宽度；小走势只在第一行 */
+  .sav-acc-row { grid-template-columns: 36px minmax(0, 1fr) 34px auto 14px; grid-template-areas: "i n t a c" "i l s s c"; column-gap: 8px; }
+  .sav-trend { width: 34px; height: 16px; }
+  .sav-ed-total { justify-items: start; grid-template-columns: auto auto; align-items: baseline; column-gap: 8px; }
+  .sav-ed-total span { grid-column: 1 / -1; }
+  .sav-set-body { grid-template-columns: 1fr 1fr; }
   .sav-detail { padding: 12px 8px; }
   .sav-detail .sav-hist th, .sav-detail .sav-hist td { padding: 8px 4px; }
   .sav-d-now .sav-in, .sav-detail .sav-add .sav-in { width: 100%; }

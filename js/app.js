@@ -1526,6 +1526,7 @@
   // 所以「每月存下多少」只看存取，不受汇率涨跌影响。利息按各账户填的年利率估；目标填了就算还差多少、按最近的速度哪个月能到。
   let savEdit = null;              // 「更新余额」的草稿
   let savOpen = null;              // 展开明细的账户 id
+  let savSetOpen = null;           // 展开了「账户设置」的账户 id（重画后保持展开）
   const CUR = { CNY: { sign: "¥", name: "人民币" }, SGD: { sign: "S$", name: "新元" } };
   const savFx = () => fxRate({});  // 1 新元 = ? 元（每日汇率，和档案里手填的无关）
   const toCur = (v, from, to) => (from === to ? v : from === "SGD" ? v * savFx() : v / savFx());
@@ -1722,12 +1723,12 @@
       if (prevK) {
         const d = a.history[lastK] - a.history[prevK], when = monthsBetween(prevK, lastK) === 1 ? "较上月" : `较 ${ymLabel(prevK)}`;
         chg = !d ? `${when}没变` : debt ? `${when}${d < 0 ? "多欠" : "还了"} <span class="money">${money(Math.abs(d), a.cur)}</span>` : `${when} <span class="money">${signCur(d, a.cur)}</span>`;
-        chg = `<span class="sav-chg" data-dir="${!d ? "flat" : (d > 0) !== debt ? "up" : "down"}">${chg}</span>`;
+        chg = `<span class="sav-chg" data-dir="${!d ? "flat" : d > 0 ? "up" : "down"}">${chg}</span>`;   // 欠款存的是负数：d > 0 是还了，也算往好的方向
       }
       const ch = Array.from(a.name.trim())[0] || "账";
       return `<li class="sav-acc${open ? " open" : ""}" data-id="${esc(a.id)}"><button type="button" class="sav-acc-row${meta ? "" : " nometa"}" aria-expanded="${open}">` +
         `<span class="sav-av" data-ch="${esc(/[a-z]/i.test(ch) ? ch.toUpperCase() : ch)}" aria-hidden="true"></span>` +
-        `<span class="sav-an">${esc(a.name)}</span><b class="sav-amt money">${money(a.amount, a.cur)}</b>` +
+        `<span class="sav-an">${esc(a.name)}</span>${accTrend(a)}<b class="sav-amt money">${money(a.amount, a.cur)}</b>` +
         `<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>` +
         `<span class="sav-l2"><span class="sav-meta">${meta}</span><span class="sav-side">${chg}</span></span></button>` +
         (open ? savAccountDetail(a, cm, lastK) : "") + `</li>`;
@@ -1902,6 +1903,15 @@
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="资产组成：${esc(nodes.map((x) => `${x.name} ${money(x.v, B)} ${pctOf(x.v, A)}`).join("，"))}">${links}${rects}${labels}${hits}</svg>`;
   }
 
+  // 账户一行右边的小走势：最近 6 次记录，分类颜色；记录不到 2 次就空着（占位，各行对齐）
+  function accTrend(a) {
+    const ks = Object.keys(a.history).sort().slice(-6);
+    if (ks.length < 2) return `<span class="sav-trend" aria-hidden="true"></span>`;
+    const vs = ks.map((k) => (a.kind === "debt" ? -Math.abs(a.history[k]) : a.history[k])), lo = Math.min(...vs), hi = Math.max(...vs);
+    const X = (i) => 3 + (i / (vs.length - 1)) * 54, Y = (v) => 19 - (hi > lo ? (v - lo) / (hi - lo) : 0.5) * 16;
+    const d = vs.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join("");
+    return `<svg class="sav-trend" viewBox="0 0 60 22" aria-hidden="true"><path d="${d}"/><circle cx="${X(vs.length - 1).toFixed(1)}" cy="${Y(vs[vs.length - 1]).toFixed(1)}" r="2.2"/></svg>`;
+  }
   // 补记默认填的月份：从上个月往前数，第一个没记的月份
   function missingMonth(a, cm) {
     const prev = (k) => { const [y, m] = k.split("-").map(Number); return m > 1 ? `${y}-${pad(m - 1)}` : `${y - 1}-12`; };
@@ -1909,7 +1919,8 @@
     for (let i = 0; i < 36 && k in a.history; i++) k = prev(k);
     return k;
   }
-  // 一个账户的明细：这个月的余额、补记以前的月份、每次的记录（可删）、迷你走势
+  // 一个账户的明细：走势、每次的记录（可删）、补记以前的月份、账户设置（名字、类型、货币、利率、删除）。
+  // 这个月的余额不在这里单独记，统一在「更新余额」里记：这里的按钮打开它并停在这个账户
   function savAccountDetail(a, cm, last) {
     const sign = CUR[a.cur].sign, hs = Object.keys(a.history).sort(), debt = a.kind === "debt";
     const rows = [...hs].reverse().map((k, i, arr) => {
@@ -1919,18 +1930,26 @@
     }).join("");
     let spark = "";
     if (hs.length >= 2) {
-      const vs = hs.map((k) => a.history[k]), lo = Math.min(...vs), hi = Math.max(...vs), W = 240, H = 44;
-      const pts = vs.map((v, i) => `${(4 + i / (vs.length - 1) * (W - 8)).toFixed(1)},${(H - 6 - (hi > lo ? (v - lo) / (hi - lo) : 0.5) * (H - 12)).toFixed(1)}`).join(" ");
-      spark = `<svg class="sav-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
+      const vs = hs.map((k) => a.history[k]), lo = Math.min(...vs), hi = Math.max(...vs), W = 240, H = 48;
+      const pts = vs.map((v, i) => [4 + i / (vs.length - 1) * (W - 8), H - 6 - (hi > lo ? (v - lo) / (hi - lo) : 0.5) * (H - 14)]);
+      const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
+      spark = `<svg class="sav-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="${line}L${W - 4},${H}L4,${H}Z"/><path class="ln" d="${line}"/></svg>`;
     }
+    const opts = (list, v) => Object.entries(list).map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${n}</option>`).join("");
     return `<div class="sav-detail">` +
-      `<div class="sav-d-now"><span>${last === cm ? `本月${debt ? "欠款" : "余额"}` : `本月还没记（上次 ${last ? ymLabel(last) : "—"}）`}</span>` +
-      `<label class="sav-in"><span>${sign}</span><input type="number" inputmode="decimal" step="any" data-acc-now value="${debt ? Math.abs(a.amount) : a.amount}" aria-label="${esc(a.name)}本月${debt ? "欠款" : "余额"}"></label>` +
-      `<button type="button" class="pill-btn sm" data-acc-save>记下</button></div>` + spark +
-      `<table class="data sav-hist"><thead><tr><th>月份</th><th class="num">余额</th><th class="num">比上次</th><th></th></tr></thead><tbody>${rows}</tbody></table>` +
-      `<div class="sav-add"><input type="month" data-acc-month max="${cm}" value="${missingMonth(a, cm)}" aria-label="补记的月份"><label class="sav-in"><span>${sign}</span>` +
+      `<div class="sav-d-now"><span>${last === cm ? `${ymLabel(cm)}已记 · <b class="money">${money(debt ? Math.abs(a.amount) : a.amount, a.cur)}</b>` : `${ymLabel(cm)}还没记 · 上次 ${last ? ymLabel(last) : "—"}`}</span>` +
+      `<button type="button" class="pill-btn sm" data-acc-update>更新余额</button></div>` + spark +
+      `<table class="data sav-hist"><thead><tr><th>月份</th><th class="num">${debt ? "欠款" : "余额"}</th><th class="num">比上次</th><th></th></tr></thead><tbody>${rows}</tbody></table>` +
+      `<div class="sav-add"><span class="sav-d-k">补记以前的月份</span><input type="month" data-acc-month max="${cm}" value="${missingMonth(a, cm)}" aria-label="补记的月份"><label class="sav-in"><span>${sign}</span>` +
       `<input type="number" inputmode="decimal" step="any" data-acc-amt placeholder="那个月的${debt ? "欠款" : "余额"}" aria-label="那个月的${debt ? "欠款" : "余额"}"></label>` +
-      `<button type="button" class="link-btn strong" data-acc-add>补记</button><button type="button" class="link-btn danger sav-acc-del" data-acc-del>删除这个账户</button></div></div>`;
+      `<button type="button" class="link-btn strong" data-acc-add>补记</button></div>` +
+      `<details class="sav-set"${savSetOpen === a.id ? " open" : ""}><summary>账户设置</summary><div class="sav-set-body">` +
+      `<label><span>名字</span><input type="text" data-set="name" maxlength="30" value="${esc(a.name)}"></label>` +
+      `<label><span>类型</span><select data-set="kind">${opts(SAV_KINDS, a.kind)}</select></label>` +
+      `<label><span>货币</span><select data-set="cur">${opts({ CNY: "人民币", SGD: "新元" }, a.cur)}</select></label>` +
+      `<label><span>年利率</span><span class="sav-in"><input type="number" inputmode="decimal" step="any" data-set="rate" value="${a.rate == null ? "" : esc(a.rate)}" placeholder="不填就不算利息"><span>%</span></span></label>` +
+      `<div class="sav-set-actions"><button type="button" class="link-btn danger" data-acc-del>删除这个账户</button><button type="button" class="pill-btn sm" data-acc-setsave>保存设置</button></div>` +
+      `</div></details></div>`;
   }
 
   // 存款走势：上面是每月合计（折线 + 面积），下面是每次比上次多存了多少（按相隔月数平均成每月）
@@ -1982,48 +2001,87 @@
       `<line class="sav-base" x1="${ml}" x2="${W - mr}" y1="${by + 0.5}" y2="${by + 0.5}"/><text class="sav-band" x="${ml - 8}" y="${by + 4}" text-anchor="end">每月</text><g class="sav-bars">${bars}</g>${xl}<g class="sav-hits">${hits}</g></svg>`;
   }
 
-  // 「更新余额」：一次改所有账户（名字、类型、货币、余额、利率），以及主货币、目标、每月计划
-  function openSavEdit() {
+  // 「更新余额」：记下每个账户这个月的余额（唯一记余额的地方），也可以加新账户、改合计用的货币、目标和每月计划。
+  // 账户的名字、类型、货币、利率在账户展开后的「账户设置」里改
+  function openSavEdit(focusId) {
     const S = store.savings;
     savEdit = {
       base: S.base,
-      accounts: S.accounts.length ? S.accounts.map((a) => ({ id: a.id, name: a.name, kind: a.kind, cur: a.cur, amount: a.kind === "debt" ? Math.abs(a.amount) : a.amount, rate: a.rate }))
-        : [{ id: newId(), name: "银行卡", kind: "current", cur: S.base, amount: "", rate: null }],
+      accounts: S.accounts.length ? S.accounts.map((a) => {
+        const ks = Object.keys(a.history).sort(), last = ks[ks.length - 1], was = a.kind === "debt" ? Math.abs(a.amount) : a.amount;
+        return { id: a.id, name: a.name, kind: a.kind, cur: a.cur, amount: was, was, last, rate: a.rate };
+      }) : [{ id: newId(), name: "银行卡", kind: "current", cur: S.base, amount: "", rate: null, isNew: true }],
       goal: S.goal ? { amount: S.goal.amount, date: S.goal.date } : { amount: "", date: "" }, plan: S.plan || "",
     };
     renderSavEdit();
     renderSavings();
-    if ($("savPage").getBoundingClientRect().top < 0) window.scrollTo(0, 0);
-    const first = $("savEditForm").querySelector("input[data-f=amount]");
-    if (first) first.focus();
+    const f = $("savEditForm"), row = focusId && f.querySelector(`.sav-row[data-id="${CSS.escape(focusId)}"]`);
+    const input = (row || f).querySelector("input[data-f=amount]");
+    if (row) row.scrollIntoView({ block: "center" });
+    else if ($("savPage").getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+    if (input) { input.focus(); if (row) input.select(); }
+  }
+  // 编辑中的合计（主货币）：欠款算负的；空着的按上次的数算
+  function savEditTotal(e) {
+    let t = 0;
+    for (const a of e.accounts) {
+      const v = String(a.amount).trim() === "" ? (a.was ?? 0) : Number(a.amount) || 0;
+      t += toCur(a.kind === "debt" ? -Math.abs(v) : v, a.cur, e.base);
+    }
+    return t;
+  }
+  function savEditSum() {   // 边填边更新上面的合计、比现在多了少了；改过的那行标出来
+    const e = savEdit, B = e.base, br = savBreak(), t = savEditTotal(e);
+    const now_ = store.savings.accounts.length ? toCur(br.assets - br.debt, store.savings.base, B) : null;
+    setHTML($("savEdTotal"), money(t, B));
+    const d = now_ == null ? 0 : t - now_;
+    setHTML($("savEdDiff"), Math.abs(d) < 0.5 ? "和现在一样" : `比现在 <b class="money">${signCur(d, B)}</b>`);
+    $("savEditForm").querySelectorAll(".sav-row[data-id]").forEach((r) => {
+      const a = e.accounts[Number(r.dataset.i)];
+      r.classList.toggle("changed", !!a && !a.isNew && String(a.amount).trim() !== "" && Number(a.amount) !== Number(a.was));
+    });
   }
   function renderSavEdit() {
-    const e = savEdit, sign = CUR[e.base].sign;
+    const e = savEdit, sign = CUR[e.base].sign, cm = monthOf(now());
     const opts = (list, v) => Object.entries(list).map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${n}</option>`).join("");
     const curs = { CNY: "人民币", SGD: "新元" };
-    $("savEditForm").innerHTML = `<div class="sav-k">各个账户现在的余额</div><div class="sav-rows">` +
-      e.accounts.map((a, i) => `<div class="sav-row" data-i="${i}">` +
-        `<input type="text" data-f="name" maxlength="30" value="${esc(a.name)}" placeholder="账户名" aria-label="账户名">` +
-        `<select data-f="kind" aria-label="类型">${opts(SAV_KINDS, a.kind)}</select>` +
-        `<select data-f="cur" aria-label="货币">${opts(curs, a.cur)}</select>` +
-        `<label class="sav-in"><span>${CUR[a.cur].sign}</span><input type="number" inputmode="decimal" step="any" data-f="amount" value="${a.amount === "" ? "" : esc(a.amount)}" placeholder="${a.kind === "debt" ? "欠多少" : "余额"}" aria-label="${a.kind === "debt" ? "欠多少" : "余额"}"></label>` +
-        `<label class="sav-in"><input type="number" inputmode="decimal" step="any" data-f="rate" value="${a.rate == null ? "" : esc(a.rate)}" placeholder="年利率" aria-label="年利率"><span>%</span></label>` +
-        `<button type="button" class="icon-btn sav-del" data-del="${i}" aria-label="删除这个账户">×</button></div>`).join("") +
-      `</div><button type="button" class="sav-add-acc" id="savAddAcc">＋ 添加账户</button>` +
-      `<div class="sav-k">合计、目标和计划（目标和计划可以不填）</div><div class="sav-goal-edit">` +
+    const amountIn = (a, i) => `<label class="sav-in big"><span>${CUR[a.cur].sign}</span><input type="number" inputmode="decimal" step="any" data-f="amount" value="${a.amount === "" ? "" : esc(a.amount)}" ` +
+      `placeholder="${a.kind === "debt" ? "欠多少" : "余额"}" aria-label="${esc(a.name || "新账户")}${a.kind === "debt" ? "欠多少" : "的余额"}"></label>`;
+    const av = (name) => { const ch = Array.from(String(name).trim())[0] || "新"; return `<span class="sav-av" data-ch="${esc(/[a-z]/i.test(ch) ? ch.toUpperCase() : ch)}" aria-hidden="true"></span>`; };
+    // 已有的账户按分类分组（和账户列表同样的分类、同样的颜色）；新加的放最后
+    const idx = e.accounts.map((a, i) => [a, i]), old = idx.filter(([a]) => !a.isNew), fresh = idx.filter(([a]) => a.isNew);
+    const groups = SAV_GROUPS.map((g) => ({ g, list: old.filter(([a]) => a.kind !== "debt" && savGroup(a.kind) === g) }))
+      .concat([{ g: { key: "debt", name: "负债", color: "var(--sav-debt)" }, list: old.filter(([a]) => a.kind === "debt") }]).filter((x) => x.list.length);
+    const hint = (a) => a.last === cm ? `本月已记 ${money(Number(a.was) || 0, a.cur)}` : a.last ? `上次 ${ymLabel(a.last)} · ${money(Number(a.was) || 0, a.cur)}` : "还没记过";
+    const oldRow = ([a, i]) => `<div class="sav-row" data-i="${i}" data-id="${esc(a.id)}">${av(a.name)}` +
+      `<span class="sav-ed-n"><b>${esc(a.name)}</b><small>${hint(a)}</small></span>${amountIn(a, i)}</div>`;
+    const newRow = ([a, i]) => `<div class="sav-row new" data-i="${i}">${av(a.name)}` +
+      `<input type="text" data-f="name" maxlength="30" value="${esc(a.name)}" placeholder="账户名，比如招行储蓄卡" aria-label="账户名">` +
+      `<select data-f="kind" aria-label="类型">${opts(SAV_KINDS, a.kind)}</select>` +
+      `<select data-f="cur" aria-label="货币">${opts(curs, a.cur)}</select>` + amountIn(a, i) +
+      `<label class="sav-in rate"><input type="number" inputmode="decimal" step="any" data-f="rate" value="${a.rate == null ? "" : esc(a.rate)}" placeholder="年利率" aria-label="年利率"><span>%</span></label>` +
+      `<button type="button" class="icon-btn sav-del" data-del="${i}" aria-label="不加这个账户">×</button></div>`;
+    $("savEditForm").innerHTML =
+      `<div class="sav-ed-top"><div><div class="sav-k">${ymLabel(cm)}的余额</div><p class="sav-ed-hint">变了的改成新的数，没变的不用动，保存时一起记成本月的余额</p></div>` +
+      `<div class="sav-ed-total"><span>合计</span><b class="money" id="savEdTotal"></b><em id="savEdDiff"></em></div></div>` +
+      groups.map(({ g, list }) => `<section class="sav-ed-grp" style="--gc:${g.color}"><h3><i></i>${g.name}</h3>${list.map(oldRow).join("")}</section>`).join("") +
+      (fresh.length ? `<section class="sav-ed-grp new" style="--gc:var(--accent)"><h3><i></i>新账户</h3>${fresh.map(newRow).join("")}</section>` : "") +
+      `<button type="button" class="sav-add-acc" id="savAddAcc">＋ 添加账户</button>` +
+      `<section class="sav-ed-goal"><h3>合计、目标和计划</h3>` +
       `<label><span>合计用</span><select id="savBase">${opts({ CNY: "人民币（¥）", SGD: "新元（S$）" }, e.base)}</select></label>` +
-      `<label><span>存款目标</span><span class="sav-in"><span>${sign}</span><input type="number" inputmode="decimal" step="any" id="savGoalAmt" value="${e.goal.amount === "" ? "" : esc(e.goal.amount)}" placeholder="比如 500000"></span></label>` +
+      `<label><span>存款目标</span><span class="sav-in"><span>${sign}</span><input type="number" inputmode="decimal" step="any" id="savGoalAmt" value="${e.goal.amount === "" ? "" : esc(e.goal.amount)}" placeholder="可以不填"></span></label>` +
       `<label><span>在哪个月前</span><input type="month" id="savGoalDate" value="${esc(e.goal.date || "")}"></label>` +
-      `<label><span>每月计划存</span><span class="sav-in"><span>${sign}</span><input type="number" inputmode="decimal" step="any" id="savPlan" value="${e.plan === "" ? "" : esc(e.plan)}" placeholder="比如 8000"></span></label></div>` +
-      `<p class="sav-note">保存时把每个账户这个月的余额记下来；只改一个账户的话，也可以点开那个账户单独记。信用卡、房贷车贷选「欠款」，填欠多少，算成负债。年利率填了才算利息。新元账户按每日汇率折算。</p>` +
+      `<label><span>每月计划存</span><span class="sav-in"><span>${sign}</span><input type="number" inputmode="decimal" step="any" id="savPlan" value="${e.plan === "" ? "" : esc(e.plan)}" placeholder="可以不填"></span></label></section>` +
+      `<p class="sav-note">信用卡、房贷车贷选「欠款」，填欠多少，算成负债。新元账户按每日汇率折算。改名字、类型、货币、利率或删除账户：点开那个账户，在「账户设置」里改。</p>` +
       `<div class="sav-actions"><button type="button" class="link-btn" id="savCancel">取消</button><button type="submit" class="pill-btn" id="savSave">保存</button></div>`;
+    savEditSum();
   }
   function readSavEdit() {   // 把表单里的数读回草稿（重画前、保存前）
     const f = $("savEditForm");
     f.querySelectorAll(".sav-row").forEach((r) => {
       const a = savEdit.accounts[Number(r.dataset.i)];
       if (!a) return;
-      for (const k of ["name", "kind", "cur", "amount", "rate"]) a[k] = r.querySelector(`[data-f=${k}]`).value;
+      for (const k of ["name", "kind", "cur", "amount", "rate"]) { const el = r.querySelector(`[data-f=${k}]`); if (el) a[k] = el.value; }
     });
     savEdit.base = $("savBase").value;
     savEdit.goal = { amount: $("savGoalAmt").value, date: $("savGoalDate").value };
@@ -2034,10 +2092,11 @@
     const cm = monthOf(now()), e = savEdit;
     savUpdate((S) => {
       const old = new Map(S.accounts.map((a) => [a.id, a]));
-      S.accounts = e.accounts.filter((a) => String(a.name).trim() || String(a.amount).trim()).map((a) => {
-        const prev = old.get(a.id), amount = Number(a.amount) || 0;
-        const history = Object.assign({}, prev && prev.cur === a.cur ? prev.history : {}, { [cm]: amount });   // 换了货币，以前的记录就不能接着用了
-        return { id: a.id || newId(), name: String(a.name).trim() || "账户", kind: a.kind, cur: a.cur, amount, rate: a.rate, history };
+      // 已有的账户：框里空着就不记这个月（账户还在，删账户在「账户设置」里）；新加的：名字和余额都空就不加
+      S.accounts = e.accounts.filter((a) => !a.isNew || String(a.name).trim() || String(a.amount).trim()).map((a) => {
+        const prev = old.get(a.id), blank = String(a.amount).trim() === "", amount = Number(a.amount) || 0;
+        const history = Object.assign({}, prev && prev.cur === a.cur ? prev.history : {}, blank && prev ? {} : { [cm]: amount });   // 换了货币，以前的记录就不能接着用了
+        return { id: a.id || newId(), name: String(a.name).trim() || "账户", kind: a.kind, cur: a.cur, amount: blank && prev ? prev.amount : amount, rate: a.rate, history };
       });
       S.base = e.base; S.goal = e.goal; S.plan = e.plan;
       savEdit = null;
@@ -3343,8 +3402,8 @@
   document.addEventListener("click", (e) => { if (actPop && !e.target.closest("#actPop")) closeActPop(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && actPop) closeActPop(); });
   // 存款：一次更新所有账户；点开一个账户单独记、补记、删记录
-  $("savEditBtn").addEventListener("click", openSavEdit);
-  $("savStart").addEventListener("click", openSavEdit);
+  $("savEditBtn").addEventListener("click", () => openSavEdit());
+  $("savStart").addEventListener("click", () => openSavEdit());
   // 手机上底部常驻的大按钮：平时是「更新余额」，正在改的时候是「保存」
   $("savCtaBtn").addEventListener("click", () => (savEdit ? $("savEditForm").requestSubmit() : openSavEdit()));
   // 每月变化：点图上的月份 / 列表的一行 / 左右箭头，换选中的月份；走势和列表切换
@@ -3379,9 +3438,9 @@
     if (e.target.closest("#savCancel")) { savEdit = null; renderSavings(); return; }
     if (e.target.closest("#savAddAcc")) {
       readSavEdit();
-      savEdit.accounts.push({ id: newId(), name: "", kind: "current", cur: savEdit.base, amount: "", rate: null });
+      savEdit.accounts.push({ id: newId(), name: "", kind: "current", cur: savEdit.base, amount: "", rate: null, isNew: true });
       renderSavEdit();
-      const r = $("savEditForm").querySelectorAll(".sav-row");
+      const r = $("savEditForm").querySelectorAll(".sav-row.new");
       r[r.length - 1].querySelector("input").focus();
       return;
     }
@@ -3397,17 +3456,33 @@
       renderSavEdit();
     } else if (e.target.dataset && (e.target.dataset.f === "cur" || e.target.dataset.f === "kind")) { readSavEdit(); renderSavEdit(); }
   });
+  $("savEditForm").addEventListener("input", (e) => {   // 边填边更新合计
+    if (e.target.dataset && (e.target.dataset.f === "amount" || e.target.dataset.f === "name")) { readSavEdit(); savEditSum(); }
+  });
   $("savAccounts").addEventListener("click", (e) => {
     const li = e.target.closest(".sav-acc");
     if (!li) return;
     const id = li.dataset.id, cm = monthOf(now());
     if (e.target.closest(".sav-acc-row")) { savOpen = savOpen === id ? null : id; renderSavings(); return; }
+    if (e.target.closest("[data-acc-update]")) { openSavEdit(id); return; }
+    if (e.target.closest(".sav-set > summary")) { setTimeout(() => { const d = li.querySelector(".sav-set"); savSetOpen = d && d.open ? id : null; }); return; }
     const val = (sel) => { const el = li.querySelector(sel); return el && String(el.value).trim() !== "" && isFinite(Number(el.value)) ? Number(el.value) : null; };
     const acc = (S) => S.accounts.find((a) => a.id === id);
-    if (e.target.closest("[data-acc-save]")) {
-      const v = val("[data-acc-now]");
-      if (v == null) { alert("填这个账户现在的余额。"); return; }
-      savUpdate((S) => { acc(S).history[cm] = v; });
+    if (e.target.closest("[data-acc-setsave]")) {
+      // 账户设置：名字、类型、货币、利率。换了货币，以前每个月的数按今天的汇率换过去
+      const get = (k) => li.querySelector(`[data-set=${k}]`).value;
+      const name = get("name").trim(), kind = get("kind"), cur = get("cur"), rate = get("rate").trim();
+      const a0 = acc(store.savings);
+      if (cur !== a0.cur && !confirm(`把「${a0.name}」换成${CUR[cur].name}？以前每个月的数会按今天的汇率换算。`)) return;
+      savSetOpen = null;
+      savUpdate((S) => {
+        const a = acc(S);
+        if (cur !== a.cur) {
+          for (const k of Object.keys(a.history)) a.history[k] = Math.round(toCur(a.history[k], a.cur, cur) * 100) / 100;
+          a.amount = Math.round(toCur(a.amount, a.cur, cur) * 100) / 100;
+        }
+        Object.assign(a, { name: name || a.name, kind, cur, rate: rate === "" || !isFinite(Number(rate)) ? null : Number(rate) });
+      });
     } else if (e.target.closest("[data-acc-add]")) {
       const k = li.querySelector("[data-acc-month]").value, v = val("[data-acc-amt]");
       if (!/^\d{4}-\d\d$/.test(k) || v == null) { alert("选一个月份，再填那个月的余额。"); return; }
@@ -3422,9 +3497,9 @@
     }
   });
   $("savAccounts").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target.matches("[data-acc-now], [data-acc-amt]")) {
+    if (e.key === "Enter" && e.target.matches("[data-acc-amt], [data-set]")) {
       e.preventDefault();
-      e.target.closest(".sav-detail").querySelector(e.target.matches("[data-acc-now]") ? "[data-acc-save]" : "[data-acc-add]").click();
+      e.target.closest(".sav-detail").querySelector(e.target.matches("[data-acc-amt]") ? "[data-acc-add]" : "[data-acc-setsave]").click();
     }
   });
   $("savMonthCard").addEventListener("click", (e) => {
