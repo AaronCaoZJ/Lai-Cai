@@ -7,6 +7,7 @@
  *              「到手」用当月实际到手工资（累计预扣法，税率逐月上台阶，所以年底的每秒比年初少）；
  *              「全包」= 全年（现金到手 + 公积金账户 + 股票税后）÷ 在职月数，再按天摊。
  *   今年已到手 已过去月份的实发（含已发的第 13 薪、年终奖）+ 本月按天累计。
+ *   今年已缴个税 只算已经发了的工资和一次性收入扣的税（个税是发钱时扣的，不按天累计），和逐月到手里深色的部分一致。
  *   发薪日     当月的工资（和当月发的一次性收入）在发薪日到账。
  * URL 加 ?now=2026-11-30T15:05:39 可以固定时间（演示、截图用）。
  */
@@ -565,6 +566,23 @@
     return new Date(yy, mm - 1, Math.min(M.payDay, daysInMonth(yy, mm)));
   }
   const payDayText = (M) => `工资${M.payLag ? "次月" : "当月"}${M.payDay >= 31 ? "月底" : ` ${M.payDay} 号`}发`;
+  // 某年到 t 为止已经扣掉的个税：个税是发钱时扣的，不按天累计。工资部分按那个月工资到账那天算，
+  // 一次性收入按各自到账那天算（和逐月到手里画成深色的部分一致）。next = 下一笔还没扣的工资个税
+  function withheldTax(M, res, t) {
+    const day = startOfDay(t), key = res.year + "|" + +day;   // 每秒都要算快照，同一天只算一次
+    if (M.wtCache && M.wtCache.key === key) return M.wtCache.v;
+    let tax = 0, next = null;
+    for (let m = 1; m <= 12; m++) {
+      const pt = part(res, m);
+      if (!pt) continue;
+      const d = salaryPayDate(M, res.year, m);
+      if (day >= d) tax += pt.salTax;
+      else if (!next) next = { m, tax: pt.salTax, date: d };
+    }
+    for (const it of payments(M, res)) if (day >= startOfDay(it.date)) tax += it.amount - it.net;
+    M.wtCache = { key, v: { tax, next } };
+    return M.wtCache.v;
+  }
   const partName = (r, p) => (p.part === "perf" ? "年终奖" : Math.abs(r.extra_months - 1) < 1e-9 ? "第 13 薪" : "第 13 薪起的固定部分");
 
   // ─── 某一刻的快照 ──────────────────────────────────────────────────────────
@@ -636,20 +654,20 @@
     let ytd = null;
     if (!M.preview && res && pt) {
       const mf = (before + frac) / wdMonth;
-      ytd = { net: 0, gross: 0, tax: 0, hf: 0, lumpNet: 0, lumpGross: 0 };
+      const wt = withheldTax(M, res, t);
+      ytd = { net: 0, gross: 0, tax: wt.tax, taxNext: wt.next, hf: 0, lumpNet: 0, lumpGross: 0 };
       for (const x of res.r.monthly) {
         if (x.month >= m) break;
-        ytd.net += x.net; ytd.gross += (x.gross != null ? x.gross : res.r.inp.gross) + x.lump; ytd.tax += x.tax; ytd.hf += res.r.si.housing_total;
+        ytd.net += x.net; ytd.gross += (x.gross != null ? x.gross : res.r.inp.gross) + x.lump; ytd.hf += res.r.si.housing_total;
         if (x.lump) { ytd.lumpNet += x.net - rowOf(res.sal, x.month).net; ytd.lumpGross += x.lump; }
       }
       const monthFrac = Math.min(1, S_.day_basis === "21.75" ? (before + frac) / 21.75 : mf);
       ytd.net += monthEarned("net");
       ytd.gross += pt.gross * monthFrac;
-      ytd.tax += pt.salTax * monthFrac;
       ytd.hf += res.r.si.housing_total * monthFrac;
       for (const it of payments(M, res)) {
         if (it.p.month === m && it.date <= t) {
-          ytd.net += it.net; ytd.gross += it.amount; ytd.tax += it.amount - it.net;
+          ytd.net += it.net; ytd.gross += it.amount;
           ytd.lumpNet += it.net; ytd.lumpGross += it.amount;
         }
       }
@@ -990,7 +1008,9 @@
     setHTML($("tTax"), `<small>¥</small>${fmt0(y.tax)}`);
     const annualCashTax = r.salary_tax + r.bonus_tax;
     $("tTaxBar").style.width = pct(annualCashTax ? y.tax / annualCashTax : 0);
-    setHTML($("tTaxSub"), parts(`本月预扣税率 <b>${rateStr(snap.pt.rate)}</b> · 边际 <b>${rateStr(r.marginal)}</b>`));
+    const nx = y.taxNext;
+    setHTML($("tTaxSub"), parts(`全年预计 <b>${yuan(annualCashTax)}</b> · ` +
+      (nx ? `${md2(nx.date)}再扣 <b>${yuan(nx.tax)}</b>` : `预扣税率 <b>${rateStr(snap.pt.rate)}</b>`)));
 
     setHTML($("tHf"), `<small>¥</small>${fmt0(y.hf)}`);
     $("tHfBar").style.width = pct(r.hf_account ? y.hf / r.hf_account : 0);
@@ -2087,8 +2107,9 @@
         col += `<path fill="var(--s-lump)"${fut(lp)} d="${barPath(x, yL, bw, Math.max(0, hL), 4)}"/>`;
       }
       if (showTax) {
-        const th = taxH(d.tax);
-        col += `<path fill="var(--s-tax)" d="${barPath(x, y0 + 25 - th, bw, th, 2)}"/>` +
+        const th = taxH(d.tax), ts = hasL ? Math.min(th, taxH(d.salTax)) : th;
+        col += `<path fill="var(--s-tax)"${fut(sp)} d="${barPath(x, y0 + 25 - ts, bw, ts, hasL && th - ts > 0.5 ? 0 : 2)}"/>` +
+          (hasL && th - ts > 0.5 ? `<path fill="var(--s-tax)"${fut(lp)} d="${barPath(x, y0 + 25 - th, bw, th - ts, 2)}"/>` : "") +
           `<text class="tax-val${isCur ? " now" : ""}" x="${cx}" y="${y0 + 41}" text-anchor="middle">${taxText(d.tax)}</text>`;
       }
       if (actual[i] != null) {

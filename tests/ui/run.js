@@ -508,6 +508,46 @@ test("逐月到手：工资到账了才画成深色（默认次月 10 号发上�
   noErrors(p); await close(p);
 });
 
+test("今年已缴个税：按发钱那天扣的算，不按天累计；和逐月到手里画成深色的个税加起来一样，再加上还没扣的就是全年", async () => {
+  const PF = [{ id: "a", name: "智元", entry: "2025-07", months: 13, perf: 2, stock: 120000 }];
+  const read = (p) => p.evaluate(() => {
+    const M = LaiCai.model, r = M.yearRes(M.year).r, num = (s) => Number(s.replace(/[^\d.]/g, ""));
+    // 逐月到手的个税小柱：深色（没有 fut、所在月份不是 future）的那几段对应的税
+    const solid = [...document.querySelectorAll("#monthlyChart .col")].reduce((a, c) => {
+      if (c.classList.contains("future")) return a;
+      const m = Number(c.dataset.m), x = r.monthly.find((q) => q.month === m), paths = [...c.querySelectorAll('path[fill="var(--s-tax)"]')];
+      const y = LaiCai.model.yearRes(M.year).sal.monthly.find((q) => q.month === m), salTax = x.lump > 0 ? y.tax : x.tax;
+      return a + (paths[0] && !paths[0].classList.contains("fut") ? salTax : 0) + (paths[1] && !paths[1].classList.contains("fut") ? x.tax - salTax : 0);
+    }, 0);
+    return { tile: num(document.getElementById("tTax").innerText), sub: document.getElementById("tTaxSub").innerText, solid,
+      year: r.monthly.reduce((a, x) => a + x.tax, 0), months: r.monthly.map((x) => x.tax) };
+  });
+  // 12 月 19 日：1–11 月的工资（11 月的 12 月 10 日发）和 12 月 10 日发的第 13 薪、年终奖都扣过了；12 月的工资 1 月 10 日才发
+  let p = await open({ now: "2026-12-19T15:00:00", profiles: PF });
+  let o = await read(p);
+  assert.ok(Math.abs(o.tile - o.solid) <= 1, `已缴 ${o.tile}，图上深色 ${o.solid}`);
+  const nov = o.months.slice(0, 11).reduce((a, v) => a + v, 0);
+  assert.ok(o.tile > nov + 1000 && o.tile < o.year, "含第 13 薪和年终奖的税，不含 12 月工资的");
+  const m = /1 月 10 日再扣\s*¥([\d,]+)/.exec(o.sub);
+  assert.ok(m, o.sub);
+  assert.ok(Math.abs(o.tile + Number(m[1].replace(/,/g, "")) - o.year) <= 1, "已缴 + 还没扣的 = 全年");
+  assert.match(o.sub, new RegExp(`全年预计\\s*¥${Math.round(o.year).toLocaleString("en-US")}`));
+  assert.match(await p.locator("#monthlyLegend").innerText(), new RegExp(`全年\\s*¥${Math.round(o.year).toLocaleString("en-US")}`));
+  // 同一天里不随时间涨：早上和晚上一样
+  const t1 = o.tile;
+  await close(p);
+  p = await open({ now: "2026-12-19T09:40:00", profiles: PF });
+  assert.equal((await read(p)).tile, t1);
+  await close(p);
+  // 12 月 5 日：11 月的工资还没发，11 月那份税也还没扣
+  p = await open({ now: "2026-12-05T15:00:00", profiles: PF });
+  o = await read(p);
+  assert.ok(Math.abs(o.tile - o.months.slice(0, 10).reduce((a, v) => a + v, 0)) <= 1, "只有 1–10 月的");
+  assert.ok(Math.abs(o.tile - o.solid) <= 1);
+  assert.match(o.sub, /12 月 10 日再扣/);
+  noErrors(p); await close(p);
+});
+
 test("到手核对：在逐月到手图下面的「实到」一行填，填过的数和差额一直显示；明细逐项对、原因和备注也一直显示；以后的月份不能填；新加坡按新元", async () => {
   let p = await open({ now: "2026-12-10T15:00:00" });
   assert.match(await text(p, "actNotes"), /点「实到」的格子/);
