@@ -3937,12 +3937,15 @@
     const set = new Set(state.collapsed || []), k = b.dataset.mod, open = set.has(k);
     open ? set.delete(k) : set.add(k);
     const body = document.querySelector(`[data-mod-body="${k}"]`);
-    // 先存状态、写好收起后的摘要（逐月到手展开时先把图画上），再量高度开始动；这期间 applyChrome 别直接改这一块
+    // 先存状态、写好收起后的摘要，再量高度开始动；这期间 applyChrome 别直接改这一块
     const prev = body && body._fx;
     if (body) body._fx = prev || [];
     setState({ collapsed: [...set] }, { chromeOnly: true });
-    if (k === "monthly" && open) renderMonthly();
     if (body) body._fx = prev;
+    // 展开：先去掉收起，逐月到手的图这时候才量得到卡片的宽度，按它重画（收着的时候宽度是 0，会画成手机上的窄图）；
+    // 量展开后的高度也在这之后，长出来的高度才对
+    const show = (on) => { if (body) body.classList.toggle("mod-collapsed", !on); if (on && k === "monthly") renderMonthly(); };
+    if (!body && k === "monthly" && open) renderMonthly();
     if (body) {
       // 卡片：标题栏留着，下面的东西（和标题下的小字、图例）长出来或合上；累计、倒计时这种一排小卡片：整排长出来或合上，小卡片依次浮现
       const card = body.classList.contains("card");
@@ -3950,7 +3953,7 @@
       const parts = (on) => card
         ? [...(head ? head.querySelectorAll(".card-sub:not(.card-sum), .legend") : []), ...[...body.children].filter((c) => c !== head && !c.hidden && getComputedStyle(c).display !== "none")]
         : [...body.children];
-      fxFold(body, open, (on) => body.classList.toggle("mod-collapsed", !on), parts,
+      fxFold(body, open, show, parts,
         () => { if (head) fxFocus(head.querySelectorAll(".card-sum"), { blur: 5, lift: false }); });
     }
   });
@@ -4013,17 +4016,20 @@
     let w = 0;
     new ResizeObserver((entries) => {
       const nw = Math.round(entries[0].contentRect.width);
-      if (model && nw && nw !== w) { w = nw; renderMonthly(); }
+      if (!nw) w = 0;   // 收起、切到别的页时宽度是 0：忘掉原来的宽度，再出现时一定重画
+      else if (model && nw !== w) { w = nw; renderMonthly(); }
     }).observe($("monthlyChart"));
     let sw = 0, shh = 0;
     new ResizeObserver((entries) => {
       const nw = Math.round(entries[0].contentRect.width), nh = Math.round(entries[0].contentRect.height);
-      if (model && nw && (nw !== sw || nh !== shh)) { sw = nw; shh = nh; if (!savEdit && store.savings) renderSavChart(savSeries()); }
+      if (!nw) sw = shh = 0;
+      else if (model && (nw !== sw || nh !== shh)) { sw = nw; shh = nh; if (!savEdit && store.savings) renderSavChart(savSeries()); }
     }).observe($("savChart"));
     let fw = 0, fh = 0;
     new ResizeObserver((entries) => {
       const nw = Math.round(entries[0].contentRect.width), nh = Math.round(entries[0].contentRect.height);
-      if (model && nw && (nw !== fw || nh !== fh)) { fw = nw; fh = nh; if (!savEdit && savFlowData) drawSavFlow(); }
+      if (!nw) fw = fh = 0;
+      else if (model && (nw !== fw || nh !== fh)) { fw = nw; fh = nh; if (!savEdit && savFlowData) drawSavFlow(); }
     }).observe($("savFlow"));
   }
 

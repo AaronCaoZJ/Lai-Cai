@@ -387,6 +387,33 @@ test("折叠：点标题收起，只留摘要，刷新后还是收起，再点�
   noErrors(p); await close(p);
 });
 
+test("折叠：逐月到手收起再展开，图还是按卡片的宽度画（不变成手机上的窄图和格子），放完不跳；切页面回来也一样", async () => {
+  for (const motion of [false, true]) {
+    const p = await open({ vp: { width: 1280, height: 900 }, motion });
+    // 图的宽度、月份写法、实到那一行是不是手机上的格子、卡片高度
+    const look = () => p.evaluate(() => {
+      const box = document.getElementById("monthlyChart"), svg = box.querySelector("svg");
+      return { w: svg ? Number(svg.getAttribute("width")) : 0, box: Math.round(box.clientWidth), m1: [...box.querySelectorAll("svg text")].map((t) => t.textContent).find((t) => /^1月?$/.test(t)) || "",
+        tiles: document.querySelectorAll("#monthlyCard .act-scroll").length, h: Math.round(document.getElementById("monthlyCard").getBoundingClientRect().height) };
+    });
+    const before = await look();
+    assert.ok(before.w >= before.box - 1 && before.m1 === "1月", `一开始就是宽图：${JSON.stringify(before)}`);
+    const settle = () => p.waitForFunction(() => !document.getElementById("monthlyCard").getAnimations({ subtree: true }).some((a) => a.playState === "running"));
+    await p.click(".collapse-btn[data-mod=monthly]"); await settle();
+    await p.click(".collapse-btn[data-mod=monthly]");
+    if (motion) {
+      const mid = await look();   // 刚点开、还在长出来：图已经按卡片的宽度画好了（量出来的高度才对）
+      assert.ok(mid.w >= mid.box - 1 && mid.m1 === "1月", `展开时的图：${JSON.stringify(mid)}`);
+    }
+    await settle(); await p.waitForTimeout(100);
+    assert.deepEqual(await look(), before, `${motion ? "有" : "没有"}动效：收起再展开后和原来一样`);
+    // 切到存款再切回来
+    await p.click(".tabs-top [data-view=savings]"); await p.click(".tabs-top [data-view=income]"); await p.waitForTimeout(motion ? 900 : 100);
+    assert.deepEqual(await look(), before, "切页面回来一样");
+    await close(p);
+  }
+});
+
 test("折叠：收起和展开时标题、小字、箭头留在原地（卡片内边距不变）；存款账户点开、收起时那一行不上下挪", async () => {
   for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
     const p = await open({ vp, prefs: { modules: { flow: true } } });
@@ -592,6 +619,50 @@ test("动效：存款账户点开时明细长出来、这一行原地浮起，�
   await p.waitForTimeout(800);
   assert.equal(await p.locator("#savNewForm [data-n=name]").isVisible(), true, "收到一半再打开");
   noErrors(p); await close(p);
+});
+
+test("输入框：全站带框的输入框、下拉框、金额框聚焦时都是同一种外框（3px 主题色描边、隔开 2px），鼠标点进去也有；设置面板里没有框的不画", async () => {
+  const savings = { base: "CNY", kv: 3, updated: "2026-12-10T10:00:00", accounts: [
+    { id: "a1", name: "招商", kind: "current", cur: "CNY", amount: 5000, history: { "2026-11-10": 4000, "2026-12-10": 5000 } },
+    { id: "a2", name: "DBS", kind: "current", cur: "SGD", amount: 300, history: { "2026-12-10": 300 } },
+  ] };
+  for (const scheme of ["light", "dark"]) {
+    const p = await open({ now: "2026-12-19T15:00:00", savings, hash: "#savings", scheme });
+    // 一个框聚焦时的外框：有外层金额框就看外层
+    const ringOf = (sel) => p.$$eval(sel, (els) => els.filter((e) => e.offsetParent && !["checkbox", "radio", "range", "file", "hidden"].includes(e.type)).map((e) => e.name || e.dataset.n || e.dataset.f || e.getAttribute("aria-label") || e.tagName));
+    const check = async (sel, where) => {
+      const names = await ringOf(sel);
+      assert.ok(names.length > 0, `${where} 没找到输入框`);
+      const bad = [];
+      for (let i = 0; i < names.length; i++) {
+        const el = p.locator(sel).filter({ visible: true }).nth(i);
+        await el.click({ position: { x: 6, y: 6 } }).catch(() => el.focus());
+        if (await el.evaluate((e) => e.tagName === "SELECT")) await p.keyboard.press("Escape");
+        const r = await el.evaluate((e) => { const box = e.closest(".sav-in") || e, cs = getComputedStyle(box); return [document.activeElement === e, cs.outlineStyle, cs.outlineWidth, cs.outlineOffset, cs.boxShadow]; });
+        if (!(r[0] && r[1] === "solid" && r[2] === "3px" && r[3] === "2px" && r[4] === "none")) bad.push(`${names[i]}：${r.join(" ")}`);
+      }
+      assert.deepEqual(bad, [], `${scheme} ${where} 的外框不统一`);
+    };
+    await p.click("#savAddBtn"); await p.waitForTimeout(100);
+    await check("#savNewForm :is(input, select)", "添加账户");
+    await p.click("#savNewForm [data-n=cancel]");
+    await p.click(".sav-acc[data-id=a1] .sav-acc-row"); await p.waitForTimeout(100);
+    await p.click(".sav-acc[data-id=a1] .sav-set > summary"); await p.waitForTimeout(100);
+    await check(".sav-acc[data-id=a1] :is(input, select)", "账户明细和账户设置");
+    await p.click("#savEditBtn"); await p.waitForTimeout(100);
+    await check("#savEditForm :is(input, select)", "更新余额");
+    // 收入页：到手核对的小窗
+    await p.click(".tabs-top [data-view=income]");
+    await p.click('#actStrip .act-cell[data-y="2026"][data-m="11"]'); await p.waitForTimeout(100);
+    await check("#actPop input", "到手核对");
+    // 设置面板：每一行的输入框没有框，聚焦不画外框、字变成主题色
+    await p.keyboard.press("Escape");
+    await p.click("#settingsBtn");
+    const row = p.locator(".row-ctl input[type=number]").first();
+    await row.click();
+    assert.equal(await row.evaluate((e) => getComputedStyle(e).outlineStyle), "none", "设置面板里没有框的输入框不画外框");
+    await close(p);
+  }
 });
 
 test("定制收入页：默认只开常用的几块，可以开关每一块，刷新后还在，恢复默认；设置里也能打开", async () => {
