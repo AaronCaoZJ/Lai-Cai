@@ -992,8 +992,20 @@
     setHTML($("tYearSub"), parts(`预计累计 <b>${yuan(y.net)}</b> · ` + (all || `全年预计 <b>${yuan(r.cash_net)}</b>`)));
   }
 
+  // 「今年已缴个税」右上角的综合税率：全年个税（工资、年终、股票）占税前总包（工资 + 年终 + 股票归属）几成，按全年预计算。
+  // 和逐年推算表里的「综合税率」、明细里的要点是同一个数
+  function renderTaxRate(r) {
+    const el = $("tTaxRate"), ok = !model.sg && !!r && r.package > 0;
+    el.hidden = !ok;
+    if (!ok) return;
+    const stock = r.has_stock || r.stock_tax > 0.5, v = pct(r.total_tax / r.package);
+    setText(el, `综合 ${v}`);
+    el.setAttribute("aria-label", `综合税率 ${v}`);
+    el.title = `综合税率：全年个税${stock ? "（工资、年终和股票）" : "（工资和年终）"} ÷ 税前总包${stock ? "（工资 + 年终 + 股票归属）" : "（工资 + 年终）"}，按全年预计算`;
+  }
   function renderTiles(snap) {
-    if (model.sg) return renderSgTiles(snap);
+    if (model.sg) { renderTaxRate(null); return renderSgTiles(snap); }
+    { const rr = snap.res && snap.res.r; renderTaxRate(model.preview || !rr ? (model.yearRes(model.year) || {}).r : rr); }
     tileLabels("今年已缴个税", "公积金账户 · 今年");
     const mode = state.mode;
     const r = snap.res && snap.res.r;
@@ -2372,22 +2384,24 @@
     setHTML($("yearsSub"), parts(`${model.ey} 年 ${model.em} 月入职 · 收入按实际发放年份归年 · 没算调薪`));
     // 个税分两列：工资和年终（每月从工资里扣的，和逐月到手的「全年预计」同一个数）、股票（归属时单独计税）；没有股票就不显示那一列
     const stock = rows.some((x) => x.r.has_stock || x.r.stock_tax > 0.5);
+    // 综合税率：这一年全部个税（含股票）占税前总包（工资 + 年终 + 股票归属）几成
     let h = `<thead><tr><th>年份</th><th>在职</th><th>工资</th><th>年终一次性</th><th>股票归属</th><th>个税</th>${stock ? "<th>股票个税</th>" : ""}` +
-      `<th>到手</th><th>公积金账户</th><th>全包</th><th>若政策延续可省</th></tr></thead><tbody>`;
-    const tot = { s: 0, l: 0, v: 0, t: 0, st: 0, c: 0, h: 0, n: 0, x: 0 };
+      `<th title="全部个税${stock ? "（含股票）" : ""} ÷ 税前总包（工资 + 年终${stock ? " + 股票归属" : ""}）">综合税率</th><th>到手</th><th>公积金账户</th><th>全包</th><th>若政策延续可省</th></tr></thead><tbody>`;
+    const tot = { s: 0, l: 0, v: 0, t: 0, st: 0, c: 0, h: 0, n: 0, x: 0, p: 0 };
+    const rateOf = (tax, pkg) => (pkg > 0.5 ? pct(tax / pkg) : "—");
     for (const x of rows) {
       const r = x.r, cashTax = r.salary_tax + r.bonus_tax;
       tot.s += r.salary_income; tot.l += r.lump; tot.v += r.vest; tot.t += cashTax; tot.st += r.stock_tax;
-      tot.c += r.cash_net; tot.h += r.hf_account; tot.n += r.total_net; tot.x += x.lapse_extra;
+      tot.c += r.cash_net; tot.h += r.hf_account; tot.n += r.total_net; tot.x += x.lapse_extra; tot.p += r.package;
       h += `<tr class="${x.year === cur ? "current" : ""}"><td>${x.year}${x.year === cur ? " · 今年" : ""}</td><td>${r.n} 个月</td>` +
         `<td>${fmt0(r.salary_income)}</td><td>${r.lump ? fmt0(r.lump) : "—"}</td><td>${r.has_stock ? fmt0(r.vest) : "—"}</td>` +
         `<td>${fmt0(cashTax)}</td>${stock ? `<td>${r.stock_tax > 0.5 ? fmt0(r.stock_tax) : "—"}</td>` : ""}` +
-        `<td>${fmt0(r.cash_net)}</td><td>${fmt0(r.hf_account)}</td><td><b>${fmt0(r.total_net)}</b></td>` +
+        `<td>${rateOf(r.total_tax, r.package)}</td><td>${fmt0(r.cash_net)}</td><td>${fmt0(r.hf_account)}</td><td><b>${fmt0(r.total_net)}</b></td>` +
         `<td>${Math.abs(x.lapse_extra) > 0.5 ? fmt0(x.lapse_extra) : "—"}</td></tr>`;
     }
     const opt = (v) => (Math.abs(v) > 0.5 ? fmt0(v) : "—");
     h += `<tr class="total"><td>合计</td><td></td><td>${fmt0(tot.s)}</td><td>${opt(tot.l)}</td><td>${opt(tot.v)}</td><td>${fmt0(tot.t)}</td>${stock ? `<td>${opt(tot.st)}</td>` : ""}` +
-      `<td>${fmt0(tot.c)}</td><td>${fmt0(tot.h)}</td><td>${fmt0(tot.n)}</td><td>${opt(tot.x)}</td></tr></tbody>`;
+      `<td>${rateOf(tot.t + tot.st, tot.p)}</td><td>${fmt0(tot.c)}</td><td>${fmt0(tot.h)}</td><td>${fmt0(tot.n)}</td><td>${opt(tot.x)}</td></tr></tbody>`;
     setHTML($("yearsTable"), h);
     const notes = rows.filter((x) => x.r.inp.lump_note).map((x) => `${x.year} 年的年终一次性 ${fmt0(x.r.lump)}：${x.r.inp.lump_note}。`);
     const risky = rows.find((x) => !x.in_policy && x.lapse_extra > 0.5);
@@ -2435,7 +2449,7 @@
     const pieces = [`到手 ${wan(r.cash_net)}（月均 ${fmt0(r.cash_net / n)}）`, `公积金账户 ${wan(r.hf_account)}`];
     if (r.has_stock) pieces.push(`股票税后 ${wan(r.stock_net)}`);
     notes.push(`${y} 年税前总包 ${wan(r.package)}，全包 ${wan(r.total_net)} = ${pieces.join(" + ")}。`);
-    notes.push(`个税 ${wan(r.total_tax)}、五险一金个人部分 ${wan(r.si_personal)}；个税占税前总包 ${r.package ? pct(r.total_tax / r.package) : "—"}，工资边际税率 ${pct(r.marginal)}。`);
+    notes.push(`个税 ${wan(r.total_tax)}、五险一金个人部分 ${wan(r.si_personal)}；综合税率（全部个税占税前总包）${r.package ? pct(r.total_tax / r.package) : "—"}，工资边际税率 ${pct(r.marginal)}。`);
     if (inp.lump_note) notes.push(`今年的年终一次性收入是${inp.lump_note}。`);
     notes.push(...bonusAdvice(r, inp));
     if (r.has_stock) {

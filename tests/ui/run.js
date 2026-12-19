@@ -624,7 +624,12 @@ test("用词统一：「到手」是打到卡上的钱（不含公积金、股�
   assert.match(flow, new RegExp(`全包（到手 \\+ 公积金 \\+ 股票）\\s*¥${r.total.toLocaleString("en-US")}`));
   assert.match(await p.locator("#flowList").innerText(), new RegExp(`到手\\s+${r.cash.toLocaleString("en-US")}`));
   const head = await p.locator("#yearsTable thead").innerText();
-  assert.match(head, /个税\s+股票个税\s+到手\s+公积金账户\s+全包/);
+  assert.match(head, /个税\s+股票个税\s+综合税率\s+到手\s+公积金账户\s+全包/);
+  // 综合税率：全部个税（含股票）÷ 税前总包；个税卡片右上角、逐年推算、明细要点是同一个数
+  const rate = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return (x.total_tax / x.package * 100).toFixed(1) + "%"; });
+  assert.equal(await text(p, "tTaxRate"), `综合 ${rate}`);
+  assert.ok((await p.locator("#yearsTable tr.current").innerText()).includes(rate));
+  assert.match(await p.locator("#yearsTable tr.total").innerText(), /\d+\.\d%/);
   const row = await p.locator("#yearsTable tr.current").innerText();
   assert.ok(row.includes(r.cash.toLocaleString("en-US")) && row.includes(r.total.toLocaleString("en-US")), row);
   assert.match(await p.locator('#modeSeg [data-mode="all"]').getAttribute("title"), /^到手（含年终奖）\+ 公积金账户/);
