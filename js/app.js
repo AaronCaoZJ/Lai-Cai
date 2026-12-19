@@ -1451,26 +1451,26 @@
   // 「逐月到手」图下面的「实到」一行：每月一格，填过的显示实际到账和差额；点格子在旁边的小窗里填（实发，和可选的明细）
   let actPop = null;               // 打开的小窗 { y, m }
   const compactDiff = (d, cur) => (Math.abs(d) < 1000 ? `${d > 0 ? "+" : "−"}${cur}${fmt0(Math.abs(d))}` : `${d > 0 ? "+" : "−"}${(Math.abs(d) / 1000).toFixed(1)}k`);
-  function renderActual(y, res, narrow) {
+  function renderActual(win, narrow) {
     const strip = $("actStrip"), notes = $("actNotes"), sg = !!model.sg, cur = sg ? "S$" : "¥";
-    if (!res) { strip.innerHTML = ""; notes.innerHTML = ""; return; }
-    const t = startOfDay(now());
-    const last = model.preview ? 0 : y < t.getFullYear() ? 12 : y > t.getFullYear() ? 0 : t.getMonth() + 1;
+    if (!win) { strip.innerHTML = ""; notes.innerHTML = ""; return; }
+    const t = startOfDay(now()), nowY = t.getFullYear(), nowK = ymKey(nowY, t.getMonth() + 1);
     const slips = slipsOf();
     let cells = "", n = 0, sumA = 0, sumE = 0, worst = null;
     const parts = [], reasons = new Set();
-    for (let m = 1; m <= 12; m++) {
-      const e = expectedOf(res, m), sl = slips[ymKey(y, m)] || {}, a = slipNum(sl, "net");
-      // 手机上排成 4 列 × 3 行，每格写上月份；电脑上 12 格和柱子对齐
+    for (const { y, m, res } of win) {   // 和图上的 12 个月一一对齐（跨年时去年的月份也能填）
+      const e = res && expectedOf(res, m), sl = slips[ymKey(y, m)] || {}, a = slipNum(sl, "net");
+      const name = y === nowY ? `${m} 月` : `${y} 年 ${m} 月`;
+      // 手机上排成一排可以左右滑，每格写上月份；电脑上 12 格和柱子对齐
       const ml = narrow ? `<i>${m} 月</i>` : "";
-      if (!e || m > last) { cells += `<span class="act-cell off" aria-hidden="true">${ml}</span>`; continue; }
-      let inner = `${ml}<span class="act-add" aria-hidden="true">+</span>`, cls = "", label = `${m} 月还没填实际到账，点这里填`;
+      if (!e || model.preview || ymKey(y, m) > nowK) { cells += `<span class="act-cell off" aria-hidden="true">${ml}</span>`; continue; }
+      let inner = `${ml}<span class="act-add" aria-hidden="true">+</span>`, cls = "", label = `${name}还没填实际到账，点这里填`;
       if (a != null) {
         const d = a - e.net, c = diffClass(d, e.net);
         n++; sumA += a; sumE += e.net;
-        if (c === "big" && (!worst || Math.abs(d) > Math.abs(worst.d))) worst = { m, d };
+        if (c === "big" && (!worst || Math.abs(d) > Math.abs(worst.d))) worst = { name, d };
         inner = `${ml}<b>${fmt0(a)}</b><em class="diff ${c}">${c === "ok" ? "✓" : compactDiff(d, cur)}</em>`;
-        cls = " filled"; label = `${m} 月实际到账 ${cur}${fmt2(a)}，算的 ${cur}${fmt2(e.net)}${c === "ok" ? "，一致" : `，差 ${signMoney(d, cur)}`}；点这里修改`;
+        cls = " filled"; label = `${name}实际到账 ${cur}${fmt2(a)}，算的 ${cur}${fmt2(e.net)}${c === "ok" ? "，一致" : `，差 ${signMoney(d, cur)}`}；点这里修改`;
       }
       // 明细里填过的项：不一样的都写在图下面，不收起来
       if (!sg) {
@@ -1481,9 +1481,9 @@
           const d = v - e[k];
           if (diffClass(d, e[k]) !== "ok") { bad.push(`${name.replace("（个人）", "")} <b class="money">${signMoney(d, "¥")}</b>`); reasons.add(reason); }
         }
-        if (bad.length || sl.note) parts.push(`<li><b>${m} 月</b>${bad.length ? "：" + bad.join("、") : ""}${sl.note ? `${bad.length ? " · " : "："}${esc(sl.note)}` : ""}</li>`);
+        if (bad.length || sl.note) parts.push(`<li><b>${name}</b>${bad.length ? "：" + bad.join("、") : ""}${sl.note ? `${bad.length ? " · " : "："}${esc(sl.note)}` : ""}</li>`);
       }
-      cells += `<button type="button" class="act-cell${cls}${actPop && actPop.y === y && actPop.m === m ? " on" : ""}" data-m="${m}" aria-label="${label}">${inner}</button>`;
+      cells += `<button type="button" class="act-cell${cls}${actPop && actPop.y === y && actPop.m === m ? " on" : ""}" data-y="${y}" data-m="${m}" aria-label="${label}">${inner}</button>`;
     }
     strip.classList.toggle("grid", !!narrow);
     strip.innerHTML = `<span class="act-k">${narrow ? `实际到账${sg ? "（新元）" : ""} · 点一格填` : `实到${sg ? "<small>新元</small>" : ""}`}</span>` +
@@ -1496,11 +1496,11 @@
       const D = sumA - sumE;
       sum = `已核对 <b>${n}</b> 个月：实际到账 <b class="money">${cur}${fmt0(sumA)}</b>，算的是 <b class="money">${cur}${fmt0(sumE)}</b>` +
         (Math.abs(D) < n ? "，都对得上 ✓" : `，${D > 0 ? "多" : "少"} <b class="money">${cur}${fmt0(Math.abs(D))}</b>（${(Math.abs(D) / sumE * 100).toFixed(1)}%）`) +
-        (worst ? `。差得最多的是 <span class="nw">${worst.m} 月（<span class="money">${signMoney(worst.d, cur)}</span>）</span>${sg ? "" : "，点那一格可以按工资条逐项对"}` : "") + "。";
+        (worst ? `。差得最多的是 <span class="nw">${worst.name}（<span class="money">${signMoney(worst.d, cur)}</span>）</span>${sg ? "" : "，点那一格可以按工资条逐项对"}` : "") + "。";
     }
     notes.innerHTML = `<p class="act-sum">${sum}</p>` + (parts.length ? `<ul class="act-parts">${parts.join("")}</ul>` : "") +
       (reasons.size ? `<ul class="check-why">${[...reasons].map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
-    if (actPop && actPop.y === y) renderActPop();
+    if (actPop && win.some((x) => x.y === actPop.y && x.m === actPop.m)) renderActPop();
   }
   // 小窗：实发（必填）+ 明细（应发、社保、公积金、个税，可以不填）+ 备注；边填边显示差额
   function renderActPop() {
@@ -2258,28 +2258,43 @@
   document.addEventListener("pointerdown", (e) => { if (chartTip && !e.target.closest("#monthlyChart .hit, #tooltip")) chartTip.hide(); }, true);
   $("tooltip").addEventListener("click", () => { if (chartTip) chartTip.hide(); });   // 点小窗本身收起（等点击结束再收，免得点穿到下面的柱子）
   addEventListener("scroll", () => { if (chartTip) chartTip.hide(); }, { passive: true });
+  // 逐月到手画哪 12 个月：到本月为止的最近 12 个月，跨年就接着画（到了 1 月，去年 12 月还在图上，下个月能填上个月的实到）；
+  // 还没入职（预览）画入职那一年的 1–12 月。每个月用它自己那一年的计算结果
+  function chartMonths() {
+    const out = [];
+    if (model.preview) for (let m = 1; m <= 12; m++) out.push({ y: model.year, m });
+    else {
+      const t = now();
+      let y = t.getFullYear(), m = t.getMonth() + 1;
+      for (let i = 0; i < 12; i++) { out.unshift({ y, m }); if (--m < 1) { m = 12; y--; } }
+    }
+    return out.map((x) => Object.assign(x, { res: model.yearRes(x.y) }));
+  }
   function renderMonthly() {
     if (chartTip) chartTip.hide();
     const box = $("monthlyChart");
     const snap = snapshot(model, now());
     const y = model.year, res = model.yearRes(y);
-    if (!res) { box.innerHTML = ""; renderActual(y, null); return; }
+    if (!res) { box.innerHTML = ""; renderActual(null); return; }
     const r = res.r;
-    const cur = model.preview ? 0 : snap.m;
-    const data = [];
-    for (let m = 1; m <= 12; m++) data.push(part(res, m));
+    const win = chartMonths(), span = win[0].y !== win[11].y, nowY = now().getFullYear();
+    const curI = model.preview ? -1 : win.findIndex((x) => x.y === nowY && x.m === now().getMonth() + 1);
+    const data = win.map((x) => (x.res ? part(x.res, x.m) : null));
     const hasLump = data.some((d) => d && d.lumpNet > 0);
-    const actual = data.map((d, i) => (d ? actualNet(y, i + 1) : null));
+    const actual = win.map((x, i) => (data[i] ? actualNet(x.y, x.m) : null));
     const hasActual = actual.some((v) => v != null);
     // 深色 = 已经到手：工资过了那个月的发薪日才算（本月还没到发薪日就还是预计）；年终奖、第 13 薪按各自到账那天算
-    const today = startOfDay(now()), pays = payments(model, res);
-    const salPaid = (m) => !model.preview && today >= salaryPayDate(model, y, m);
-    const lumpPaid = (m) => !model.preview && pays.filter((it) => it.p.month === m).every((it) => today >= startOfDay(it.date));
+    const today = startOfDay(now()), paysOf = {};
+    const pays = (yy) => paysOf[yy] || (paysOf[yy] = (() => { const rr = model.yearRes(yy); return rr ? payments(model, rr) : []; })());
+    const salPaid = (i) => !model.preview && today >= salaryPayDate(model, win[i].y, win[i].m);
+    const lumpPaid = (i) => !model.preview && pays(win[i].y).filter((it) => it.p.month === win[i].m).every((it) => today >= startOfDay(it.date));
 
     const showTax = !model.sg;
-    setText($("monthlyTitle"), model.sg ? `${y} 年逐月到手 · 折人民币` : `${y} 年逐月到手`);
-    setText($("monthlySub"), model.sg ? `月薪 S$${fmt0(model.sg.sgd)}，按 1 新元 = ¥${model.sg.rate.toFixed(4)} 折算；实习不算个税、不交 CPF`
-      : "累计预扣：税率逐级上调，年初到手多、年底少");
+    const name = span ? "最近 12 个月到手" : `${win[0].y} 年逐月到手`;
+    setText($("monthlyTitle"), model.sg ? `${name} · 折人民币` : name);
+    const range = span ? `${win[0].y} 年 ${win[0].m} 月到 ${win[11].y} 年 ${win[11].m} 月 · ` : "";
+    setText($("monthlySub"), range + (model.sg ? `月薪 S$${fmt0(model.sg.sgd)}，按 1 新元 = ¥${model.sg.rate.toFixed(4)} 折算；实习不算个税、不交 CPF`
+      : "累计预扣：税率逐级上调，年初到手多、年底少"));
     setHTML($("monthlyLegend"),
       `<span><i style="background:var(--s-net)"></i>工资</span>` +
       (hasLump ? `<span><i style="background:var(--s-lump)"></i>一次性</span>` : "") +
@@ -2287,7 +2302,8 @@
       (hasActual ? `<span><i class="act"></i>实到</span>` : ""));
     const taxEl = $("monthlyTax");
     taxEl.hidden = !showTax;
-    if (showTax) setHTML(taxEl, `<i aria-hidden="true"></i>` + parts(`每月个税${!model.preview && y === now().getFullYear() ? ` · 已缴 <b>${yuan(paidToDate(model, res, now()).tax)}</b>` : ""} · 全年预计 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b>`));
+    const yr = span ? "今年" : "";   // 跨年时「已缴」「全年预计」说的是今年
+    if (showTax) setHTML(taxEl, `<i aria-hidden="true"></i>` + parts(`每月个税${!model.preview && y === nowY ? ` · ${yr}已缴 <b>${yuan(paidToDate(model, res, now()).tax)}</b>` : ""} · ${yr}全年预计 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b>`));
 
     const W = Math.max(280, box.clientWidth), H = box.clientHeight || 320;
     // 底下从上到下：月份、分隔线、每月个税（小柱 + 数字）
@@ -2319,11 +2335,12 @@
     let bars = "", xl = `<g class="axis x">`, labels = "", hits = "";
     const maxNet = Math.max(...data.filter(Boolean).map((d) => d.net));
     data.forEach((d, i) => {
-      const m = i + 1, cx = ml + slot * i + slot / 2, x = cx - bw / 2;
-      const isCur = m === cur;
+      const m = win[i].m, cx = ml + slot * i + slot / 2, x = cx - bw / 2;
+      const isCur = i === curI;
+      if (span && i > 0 && m === 1) xl += `<line class="ysep" x1="${ml + slot * i}" x2="${ml + slot * i}" y1="${mt}" y2="${mt + ih + 24}"/>`;   // 跨年：1 月前面一条淡线
       xl += `<text x="${cx}" y="${mt + ih + 18}" text-anchor="middle" class="${isCur ? "now-tick" : ""}">${narrow ? m : m + "月"}</text>`;
       if (!d) return;
-      const hasL = d.lumpNet > 0, sp = salPaid(m), lp = !hasL || lumpPaid(m), future = !sp && !(hasL && lp);
+      const hasL = d.lumpNet > 0, sp = salPaid(i), lp = !hasL || lumpPaid(i), future = !sp && !(hasL && lp);
       const ySal = sy(d.salNet), hSal = sy(0) - ySal, fut = (paid) => (paid || future ? "" : ' class="fut"');
       let col = `<path fill="var(--s-net)"${fut(sp)} d="${barPath(x, ySal, bw, hSal, hasL ? 0 : 4)}"/>`;
       if (hasL) {
@@ -2340,34 +2357,35 @@
         const ya = sy(Math.max(0, actual[i])).toFixed(1);
         col += `<g class="act"><line x1="${x - 4}" x2="${x + bw + 4}" y1="${ya}" y2="${ya}"/><circle cx="${cx}" cy="${ya}" r="3"/></g>`;
       }
-      bars += `<g class="col${future ? " future" : ""}" data-m="${m}">${col}</g>`;
+      bars += `<g class="col${future ? " future" : ""}" data-i="${i}" data-m="${m}">${col}</g>`;
       if (isCur || (d.net === maxNet && hasL)) {
         labels += `<text class="label" x="${cx}" y="${sy(d.net) - 7}" text-anchor="middle">${tickLabel(Math.round(d.net))}</text>`;
       }
-      hits += `<rect class="hit" data-m="${m}" x="${ml + slot * i}" y="${mt}" width="${slot}" height="${H - mt}" fill="transparent"/>`;
+      hits += `<rect class="hit" data-i="${i}" data-y="${win[i].y}" data-m="${m}" x="${ml + slot * i}" y="${mt}" width="${slot}" height="${H - mt}" fill="transparent"/>`;
     });
     xl += `</g>`;
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${y} 年逐月到手和每月个税，数据见计算明细里的逐月表">${g}${ax}${xl}${bars}${labels}${hits}</svg>`;
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${name}和每月个税，数据见计算明细里的逐月表">${g}${ax}${xl}${bars}${labels}${hits}</svg>`;
     $("actStrip").style.setProperty("--ml", ml + "px");
     $("actStrip").style.setProperty("--mr", mr + "px");
 
     const tip = $("tooltip");
     const show = (e) => {
-      const m = Number(e.target.dataset.m), d = data[m - 1];
+      const i = Number(e.target.dataset.i), d = data[i];
       if (!d) return;
-      box.querySelectorAll(".col").forEach((c) => c.classList.toggle("dim", Number(c.dataset.m) !== m));
-      const pending = !salPaid(m) || (d.lumpNet > 0 && !lumpPaid(m));
-      tip.innerHTML = `<h4>${y} 年 ${m} 月${m === cur ? " · 本月" : ""}${!pending ? "" : salPaid(m) ? " · 一次性收入还没到账" : ` · 预计 ${md2(salaryPayDate(model, y, m))}${d.lumpNet > 0 && lumpPaid(m) ? "发工资（一次性收入已到账）" : "到账"}`}</h4>` +
+      const { y: yy, m } = win[i];
+      box.querySelectorAll(".col").forEach((c) => c.classList.toggle("dim", Number(c.dataset.i) !== i));
+      const pending = !salPaid(i) || (d.lumpNet > 0 && !lumpPaid(i));
+      tip.innerHTML = `<h4>${yy} 年 ${m} 月${i === curI ? " · 本月" : ""}${!pending ? "" : salPaid(i) ? " · 一次性收入还没到账" : ` · 预计 ${md2(salaryPayDate(model, yy, m))}${d.lumpNet > 0 && lumpPaid(i) ? "发工资（一次性收入已到账）" : "到账"}`}</h4>` +
         `<div class="tr"><span>税前工资</span><b>${fmt0(d.gross + d.ded)}</b></div>` +
         (d.ded ? `<div class="tr"><span>${d.lv ? `${d.lv.names} ${d.lv.days} 天` : "请假扣款"}</span><b>−${fmt0(d.ded)}</b></div>` : "") +
         (d.lump ? `<div class="tr"><span>一次性收入</span><b>${fmt0(d.lump)}</b></div>` : "") +
         `<div class="tr"><span>五险一金</span><b>−${fmt0(d.si)}</b></div>` +
         `<div class="tr"><span>个税（预扣率 ${rateStr(d.rate)}）</span><b>−${fmt0(d.tax)}</b></div>` +
-        (d.lumpNet > 0 && salPaid(m) !== lumpPaid(m) ? `<div class="tr"><span>其中已扣（${salPaid(m) ? "工资" : "一次性收入"}那部分）</span><b>−${fmt0(salPaid(m) ? d.salTax : d.lumpTax)}</b></div>` : "") +
+        (d.lumpNet > 0 && salPaid(i) !== lumpPaid(i) ? `<div class="tr"><span>其中已扣（${salPaid(i) ? "工资" : "一次性收入"}那部分）</span><b>−${fmt0(salPaid(i) ? d.salTax : d.lumpTax)}</b></div>` : "") +
         `<div class="tr sum"><span><i style="background:var(--s-net)"></i>工资到手</span><b>${fmt0(d.salNet)}</b></div>` +
         (d.lumpNet ? `<div class="tr"><span><i style="background:var(--s-lump)"></i>一次性到手</span><b>${fmt0(d.lumpNet)}</b></div>` : "") +
         `<div class="tr"><span>当月到手</span><b>${fmt0(d.net)}</b></div>` +
-        (actual[m - 1] != null ? `<div class="tr"><span><i class="act"></i>实际到账</span><b>${fmt0(actual[m - 1])}（${signMoney(actual[m - 1] - d.net, "")}）</b></div>` : "");
+        (actual[i] != null ? `<div class="tr"><span><i class="act"></i>实际到账</span><b>${fmt0(actual[i])}（${signMoney(actual[i] - d.net, "")}）</b></div>` : "");
       tip.hidden = false;
       const tw = tip.offsetWidth, th = tip.offsetHeight;
       let lx = e.clientX + 14, ly = e.clientY - th - 12;
@@ -2380,7 +2398,7 @@
       tip.hidden = true; tip.classList.remove("pinned"); chartTip = null;
       box.querySelectorAll(".col").forEach((c) => c.classList.remove("dim"));
     };
-    renderActual(y, res, narrow);
+    renderActual(win, narrow);
     let ptype = "mouse";
     box.querySelectorAll(".hit").forEach((h) => {
       h.addEventListener("pointerdown", (e) => { ptype = e.pointerType; });
@@ -2388,10 +2406,10 @@
       h.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && !chartTip) hide(); });
       h.addEventListener("click", (e) => {
         if (ptype === "mouse") return;
-        const m = Number(h.dataset.m);
-        if (chartTip && chartTip.m === m) return hide();
+        const i = Number(h.dataset.i);
+        if (chartTip && chartTip.i === i) return hide();
         show(e);
-        if (!tip.hidden) { tip.classList.add("pinned"); chartTip = { m, hide }; }
+        if (!tip.hidden) { tip.classList.add("pinned"); chartTip = { i, hide }; }
       });
     });
   }
@@ -3522,10 +3540,10 @@
     const c = e.target.closest(".act-cell[data-m]");
     if (!c) return;
     e.stopPropagation();
-    const m = Number(c.dataset.m);
-    if (actPop && actPop.m === m) { closeActPop(); return; }
+    const m = Number(c.dataset.m), y = Number(c.dataset.y) || model.year;
+    if (actPop && actPop.y === y && actPop.m === m) { closeActPop(); return; }
     closeActPop();
-    actPop = { y: model.year, m };
+    actPop = { y, m };
     c.classList.add("on");
     renderActPop();
     const first = $("actPop").querySelector('input[data-k="net"]');

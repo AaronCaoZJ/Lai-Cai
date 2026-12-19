@@ -537,6 +537,7 @@ body.private .mode-pop .mv, body.private .mode-pop .md b { filter: blur(8px); }
 .chart .col.dim { opacity: 0.25; }
 .chart .label { fill: var(--text); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
 .chart .now-tick { fill: var(--text); font-weight: 700; }
+.chart .ysep { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }   /* 逐月到手跨年：1 月前面一条淡线 */
 .chart .grid line.sep { stroke: var(--line); }
 .chart .tax-val { fill: var(--text-2); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .chart .tax-val.now { fill: var(--text); font-weight: 700; }

@@ -321,12 +321,31 @@ test("配色：默认睡莲，旧的果味迁移一次，每套都能用", async
 });
 
 // ─── 新加坡实习 ──────────────────────────────────────────────────────────────
+test("逐月到手画最近 12 个月：到了 1 月，去年 12 月还在图上，能直接填上个月的实到", async () => {
+  const p = await open({ now: "2027-01-10T10:00:00", profiles: [{ id: "a", name: "x", entry: "2025-07" }] });
+  assert.equal(await text(p, "monthlyTitle"), "最近 12 个月到手");
+  assert.match(await text(p, "monthlySub"), /^2026 年 2 月到 2027 年 1 月/);
+  assert.deepEqual(await p.$$eval("#monthlyChart .hit", (hs) => hs.map((h) => `${h.dataset.y}-${h.dataset.m}`)).then((x) => [x[0], x[10], x[11]]), ["2026-2", "2026-12", "2027-1"]);
+  assert.equal(await p.locator("#monthlyChart .ysep").count(), 1, "1 月前面一条线分开两年");
+  assert.match(await text(p, "monthlyTax"), /今年全年预计/);
+  // 去年 12 月那格能填，存在 2026-12
+  await p.click('#actStrip .act-cell[data-y="2026"][data-m="12"]');
+  assert.match(await p.locator("#actPop").innerText(), /2026 年 12 月/);
+  await p.fill('#actPop [data-k="net"]', "20000");
+  await p.click('#actPop [data-act="save"]');
+  assert.match(await p.locator('#actStrip .act-cell[data-y="2026"][data-m="12"]').innerText(), /20,000/);
+  // 悬停 12 月的柱子：写的是 2026 年 12 月
+  await p.hover('#monthlyChart .hit[data-y="2026"][data-m="12"]');
+  assert.match(await p.locator("#tooltip").innerText(), /^2026 年 12 月/);
+  noErrors(p); await close(p);
+});
+
 test("新加坡实习：按汇率折人民币，开始前、结束后、汇率接口全挂", async () => {
   const sg = { id: "a", name: "实习", region: "sg", sg_gross: 3000, entry: "2027-01", end: "2027-06" };
   let p = await open({ now: "2027-03-10T14:00:00", profiles: [sg] });
   await p.waitForFunction(() => LaiCai.model.sg.rate === 5.5);
   assert.equal(await p.evaluate(() => Math.round(LaiCai.model.base.gross)), 16500);
-  assert.equal(await p.locator("#monthlyChart .col").count(), 6);
+  assert.equal(await p.locator("#monthlyChart .col").count(), 3, "画最近 12 个月：实习 1 月开始，到本月（3 月）是 3 个月");
   assert.equal(await p.locator("#monthlyChart .tax-val").count(), 0);
   assert.equal(await p.evaluate(() => document.getElementById("tTax").previousElementSibling.innerText), "汇率");
   assert.match(await text(p, "tYearSub"), /实习 6 个月共 ¥99,000/);
@@ -678,7 +697,8 @@ test("到手核对：在逐月到手图下面的「实到」一行填，填过�
   noErrors(p); await close(p);
 
   p = await open({ now: "2026-06-15T15:00:00" });
-  assert.equal(await p.locator("#actStrip button.act-cell").count(), 6, "7 月以后还没到，不能填");
+  assert.equal(await p.locator("#actStrip button.act-cell").count(), 12, "画的是最近 12 个月，都能填");
+  assert.deepEqual(await p.$eval("#actStrip button.act-cell", (b) => [b.dataset.y, b.dataset.m]), ["2025", "7"], "从去年 7 月开始");
   await close(p);
 
   p = await open({ now: "2027-03-20T14:00:00", profiles: [{ id: "a", name: "实习", region: "sg", sg_gross: 3000, entry: "2027-01", end: "2027-06" }] });
