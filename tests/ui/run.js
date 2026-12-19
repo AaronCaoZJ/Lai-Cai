@@ -906,10 +906,12 @@ test("存款：账户图标——按名字认出银行、支付、证券、现�
     { id: "e", name: "现金", kind: "other", cur: "CNY", history: { "2026-12": 1000 } },
     { id: "f", name: "我的卡", kind: "current", cur: "CNY", history: { "2026-12": 3000 } },
     { id: "g", name: "DBS", kind: "current", cur: "SGD", icon: "ocbc", history: { "2026-12": 3000 } },   // 选过的就用选的
+    { id: "h", name: "Trust Bank", kind: "current", cur: "SGD", history: { "2026-12": 2000 } },
+    { id: "i", name: "工行积存金", kind: "invest", cur: "CNY", history: { "2026-12": 6000 } },
   ] };
   const p = await open({ now: "2026-12-10T15:00:00", savings, hash: "#savings" });
   const icon = (name) => p.locator(".sav-acc", { hasText: name }).locator(".sav-acc-row .sav-av").getAttribute("data-icon");
-  for (const [n, k] of [["招商银行", "cmb"], ["余额宝", "alipay"], ["富途证券", "sec-intl"], ["沪深300", "sec-cn"], ["现金", "cash"], ["我的卡", "letter"], ["DBS", "ocbc"]]) assert.equal(await icon(n), k, n);
+  for (const [n, k] of [["招商银行", "cmb"], ["余额宝", "alipay"], ["富途证券", "sec-intl"], ["沪深300", "sec-cn"], ["现金", "cash"], ["我的卡", "letter"], ["DBS", "ocbc"], ["Trust Bank", "trust"], ["工行积存金", "gold"]]) assert.equal(await icon(n), k, n);
   assert.equal(await p.locator(".sav-acc", { hasText: "余额宝" }).locator(".sav-av svg").count(), 1, "标志是图，不算进文字");
   // 一类一个模块
   assert.equal(await p.locator("#savAccounts .sav-grp").count(), 3);
@@ -921,9 +923,9 @@ test("存款：账户图标——按名字认出银行、支付、证券、现�
   await acc.locator("[data-set=name]").fill("我的储蓄卡");
   await acc.locator("[data-ico-toggle]").click();
   const open_ = p.locator(".sav-acc.open");
-  assert.deepEqual(await open_.locator(".sav-ico-sec h4").allInnerTexts(), ["中国的银行", "新加坡", "美国", "支付", "证券和现金", "其他"]);
+  assert.deepEqual(await open_.locator(".sav-ico-sec h4").allInnerTexts(), ["中国的银行", "新加坡", "美国", "支付", "证券、黄金和现金", "其他"]);
   assert.equal(await open_.locator('.sav-ico-opt[aria-pressed="true"]').getAttribute("data-pick"), "letter");
-  for (const k of ["icbc", "ccb", "abc", "boc", "cmb", "bocom", "psbc", "citic", "spdb", "cib", "cmbc", "cgb", "dbs", "ocbc", "uob", "sc", "hsbc", "chase", "bofa", "wells", "citi", "amex", "wechat", "alipay", "sec-cn", "sec-intl", "cash"])
+  for (const k of ["icbc", "ccb", "abc", "boc", "cmb", "bocom", "psbc", "citic", "spdb", "cib", "cmbc", "cgb", "dbs", "ocbc", "uob", "trust", "sc", "hsbc", "chase", "bofa", "wells", "citi", "amex", "wechat", "alipay", "sec-cn", "sec-intl", "gold", "cash"])
     assert.equal(await open_.locator(`[data-pick="${k}"]`).count(), 1, k);
   assert.ok(await open_.locator(".sav-ico-opt svg").evaluateAll((xs) => xs.length > 30 && xs.every((s) => getComputedStyle(s).fill !== "none" && getComputedStyle(s).stroke === "none")), "全部是实心图标，没有线稿");
   await open_.locator('[data-pick="icbc"]').click();
