@@ -845,8 +845,11 @@ test("用词统一：「到手」是打到卡上的钱（不含公积金、股�
   assert.match(await p.locator("#flowList").innerText(), new RegExp(`到手\\s+${r.cash.toLocaleString("en-US")}`));
   const head = await p.locator("#yearsTable thead").innerText();
   assert.match(head, /个税\s+股票个税\s+综合税率\s+到手\s+公积金账户\s+全包/);
-  // 综合税率：全部个税（含股票）÷ 税前总包；个税卡片右上角、逐年推算、明细要点是同一个数
-  const rate = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return (x.total_tax / x.package * 100).toFixed(1) + "%"; });
+  // 综合税率：到手以外扣掉的全部（个税含股票 + 五险一金个人部分）÷ 税前总包；个税卡片右上角、逐年推算、明细要点是同一个数
+  const rate = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return ((x.total_tax + x.si_personal) / x.package * 100).toFixed(1) + "%"; });
+  const taxOnly = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return (x.total_tax / x.package * 100).toFixed(1) + "%"; });
+  assert.notEqual(rate, taxOnly, "不只算个税");
+  assert.match(await p.locator("#tTaxRate").getAttribute("title"), /五险一金个人部分/);
   assert.equal(await text(p, "tTaxRate"), `综合 ${rate}`);
   assert.ok((await p.locator("#yearsTable tr.current").innerText()).includes(rate));
   assert.match(await p.locator("#yearsTable tr.total").innerText(), /\d+\.\d%/);
