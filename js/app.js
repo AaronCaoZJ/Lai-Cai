@@ -120,6 +120,17 @@
   const dayDiff = (a, b) => Math.round((startOfDay(b) - startOfDay(a)) / 86400000);
   const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 
+  // ─── 天色：总览卡片的底色跟着此刻的时间变（css/style.css「天色」）。清晨 6–9 点、白天 9–16 点、傍晚 16–19 点、其余是夜里 ───
+  const skyOf = (d) => { const h = d.getHours(); return h >= 6 && h < 9 ? "dawn" : h >= 9 && h < 16 ? "day" : h >= 16 && h < 19 ? "dusk" : "night"; };
+  function applySky(first) {
+    const root = document.documentElement, k = skyOf(now());
+    if (root.dataset.sky === k) return;
+    if (first) root.classList.add("sky-now");   // 刚打开：直接是此刻的天色
+    root.dataset.sky = k;
+    if (first) { getComputedStyle(root).getPropertyValue("--sky-1"); requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("sky-now"))); }
+  }
+  applySky(true);
+
   // ─── 设置与企业档案 ────────────────────────────────────────────────────────
   // 存在 localStorage 的 laicai.v2 里：{ prefs: 显示偏好, active: 当前档案 id, profiles: [{ id, name, ...薪资设置 }] }。
   // 每个档案一套薪资和发放规则；到手/税前、隐私、小组件、外观这些显示偏好所有档案共用。
@@ -2776,6 +2787,7 @@
 
   let lastSec = -1;
   function tick(force) {
+    applySky(false);   // 跨过时段（比如 16 点进入傍晚）就换天色，慢慢过渡
     if (!model) return;
     const t = now();
     if (t.toDateString() !== model.dayKey) { recompute(); return; }
@@ -3319,14 +3331,14 @@
   }
 
   // ─── 配色 ──────────────────────────────────────────────────────────────────
-  // 设置里的预览色块：主卡片底色、两团光晕、三个圆环色。真正生效的颜色在 css/style.css 末尾的 data-palette 里
+  // 配色管强调色、图表和三个圆环的颜色（总览卡片的底色是天色，不跟配色）。设置里的预览：三个圆环色放在此刻的天色上。真正生效的颜色在 css/style.css 末尾的 data-palette 里
   const PALETTES = [
-    { key: "monet", name: "莫奈 · 睡莲", hero: "#102538", glow: ["#7fa7d6", "#6fb894"], dots: ["#f0a6c4", "#a9d8a0", "#9cc7f2"] },
-    { key: "apple", name: "果味", hero: "#0b0b10", glow: ["#ff8a00", "#5e5ce6"], dots: ["#ff375f", "#9be22d", "#2ee6f0"] },
-    { key: "morandi", name: "莫兰迪", hero: "#2e2a28", glow: ["#b88a7c", "#8796ae"], dots: ["#d9a7a0", "#aec3a6", "#a8b9d1"] },
-    { key: "vangogh", name: "梵高 · 星空", hero: "#0a1736", glow: ["#f2b81e", "#1f5fd0"], dots: ["#f6c430", "#5a94f0", "#4fc6bb"] },
-    { key: "dunhuang", name: "敦煌", hero: "#2b1913", glow: ["#c4472d", "#2f7f8f"], dots: ["#e0623f", "#4db39f", "#e8c06f"] },
-    { key: "bauhaus", name: "包豪斯", hero: "#151515", glow: ["#e63b2e", "#2459c9"], dots: ["#ef4135", "#f6c624", "#2f6fdf"] },
+    { key: "monet", name: "莫奈 · 睡莲", dots: ["#f0a6c4", "#a9d8a0", "#9cc7f2"] },
+    { key: "apple", name: "果味", dots: ["#ff375f", "#9be22d", "#2ee6f0"] },
+    { key: "morandi", name: "莫兰迪", dots: ["#d9a7a0", "#aec3a6", "#a8b9d1"] },
+    { key: "vangogh", name: "梵高 · 星空", dots: ["#f6c430", "#5a94f0", "#4fc6bb"] },
+    { key: "dunhuang", name: "敦煌", dots: ["#e0623f", "#4db39f", "#e8c06f"] },
+    { key: "bauhaus", name: "包豪斯", dots: ["#ef4135", "#f6c624", "#2f6fdf"] },
   ];
 
   // ─── 设置面板 ──────────────────────────────────────────────────────────────
@@ -3443,7 +3455,7 @@
         } else if (f.type === "palette") {
           h += `<div class="palette-grid" role="radiogroup" id="f_${f.key}">` + PALETTES.map((p) =>
             `<button type="button" role="radio" data-key="${f.key}" data-val="${p.key}">` +
-            `<span class="pal-swatch" style="background:radial-gradient(circle at 18% 20%, ${p.glow[0]} 0, transparent 60%),radial-gradient(circle at 85% 85%, ${p.glow[1]} 0, transparent 60%),${p.hero}">` +
+            `<span class="pal-swatch">` +   // 这套配色的三个圆环色，放在此刻的天色上
             p.dots.map((c) => `<i style="border-color:${c}"></i>`).join("") + `</span><span class="pal-name">${p.name}</span></button>`).join("") + `</div>`;
         } else if (f.type === "time") {
           h += `<input id="f_${f.key}" type="time" data-key="${f.key}">`;

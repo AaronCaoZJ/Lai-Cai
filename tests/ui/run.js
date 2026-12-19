@@ -1370,6 +1370,46 @@ test("排版：收入、存款、市场三个页面切换时顶栏一样高，�
   }
 });
 
+test("总览卡片是天色：清晨、白天、傍晚、夜里四种，三个页面一样；跨过时段自动换；卡片上的白色小字对比度不低于 4.5；配色不改它", async () => {
+  const lum = (c) => { const v = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const over = (fg, a, bg) => fg.map((f, i) => a * f + (1 - a) * bg[i]);
+  const rgba = (str) => { const m = str.match(/[\d.]+/g).map(Number); return { c: m.slice(0, 3), a: m.length > 3 ? m[3] : 1 }; };
+  const backgrounds = new Set();
+  for (const [now, sky] of [["2026-12-18T07:30:00", "dawn"], ["2026-12-18T12:00:00", "day"], ["2026-12-18T17:00:00", "dusk"], ["2026-12-18T22:00:00", "night"], ["2026-12-19T03:00:00", "night"]]) {
+    const p = await open({ now });
+    const r = await p.evaluate(() => {
+      const cs = getComputedStyle(document.documentElement), v = (k) => cs.getPropertyValue(k).trim();
+      return { sky: document.documentElement.dataset.sky, bg: ["#hero", ".sav-hero", ".mk-hero"].map((s) => getComputedStyle(document.querySelector(s)).backgroundImage),
+        stops: [v("--sky-1"), v("--sky-2"), v("--sky-3")], glow: v("--sky-glow"), t2: getComputedStyle(document.querySelector("#heroLabel")).color, glowDivs: document.querySelectorAll(".hero-glow").length };
+    });
+    assert.equal(r.sky, sky, now);
+    assert.equal(new Set(r.bg).size, 1, "三个页面的总览卡片是同一片天");
+    assert.equal(r.glowDivs, 0, "不再有飘动的彩色光斑");
+    backgrounds.add(r.bg[0]);
+    // 次要色小字（总览标签那种 72% 的白）放在每一段颜色上，连光晕叠上去最亮的地方，对比度都不低于 4.5
+    const t2 = rgba(r.t2), glow = rgba(r.glow);
+    for (const st of r.stops) {
+      for (const bg of [rgba(st).c, over(glow.c, glow.a, rgba(st).c)]) {
+        const c = ratio(over(t2.c, t2.a, bg), bg);
+        assert.ok(c >= 4.5, `${sky} ${st} 上的小字对比度 ${c.toFixed(2)}`);
+      }
+    }
+    noErrors(p); await close(p);
+  }
+  assert.equal(backgrounds.size, 4, "四种天色各不一样");
+  // 8:59:58 打开是清晨，过两秒进入白天，自己换
+  const p = await open({ now: "2026-12-18T08:59:58" });
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.sky), "dawn");
+  await p.waitForFunction(() => document.documentElement.dataset.sky === "day", null, { timeout: 6000 });
+  // 配色只管强调色、图表和圆环，不改总览卡片
+  const bg = () => p.evaluate(() => getComputedStyle(document.getElementById("hero")).backgroundImage);
+  const before = await bg();
+  await p.evaluate(() => LaiCai.setState({ palette: "vangogh" }, { chromeOnly: true }));
+  assert.equal(await bg(), before);
+  noErrors(p); await close(p);
+});
+
 test("排版：样式表里的字号都用按用途起名的 --t-* 档（不写尺寸、不写 em），字重只有 400 / 500 / 600", async () => {
   const css = fs.readFileSync(path.join(ROOT, "css/style.css"), "utf8");
   const root = css.slice(0, css.indexOf("}", css.indexOf(":root")));
