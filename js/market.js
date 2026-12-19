@@ -41,11 +41,11 @@
   const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const num = (v) => (v === null || v === undefined || v === "" || !isFinite(Number(v)) ? null : Number(v));
   const f = (v, d = 2) => (v === null ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
-  const sign = (v, d = 2) => (v === null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + f(Math.abs(v), d));
+  // 带正负号；四舍五入以后是 0 的不带（不写「−0.0%」）
+  const sign = (v, d = 2) => { if (v === null) return "—"; const t = f(Math.abs(v), d); return (Number(t.replace(/,/g, "")) === 0 ? "" : v > 0 ? "+" : "−") + t; };
   const pctTxt = (v, d = 1) => (v === null ? "—" : sign(v, d) + "%");
-  // 涨跌的方向：只管数字变大还是变小（涨红跌绿，没变灰），不管好坏
-  const dirOf = (v) => (v === null || v === undefined || !isFinite(v) || v === 0 ? "flat" : v > 0 ? "up" : "down");
-  const chgEl = (txt, d, cls = "mk-chg") => { const e = h("span", cls, txt); e.dataset.dir = dirOf(d); return e; };
+  // 涨跌的方向跟着写出来的数走：「+」涨（红）、「−」跌（绿），0、持平、取不到是灰的；不管好坏
+  const chgEl = (txt, cls = "mk-chg") => { const e = h("span", cls, txt); e.dataset.dir = /^\+/.test(txt) ? "up" : /^−/.test(txt) ? "down" : "flat"; return e; };
   const ymd = (s) => String(s || "").slice(0, 10);
   const md = (s) => { const m = ymd(s).match(/^(\d{4})-(\d\d)-(\d\d)$/); return m ? `${Number(m[2])} 月 ${Number(m[3])} 日` : ymd(s); };
   const ym = (s) => { const m = ymd(s).match(/^(\d{4})-(\d\d)/); return m ? `${m[1]} 年 ${Number(m[2])} 月` : ymd(s); };
@@ -284,9 +284,9 @@
     const H = o.hist, s = H && H.series;
     if (!s || s.length < 2 || s[0][1] === null || s[1][1] === null) return null;
     const d = s[0][1] - s[1][1], t = H.fmt(Math.abs(d));
-    return Number(t.replace(/,/g, "")) === 0 ? { txt: "持平", d: 0, vs: H.monthly ? "比上月" : "比前一天" } : { txt: (d > 0 ? "+" : "−") + t, d, vs: H.monthly ? "比上月" : "比前一天" };
+    return { txt: Number(t.replace(/,/g, "")) === 0 ? "持平" : (d > 0 ? "+" : "−") + t, vs: H.monthly ? "比上月" : "比前一天" };
   }
-  // 一张指标卡。o: { title, plain, value, unit, chg:{txt,d,vs}, date, note, gauge:{pct,lo,hi,loTxt,hiTxt}, level, word, now, high, low, src }
+  // 一张指标卡。o: { title, plain, value, unit, chg:{txt,vs}, date, note, gauge:{pct,lo,hi,loTxt,hiTxt}, level, word, now, high, low, src }
   // 每张卡固定 8 块（标题、说明、数字、日期、位置条、现在、高低说明、来源），没有的块留空：
   // 同一行的卡片用 CSS subgrid 共用这 8 行的行高，数字、位置条、「现在」在同一高度上，卡片底部也对齐。
   function card(o) {
@@ -300,7 +300,7 @@
     if (o.unit) v.append(h("small", null, o.unit));
     // 大数字后面：比上一次涨了（红）跌了（绿）多少
     const ch = o.chg !== undefined ? o.chg : autoChg(o);
-    if (ch) { const dl = h("span", "mk-delta"); dl.append(h("small", null, ch.vs), chgEl(ch.txt, ch.d)); v.append(dl); }
+    if (ch) { const dl = h("span", "mk-delta"); dl.append(h("small", null, ch.vs), chgEl(ch.txt)); v.append(dl); }
     const slot = h("div", "mk-gslot");
     const hc = o.hist && o.hist.series && o.hist.series.length > 2 ? histChart(o) : null;
     if (hc) slot.append(hc);
@@ -382,13 +382,13 @@
     el.replaceChildren(...P.idx.map((x) => {
       const t = h("div", "mk-idx");
       // 右上角一个小徽标写今天涨跌（涨红跌绿），扫一眼就知道哪些在涨、哪些在跌；下面一行今年的涨跌也是红绿字
-      const top = h("div", "mk-idx-top"), pill = chgEl(pctTxt(x.chg, 2), x.chg, "mk-pill");
+      const top = h("div", "mk-idx-top"), pill = chgEl(pctTxt(x.chg, 2), "mk-pill");
       pill.title = "今日 " + pctTxt(x.chg, 2);
       pill.setAttribute("aria-label", "今日 " + pctTxt(x.chg, 2));
       top.append(h("span", "mk-idx-name", x.name), pill);
       t.append(top, h("div", "mk-idx-last", x.last === null ? "—" : f(x.last, 2)));
       const sub = h("div", "mk-idx-sub"), ytd = h("span", null, "今年 ");
-      ytd.append(x.kl === "wait" ? "…" : chgEl(pctTxt(x.ytd), x.ytd));
+      ytd.append(x.kl === "wait" ? "…" : chgEl(pctTxt(x.ytd)));
       sub.append(ytd, h("span", "mk-idx-mk", x.mk));
       t.append(sub);
       if (x.kl !== "ok") {
@@ -642,7 +642,7 @@
           const r = x.rows || [], i = r.length && ymd(r[r.length - 1][0]) === ymd(x.date) ? r.length - 2 : r.length - 1, prev = i >= 0 ? r[i][1] : null;
           if (!prev) return null;
           const d = ((x.last - prev) / prev) * 100;
-          return { txt: pctTxt(d, 2), d: Number(d.toFixed(2)), vs: "今日" };
+          return { txt: pctTxt(d, 2), vs: "今日" };
         })(),
         gauge: x.hi > x.lo ? { pct: ((x.last - x.lo) / (x.hi - x.lo)) * 100, loTxt: `52 周最低 ${f(x.lo, 4)}`, hiTxt: `最高 ${f(x.hi, 4)}`, label: "52 周区间里的位置" } : null,
         hist: x.rows ? { series: x.rows.slice().reverse(), fmt: (v) => f(v, 4), years: 1 } : null,
@@ -658,7 +658,7 @@
       out.push(card({
         title: "布伦特原油",
         plain: "国际油价的主要参考，单位是美元/桶。",
-        value: f(o.last, 2), unit: "美元/桶", date: `${md(o.date)} ${o.time}`, chg: o.chg === null ? null : { txt: pctTxt(o.chg, 2), d: o.chg, vs: "今日" },
+        value: f(o.last, 2), unit: "美元/桶", date: `${md(o.date)} ${o.time}`, chg: o.chg === null ? null : { txt: pctTxt(o.chg, 2), vs: "今日" },
         // 有近 10 年的日线就画走势、按近 10 年算位置；取不到才退回今天的区间
         ...(() => {
           const rows = O && O.rows && O.rows.length > 10 ? O.rows.slice() : null;
@@ -681,7 +681,7 @@
         title: "借钱买 A 股的规模（融资余额）",
         plain: "投资者向券商借钱买股票的总额，以及它占 A 股流通市值的比例。看市场情绪和杠杆。",
         value: f(amt / 1e12, 2), unit: "万亿元", date: `${md(d)} · 占流通市值 ${f(ratio, 2)}%`,
-        chg: M.rows[1] && M.rows[1][1] !== null ? (() => { const dd = Math.round((amt - M.rows[1][1]) / 1e8); return { txt: dd ? sign(dd, 0) + " 亿元" : "持平", d: dd, vs: "比前一天" }; })() : null, gauge: g, hist: { series: M.rows.map((r) => [r[0], r[2]]), fmt: (x) => f(x, 2), unit: "%" }, level: band(g.pct), word: g.pct < 20 ? "情绪冷" : g.pct > 80 ? "情绪热" : "中等",
+        chg: M.rows[1] && M.rows[1][1] !== null ? (() => { const dd = Math.round((amt - M.rows[1][1]) / 1e8); return { txt: dd ? sign(dd, 0) + " 亿元" : "持平", vs: "比前一天" }; })() : null, gauge: g, hist: { series: M.rows.map((r) => [r[0], r[2]]), fmt: (x) => f(x, 2), unit: "%" }, level: band(g.pct), word: g.pct < 20 ? "情绪冷" : g.pct > 80 ? "情绪热" : "中等",
         now: `占比${histWord(g.pct)}。${g.pct > 80 ? "借钱炒股的人多，情绪热；一旦下跌，被迫卖出会放大跌幅。" : g.pct < 20 ? "借钱炒股的人少，情绪冷。" : ""}`,
         high: "情绪热、杠杆多。下跌时借钱的人被迫卖出，容易越跌越快。",
         low: "情绪冷，借钱买股票的人少。",
