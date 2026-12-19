@@ -1648,13 +1648,13 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-set[open] > summary::after { transform: rotate(90deg); }
 .sav-set-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 10px; }
 .sav-set-body > label { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--text-2); min-width: 0; }
+.sav-set-body > label.wide { grid-column: 1 / -1; }   /* 名字占一行，类型和货币并排 */
 .sav-set-body input[type="text"], .sav-set-body select { font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--fill); border: 1px solid transparent; border-radius: 10px; padding: 7px 10px; min-width: 0; }
 .sav-set-body .sav-in { border-radius: 10px; padding: 0 10px; }
 .sav-set-actions { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .sav-set-ico { grid-column: 1 / -1; display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--text-2); }
-.sav-ico-cur { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; border: 0; border-radius: 12px; background: var(--fill); padding: 5px 12px 5px 6px; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.sav-ico-cur { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; border: 0; border-radius: 12px; background: var(--fill); padding: 4px 12px 4px 5px; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
 .sav-ico-cur .sav-av, .sav-ico-opt .sav-av { grid-area: auto; }
-.sav-ico-cur .sav-av { width: 34px; height: 34px; }
 .sav-ico-cur > span:not(.sav-av) { flex: 1; min-width: 0; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sav-ico-cur > em { font-style: normal; font-size: var(--fs-md); font-weight: 500; color: var(--accent); flex: none; }
 .sav-ico-pick { grid-column: 1 / -1; display: grid; gap: 12px; padding: 2px 0 4px; animation: sav-open 0.22s var(--ease); }
@@ -1699,9 +1699,8 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-in.big input { font-size: var(--fs-xl); font-weight: 600; }
 .sav-row.changed .sav-in.big { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 .sav-row.changed .sav-ed-n small::after { content: " · 改了"; color: var(--accent); }
-/* 新加的账户：名字、类型、货币、余额、年利率一行填完 */
-.sav-row.new { grid-template-columns: 36px minmax(0, 1.4fr) auto auto minmax(8em, 1fr) 6.5em 28px; }
-.sav-row.new .sav-in.rate { height: 42px; border-radius: 12px; }
+/* 新加的账户：名字、类型、货币、余额一行填完 */
+.sav-row.new { grid-template-columns: 36px minmax(0, 1.4fr) minmax(6.5em, auto) minmax(6em, auto) minmax(8em, 1fr) 32px; }
 .sav-ed-goal { margin-top: 12px; background: var(--tile); border-radius: var(--radius-sm); padding: 2px 14px; }
 .sav-ed-goal h3 { margin: 10px 0 2px; font-size: var(--fs-md); font-weight: 600; color: var(--text-2); }
 .sav-ed-goal > label { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; font-size: var(--fs-md); color: var(--text); }
@@ -1716,6 +1715,20 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-in input:focus, .sav-row input[type="text"]:focus, .sav-row select:focus { outline: none; }
 .sav-in:focus-within, .sav-row input[type="text"]:focus, .sav-row select:focus { box-shadow: 0 0 0 1.5px var(--accent); }
 .sav-del { font-size: var(--fs-xl); color: var(--text-3); }
+/* 存款页里的输入框、下拉框、金额框统一：42px 高、12px 圆角、15px 字。余额的数字加粗大一号，提示字不加粗 */
+:is(.sav-edit-card, .sav-detail) :is(input[type="text"], input[type="month"], select),
+:is(.sav-edit-card, .sav-detail) .sav-in {
+  box-sizing: border-box; height: 42px; border-radius: 12px; padding: 0 12px; border: 1px solid transparent; background: var(--fill);
+  font: inherit; font-size: var(--fs-lg); color: var(--text); min-width: 0;
+}
+:is(.sav-edit-card, .sav-detail) .sav-in { color: var(--text-2); }
+:is(.sav-edit-card, .sav-detail) .sav-in input { font-size: var(--fs-lg); height: 100%; padding: 0; }
+:is(.sav-edit-card, .sav-detail) .sav-in.big input { font-size: var(--fs-xl); font-weight: 600; }
+:is(.sav-edit-card, .sav-detail) input::placeholder { font-size: var(--fs-lg); font-weight: 400; color: var(--text-3); }
+.sav-ed-goal > label { padding: 7px 0; }
+.sav-row .sav-del { width: 32px; height: 32px; border-radius: 50%; justify-self: center; }
+.sav-row .sav-del:hover { background: var(--fill); }
+.sav-ico-cur .sav-av { width: 32px; height: 32px; }
 .sav-goal-edit { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; }
 .sav-goal-edit select { font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--fill); border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; }
 .sav-goal-edit label { display: grid; gap: 4px; font-size: var(--fs-md); color: var(--text-2); }
@@ -1736,15 +1749,15 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
   .sav-hero-body { grid-template-columns: 1fr; }
   .sav-hero { padding: 20px 20px; border-radius: 26px; }
   .sav-goal-edit { grid-template-columns: 1fr; }
-  .sav-row { grid-template-columns: 36px minmax(0, 1fr) minmax(7.5em, 44%); gap: 10px; }
-  .sav-row.new { grid-template-columns: 36px minmax(0, 1fr) 6.2em 4.8em 28px; grid-template-areas: "i name kind cur del" ". amt amt rate rate"; row-gap: 8px; }
+  .sav-row { grid-template-columns: 36px minmax(0, 1fr) minmax(7em, 40%); gap: 10px; }
+  /* 新账户：名字一行，类型和货币一行，余额一行 */
+  .sav-row.new { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr) 32px; grid-template-areas: "i name name del" ". kind cur ." ". amt amt ."; row-gap: 8px; column-gap: 8px; }
   .sav-row.new .sav-av { grid-area: i; }
   .sav-row.new [data-f="name"] { grid-area: name; }
   .sav-row.new [data-f="kind"] { grid-area: kind; }
   .sav-row.new [data-f="cur"] { grid-area: cur; }
   .sav-row.new .sav-del { grid-area: del; }
   .sav-row.new .sav-in.big { grid-area: amt; }
-  .sav-row.new .sav-in.rate { grid-area: rate; }
   /* 手机上第二行「较上月」占走势和金额两列，不跟名字抢宽度；小走势只在第一行 */
   .sav-acc-row { grid-template-columns: 36px minmax(0, 1fr) 30px auto 14px; grid-template-areas: "i n t a c" "i l s s c"; column-gap: 8px; }
   .sav-trend { width: 30px; height: 16px; }
@@ -1755,7 +1768,13 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
   .sav-set-body { grid-template-columns: 1fr 1fr; }
   .sav-detail { padding: 12px 8px; }
   .sav-detail .sav-hist th, .sav-detail .sav-hist td { padding: 8px 4px; }
-  .sav-d-now .sav-in, .sav-detail .sav-add .sav-in { width: 100%; }
+  .sav-d-now .sav-in { width: 100%; }
+  /* 补记：「补记」按钮放在小标题那一行的右边，月份和金额并排 */
+  .sav-detail .sav-add { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); row-gap: 6px; }
+  .sav-detail .sav-add .sav-d-k { grid-area: 1 / 1; align-self: center; }
+  .sav-detail .sav-add [data-acc-add] { grid-area: 1 / 2; justify-self: end; }
+  .sav-detail .sav-add input[type="month"] { grid-area: 2 / 1; width: 100%; padding: 0 10px; }
+  .sav-detail .sav-add .sav-in { grid-area: 2 / 2; width: auto; }
 }
 
 /* ─── 收入页显示哪些卡片 ─────────────────────────────────── */

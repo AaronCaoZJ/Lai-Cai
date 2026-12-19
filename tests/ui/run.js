@@ -694,7 +694,7 @@ test("到手核对：在逐月到手图下面的「实到」一行填，填过�
   noErrors(p); await close(p);
 });
 
-test("存款：人民币和新元账户混着记，合计折成主货币；每个账户单独补记、更新；每月存下多少、利息、目标；换主货币", async () => {
+test("存款：人民币和新元账户混着记，合计折成主货币；每个账户单独补记、更新；每月存下多少、目标；换主货币；不再有利率", async () => {
   const p = await open({ now: "2026-12-10T15:00:00" });        // 汇率接口的假数据：1 新元 = 5.5 元
   assert.equal(await p.locator("#savPage").isVisible(), false, "存款是单独的入口，不在收入页里");
   await p.click(".tabs-top [data-view=savings]");
@@ -704,7 +704,7 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   assert.equal(await p.locator("#savEmpty").isVisible(), true);
   await p.click("#savStart");
   await p.fill('.sav-row[data-i="0"] [data-f=amount]', "50000");
-  await p.fill('.sav-row[data-i="0"] [data-f=rate]', "1.5");
+  assert.equal(await p.locator("#savEditForm [data-f=rate]").count(), 0, "新账户不填利率");
   await p.click("#savAddAcc");
   await p.fill('.sav-row[data-i="1"] [data-f=name]', "DBS");
   await p.selectOption('.sav-row[data-i="1"] [data-f=cur]', "SGD");
@@ -717,7 +717,7 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   assert.match(await text(p, "savWhen"), /存款合计\s*12 月 10 日更新/);
   let lines = await text(p, "savLines");
   assert.match(await text(p, "savChange"), /下个月再更新一次余额/);
-  assert.match(lines, /利息每年约 ¥750 每天 ¥2\.05/);
+  assert.doesNotMatch(await text(p, "savPage"), /利息|利率/, "页面上不再有利率、利息");
   assert.match(await text(p, "savFx"), /1 新元 = ¥5\.5000/);
   // 资产组成：按货币分，图右边写人民币、新元各多少、占几成
   await p.click("#savDim [data-dim=cur]");
@@ -725,7 +725,7 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   assert.match(await p.evaluate(() => [...document.querySelectorAll("#savFlow title")].map((t) => t.textContent).join("\n")), /新元：¥55,000（占总资产 52%，原币 S\$10,000）/);
   await p.click("#savDim [data-dim=group]");
   const rows = async () => (await p.locator("#savAccounts .sav-acc-row").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
-  assert.deepEqual(await rows(), ["DBS S$10,000 ≈ ¥55,000", "银行卡 ¥50,000 利率 1.5%"]);
+  assert.deepEqual(await rows(), ["DBS S$10,000 ≈ ¥55,000", "银行卡 ¥50,000"]);
   // 每个账户单独补记 11 月 → 看出 12 月存了多少、按这个速度哪个月到目标
   const addMonth = async (name, k, v) => {
     const acc = p.locator(".sav-acc", { hasText: name });
@@ -859,7 +859,7 @@ test("存款：分类、负债和应收；每月变化只写存下多少；资�
   noErrors(p); await close(p);
 });
 
-test("存款：账户一行有近几个月的小走势；展开后在「账户设置」里改名字、货币、利率和删除；编辑页里只记余额", async () => {
+test("存款：账户一行有近几个月的小走势；展开后在「账户设置」里改名字、货币和删除；编辑页里只记余额；以前填的利率不显示", async () => {
   const savings = { base: "CNY", accounts: [
     { id: "a", name: "招行卡", kind: "current", cur: "CNY", rate: 0.2, history: { "2026-10": 40000, "2026-11": 48000, "2026-12": 55000 } },
     { id: "f", name: "信用卡", kind: "debt", cur: "CNY", history: { "2026-11": 4200, "2026-12": 6300 } },
@@ -882,10 +882,10 @@ test("存款：账户一行有近几个月的小走势；展开后在「账户�
   await acc.locator(".sav-acc-row").click();
   await acc.locator(".sav-set > summary").click();
   await acc.locator("[data-set=name]").fill("招行储蓄卡");
-  await acc.locator("[data-set=rate]").fill("1.5");
+  assert.equal(await acc.locator("[data-set=rate]").count(), 0, "账户设置里没有利率");
   await acc.locator("[data-acc-setsave]").click();
   const acc2 = p.locator(".sav-acc", { hasText: "招行储蓄卡" });
-  assert.match(await acc2.locator(".sav-acc-row").innerText(), /招行储蓄卡\s+¥55,000\s+利率 1\.5%/);
+  assert.equal((await acc2.locator(".sav-acc-row").innerText()).replace(/\s+/g, " ").trim(), "招行储蓄卡 ¥55,000 较上月 +¥7,000", "以前填的利率 0.2% 不显示");
   await acc2.locator(".sav-set > summary").click();
   await acc2.locator("[data-set=cur]").selectOption("SGD");
   await acc2.locator("[data-acc-setsave]").click();
