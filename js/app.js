@@ -136,8 +136,8 @@
   // 每个档案一套薪资和发放规则；到手/税前、隐私、小组件、外观这些显示偏好所有档案共用。
   // 旧版只有一套设置（laicai.settings.v1），第一次打开时迁成一个档案。
   const STORE_KEY = "laicai.v2", OLD_KEY = "laicai.settings.v1";
-  const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto", palette: "monet", collapsed: [], cal_other: false, modules: {} };
-  const PREF_KEYS = Object.keys(PREF_DEFAULTS).concat("palette_v2");
+  const PREF_DEFAULTS = { mode: "net", privacy: false, compact: false, theme: "auto", collapsed: [], cal_other: false, modules: {} };
+  const PREF_KEYS = Object.keys(PREF_DEFAULTS);   // 以前存的配色（palette）不再读：配色只有莫兰迪一套
   const DEFAULTS = {
     region: "cn",                                   // cn = 中国大陆；sg = 新加坡实习（不算税，新元按汇率折人民币）
     sg_gross: 3000, fx_manual: "", end: "",
@@ -215,10 +215,7 @@
       st = { prefs: pick(old, PREF_KEYS), active: p.id, profiles: [p] };
     }
     st.prefs = Object.assign({}, PREF_DEFAULTS, st.prefs);
-    if (!st.prefs.palette_v2) {
-      if (!st.prefs.palette || st.prefs.palette === "apple") st.prefs.palette = "monet";
-      st.prefs.palette_v2 = true;
-    }
+    delete st.prefs.palette; delete st.prefs.palette_v2;   // 以前能选配色，现在只有莫兰迪一套
     st.profiles = st.profiles.map((p) => Object.assign({}, DEFAULTS, upgradeProfile(p), { id: p.id || newId(), name: String(p.name || "未命名") }));
     if (!st.profiles.some((p) => p.id === st.active)) st.active = st.profiles[0].id;
     st.savings = cleanSavings(st.savings);
@@ -2847,8 +2844,6 @@
   function applyChrome() {
     const root = document.documentElement;
     if (state.theme === "auto") delete root.dataset.theme; else root.dataset.theme = state.theme;
-    if (!state.palette || state.palette === "apple" || !PALETTES.some((p) => p.key === state.palette)) delete root.dataset.palette;
-    else root.dataset.palette = state.palette;
     document.body.classList.toggle("private", !!state.privacy);
     document.body.classList.toggle("compact", !!state.compact);
     const folded = new Set(state.collapsed || []);
@@ -3330,17 +3325,6 @@
     if (open) { renderProfiles(); const cur = menu.querySelector('[aria-checked="true"]'); if (cur) cur.focus(); }
   }
 
-  // ─── 配色 ──────────────────────────────────────────────────────────────────
-  // 配色管强调色、图表和三个圆环的颜色（总览卡片的底色是天色，不跟配色）。设置里的预览：三个圆环色放在此刻的天色上。真正生效的颜色在 css/style.css 末尾的 data-palette 里
-  const PALETTES = [
-    { key: "monet", name: "莫奈 · 睡莲", dots: ["#f0a6c4", "#a9d8a0", "#9cc7f2"] },
-    { key: "apple", name: "果味", dots: ["#ff375f", "#9be22d", "#2ee6f0"] },
-    { key: "morandi", name: "莫兰迪", dots: ["#d9a7a0", "#aec3a6", "#a8b9d1"] },
-    { key: "vangogh", name: "梵高 · 星空", dots: ["#f6c430", "#5a94f0", "#4fc6bb"] },
-    { key: "dunhuang", name: "敦煌", dots: ["#e0623f", "#4db39f", "#e8c06f"] },
-    { key: "bauhaus", name: "包豪斯", dots: ["#ef4135", "#f6c624", "#2f6fdf"] },
-  ];
-
   // ─── 设置面板 ──────────────────────────────────────────────────────────────
   const MONTH_OPTS = Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1} 月`]);
   const cityHasSupp = (s) => (S.CITIES[s.city] || {}).supp_max > 0;
@@ -3405,7 +3389,6 @@
     ] },
     { group: "其他", items: [
       { key: "modules", label: "收入页显示哪些卡片", hint: () => modulesNote(), type: "action" },
-      { key: "palette", label: "配色", type: "palette" },
       { key: "theme", label: "外观", type: "segmented", options: [["auto", "自动"], ["light", "浅色"], ["dark", "深色"]] },
     ] },
   ];
@@ -3440,7 +3423,7 @@
     FIELDS.forEach((g, gi) => {
       h += `<div class="sheet-group" data-g="${gi}"><div class="group-title">${g.group}</div><div class="group">`;
       for (const f of g.items) {
-        h += `<div class="row${f.type === "palette" || f.stack ? " stack" : f.type === "toggle" || f.type === "segmented" ? " tall" : ""}" data-key="${f.key}"><label class="row-label" for="f_${f.key}">${val(f.label)}</label><div class="row-ctl">`;
+        h += `<div class="row${f.stack ? " stack" : f.type === "toggle" || f.type === "segmented" ? " tall" : ""}" data-key="${f.key}"><label class="row-label" for="f_${f.key}">${val(f.label)}</label><div class="row-ctl">`;
         if (f.type === "number") {
           h += `<input id="f_${f.key}" type="number" inputmode="decimal" data-key="${f.key}"${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""} step="any">` +
             (f.suffix ? `<span class="suffix">${f.suffix}</span>` : "");
@@ -3452,11 +3435,6 @@
           h += `<div class="segmented" role="radiogroup" id="f_${f.key}">${f.options.map(([v, l]) => `<button type="button" role="radio" data-key="${f.key}" data-val="${v}">${l}</button>`).join("")}</div>`;
         } else if (f.type === "text") {
           h += `<input id="f_${f.key}" type="text" data-key="${f.key}" maxlength="40" autocomplete="off">`;
-        } else if (f.type === "palette") {
-          h += `<div class="palette-grid" role="radiogroup" id="f_${f.key}">` + PALETTES.map((p) =>
-            `<button type="button" role="radio" data-key="${f.key}" data-val="${p.key}">` +
-            `<span class="pal-swatch">` +   // 这套配色的三个圆环色，放在此刻的天色上
-            p.dots.map((c) => `<i style="border-color:${c}"></i>`).join("") + `</span><span class="pal-name">${p.name}</span></button>`).join("") + `</div>`;
         } else if (f.type === "time") {
           h += `<input id="f_${f.key}" type="time" data-key="${f.key}">`;
         } else if (f.type === "month") {
@@ -3492,7 +3470,7 @@
       const v = state[f.key];
       const el = $("f_" + f.key);
       if (f.type === "toggle") el.checked = !!v;
-      else if (f.type === "segmented" || f.type === "palette") el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.val === String(v))));
+      else if (f.type === "segmented") el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.val === String(v))));
       else if (f.type === "chips") el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(chipVals(f.key).includes(chipVal(f.key, b.dataset.val)))));
       else if (f.type === "action") { /* 按钮，没有值 */ }
       else if (document.activeElement !== el) el.value = v == null ? "" : String(v);
@@ -3524,7 +3502,7 @@
     const b = e.target.closest("button[data-key]");
     if (!b) return;
     const key = b.dataset.key;
-    if (key === "theme" || key === "palette") return setState({ [key]: b.dataset.val }, { chromeOnly: true }), syncSheet();
+    if (key === "theme") return setState({ [key]: b.dataset.val }, { chromeOnly: true }), syncSheet();
     if (key === "workdays" || key === "leave_unpaid") {
       const v = chipVal(key, b.dataset.val), cur = new Set(chipVals(key));
       if (cur.has(v)) cur.delete(v); else cur.add(v);

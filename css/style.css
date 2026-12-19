@@ -1,6 +1,7 @@
 /* 来财 · 样式
  * 颜色全部走 :root 上的 token；暗色模式在系统暗色（且没被手动设成浅色）和手动暗色两处定义。
- * 图表系列色经 dataviz 校验脚本验证过色盲区分度（浅色、暗色各一组）。 */
+ * 配色只有一套：莫兰迪（灰调的米色底、雾蓝强调色）。图表系列色（--s-*）浅色、深色都用 dataviz 的 validate_palette.js 校验过：
+ * 亮度带、饱和度下限、相邻色的色弱区分度和正常视力区分度；莫兰迪原本的灰调饱和度太低，图表色在同色相上提到刚好过线。 */
 
 :root {
   color-scheme: light;
@@ -30,54 +31,54 @@
   --t-badge: var(--fs-2xs);         /* 角标 600：日历格子里的休、班 */
   --t-cur: 0.55em;                  /* 数字前的货币符号、后面的单位：跟着数字走，统一 0.55 倍、500、次要色 */
   /* 总览卡片（今日已赚、存款合计、市场体温）上的颜色：字分主、次、注三档，底色分半透明底、悬停、小块、分隔线 */
-  /* 浅色模式：淡淡的天色上用深色的字（次要色比正文的 --text-2 稍深一点，保证在天色上的对比度）；深色模式在下面「天色」里换成白字 */
+  /* 浅色模式：灰调的天色上用深色的字（次要色比正文的 --text-2 深一些，保证在天色上的对比度）；深色模式在下面「天色」里换成白字 */
   --hero-text: #1d1d1f;
-  --hero-text-2: #5e5e63;
-  --hero-text-3: #77777c;
+  --hero-text-2: #4f4f54;
+  --hero-text-3: #6a6a6f;
   --hero-fill: rgba(0, 0, 0, 0.06);
   --hero-fill-2: rgba(0, 0, 0, 0.1);
   --hero-tile: rgba(255, 255, 255, 0.5);
   --hero-line: rgba(0, 0, 0, 0.06);
   --hero-good: #248a3d;
   --hero-good-bar: #34a853;
-  --bg: #f5f5f7;
-  --card: #ffffff;
-  --card-2: #fbfbfd;
+  --bg: #efebe6;
+  --card: #fbf9f6;
+  --card-2: #f6f3ef;
   --line: rgba(0, 0, 0, 0.08);
   --text: #1d1d1f;
   --text-2: #6e6e73;
   --text-3: #86868b;
   --fill: rgba(120, 120, 128, 0.12);
   --fill-2: rgba(120, 120, 128, 0.2);
-  --accent: #0071e3;
+  --accent: #4f7596;
   --glass: rgba(245, 245, 247, 0.72);
   --shadow: 0 1px 1px rgba(0, 0, 0, 0.02), 0 6px 24px rgba(0, 0, 0, 0.05);
-  --shadow-hero: 0 1px 1px rgba(0, 0, 0, 0.02), 0 14px 36px -18px rgba(40, 50, 90, 0.22);
+  --shadow-hero: inset 0 0 0 1px rgba(60, 50, 40, 0.07), 0 1px 2px rgba(60, 50, 40, 0.06), 0 16px 36px -20px rgba(60, 50, 40, 0.34);   /* 一圈细边 + 柔和的暖色阴影，和米色页面分得开 */
   --good: #248a3d;
   --warn: #c93400;
   --danger: #d70015;
 
   /* 图表系列（浅色） */
-  --s-net: #007aff;
-  --s-tax: #ff9500;
-  --s-social: #af52de;
-  --s-hf: #34c759;
-  --s-lump: #ff2d55;
+  --s-net: #387aae;
+  --s-tax: #be6e52;
+  --s-social: #765190;
+  --s-hf: #5a9e6a;
+  --s-lump: #b1597a;
 
   /* 圆环 */
-  --ring-1: #ff375f;
-  --ring-2: #9be22d;
-  --ring-3: #2ee6f0;
+  --ring-1: #d9a7a0;
+  --ring-2: #aec3a6;
+  --ring-3: #a8b9d1;
 
-  /* 进度条、倒计时卡片图标；各配色在文件末尾覆盖（总览卡片的底色是天色，见下面「天色」，不跟配色） */
-  --tl-a: #ff9f0a;
-  --tl-b: #ff375f;
-  --ev-pay-a: #34c759;
-  --ev-pay-b: #30b0c7;
-  --ev-bonus-a: #ff375f;
-  --ev-bonus-b: #ff9f0a;
-  --ev-week-a: #5e5ce6;
-  --ev-week-b: #bf5af2;
+  /* 进度条、倒计时卡片图标 */
+  --tl-a: #cfa99b;
+  --tl-b: #a8b9d1;
+  --ev-pay-a: #8ea08e;
+  --ev-pay-b: #7f98a6;
+  --ev-bonus-a: #c9958a;
+  --ev-bonus-b: #d3b08c;
+  --ev-week-a: #9a8fb0;
+  --ev-week-b: #8796ae;
   --ev-week-fg: #ffffff;
 
   --radius: 24px;
@@ -93,18 +94,18 @@
 }
 /* ─── 天色：总览卡片（今日已赚、存款合计、市场体温）的底色跟着一天的时间变 ───────────
    js/app.js 按此刻的时间在 <html data-sky> 写清晨 dawn（6–9 点）、白天 day（9–16 点）、傍晚 dusk（16–19 点）、夜里 night。
-   浅色模式是淡淡的天色、深色的字；深色模式是深一些的天色、白色的字。颜色注册成 <color>，跨时段时两秒慢慢过渡。
+   浅色模式是灰调（莫兰迪）的天色、深色的字，加一圈细边和阴影；深色模式是深一些的天色、白色的字。颜色注册成 <color>，跨时段时两秒慢慢过渡。
    每种天色上的次要色小字对比度不低于 4.5（测试会查）。底色是一条斜着的渐变（--sky-1 → --sky-2 → --sky-3）加一团光 */
-@property --sky-1 { syntax: "<color>"; inherits: true; initial-value: #dde2f1; }
-@property --sky-2 { syntax: "<color>"; inherits: true; initial-value: #e2e5f2; }
-@property --sky-3 { syntax: "<color>"; inherits: true; initial-value: #e8e9f3; }
-@property --sky-glow { syntax: "<color>"; inherits: true; initial-value: rgba(255, 255, 255, 0.5); }
+@property --sky-1 { syntax: "<color>"; inherits: true; initial-value: #c3c8d6; }
+@property --sky-2 { syntax: "<color>"; inherits: true; initial-value: #c8ccd8; }
+@property --sky-3 { syntax: "<color>"; inherits: true; initial-value: #cfd2dc; }
+@property --sky-glow { syntax: "<color>"; inherits: true; initial-value: rgba(255, 255, 255, 0.4); }
 @property --sky-gx { syntax: "<percentage>"; inherits: true; initial-value: 86%; }
 @property --sky-gy { syntax: "<percentage>"; inherits: true; initial-value: 12%; }
 @property --sky-gw { syntax: "<percentage>"; inherits: true; initial-value: 30%; }
 @property --sky-gh { syntax: "<percentage>"; inherits: true; initial-value: 40%; }
 :root {
-  --sky-1: #dde2f1; --sky-2: #e2e5f2; --sky-3: #e8e9f3; --sky-glow: rgba(255, 255, 255, 0.5);
+  --sky-1: #c3c8d6; --sky-2: #c8ccd8; --sky-3: #cfd2dc; --sky-glow: rgba(255, 255, 255, 0.4);
   --sky-gx: 86%; --sky-gy: 12%; --sky-gw: 30%; --sky-gh: 40%;
   --sky-bg: radial-gradient(var(--sky-gw) var(--sky-gh) at var(--sky-gx) var(--sky-gy), var(--sky-glow), transparent 65%),
     linear-gradient(170deg, var(--sky-1) 0%, var(--sky-2) 55%, var(--sky-3) 100%);
@@ -112,9 +113,9 @@
     --sky-gx 2s var(--ease), --sky-gy 2s var(--ease), --sky-gw 2s var(--ease), --sky-gh 2s var(--ease);
 }
 /* 浅色模式：淡淡的天色 */
-:root[data-sky="dawn"] { --sky-1: #e3e8f6; --sky-2: #ece6f3; --sky-3: #f7e7df; --sky-glow: rgba(255, 200, 170, 0.35); --sky-gx: 88%; --sky-gy: 105%; --sky-gw: 55%; --sky-gh: 80%; }
-:root[data-sky="day"] { --sky-1: #d9e9f7; --sky-2: #e4eff8; --sky-3: #eef4f9; --sky-glow: rgba(255, 255, 255, 0.6); --sky-gx: 90%; --sky-gy: -10%; --sky-gw: 50%; --sky-gh: 70%; }
-:root[data-sky="dusk"] { --sky-1: #e9e0f1; --sky-2: #f3dfe6; --sky-3: #fae3d3; --sky-glow: rgba(255, 180, 140, 0.3); --sky-gx: 85%; --sky-gy: 110%; --sky-gw: 60%; --sky-gh: 80%; }
+:root[data-sky="dawn"] { --sky-1: #cdd2e1; --sky-2: #d7cdd9; --sky-3: #e2cdc6; --sky-glow: rgba(255, 215, 190, 0.35); --sky-gx: 88%; --sky-gy: 105%; --sky-gw: 55%; --sky-gh: 80%; }
+:root[data-sky="day"] { --sky-1: #c5d3df; --sky-2: #ccd8e1; --sky-3: #d0dae1; --sky-glow: rgba(255, 255, 255, 0.45); --sky-gx: 90%; --sky-gy: -10%; --sky-gw: 50%; --sky-gh: 70%; }
+:root[data-sky="dusk"] { --sky-1: #d2c7d9; --sky-2: #dbc6ce; --sky-3: #e4cbbd; --sky-glow: rgba(255, 200, 170, 0.3); --sky-gx: 85%; --sky-gy: 110%; --sky-gw: 60%; --sky-gh: 80%; }
 /* 深色模式：深一些的天色、白色的字 */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -150,27 +151,27 @@
     --on-accent: #07111d;
     --raise: var(--card-2);
     --tile: rgba(118, 118, 128, 0.14);
-    --bg: #000000;
-    --card: #1c1c1e;
-    --card-2: #2c2c2e;
+    --bg: #121110;
+    --card: #1f1d1b;
+    --card-2: #2b2826;
     --line: rgba(255, 255, 255, 0.1);
     --text: #f5f5f7;
     --text-2: #a1a1a6;
     --text-3: #8e8e93;
     --fill: rgba(118, 118, 128, 0.24);
     --fill-2: rgba(118, 118, 128, 0.36);
-    --accent: #2997ff;
+    --accent: #9db7cf;
     --glass: rgba(22, 22, 23, 0.72);
     --shadow: none;
     --shadow-hero: 0 0 0 1px rgba(255, 255, 255, 0.08);
     --good: #30d158;
     --warn: #ff9f0a;
     --danger: #ff453a;
-    --s-net: #0a84ff;
-    --s-tax: #e0820a;
-    --s-social: #bf5af2;
-    --s-hf: #22b04a;
-    --s-lump: #ff375f;
+    --s-net: #4a8cc1;
+    --s-tax: #cb7a5d;
+    --s-social: #8762a2;
+    --s-hf: #66ab75;
+    --s-lump: #bf6586;
   }
 }
 :root[data-theme="dark"] {
@@ -178,27 +179,27 @@
   --on-accent: #07111d;
   --raise: var(--card-2);
   --tile: rgba(118, 118, 128, 0.14);
-  --bg: #000000;
-  --card: #1c1c1e;
-  --card-2: #2c2c2e;
+  --bg: #121110;
+  --card: #1f1d1b;
+  --card-2: #2b2826;
   --line: rgba(255, 255, 255, 0.1);
   --text: #f5f5f7;
   --text-2: #a1a1a6;
   --text-3: #8e8e93;
   --fill: rgba(118, 118, 128, 0.24);
   --fill-2: rgba(118, 118, 128, 0.36);
-  --accent: #2997ff;
+  --accent: #9db7cf;
   --glass: rgba(22, 22, 23, 0.72);
   --shadow: none;
   --shadow-hero: 0 0 0 1px rgba(255, 255, 255, 0.08);
   --good: #30d158;
   --warn: #ff9f0a;
   --danger: #ff453a;
-  --s-net: #0a84ff;
-  --s-tax: #e0820a;
-  --s-social: #bf5af2;
-  --s-hf: #22b04a;
-  --s-lump: #ff375f;
+  --s-net: #4a8cc1;
+  --s-tax: #cb7a5d;
+  --s-social: #8762a2;
+  --s-hf: #66ab75;
+  --s-lump: #bf6586;
 }
 
 * { box-sizing: border-box; }
@@ -750,23 +751,6 @@ details > summary:hover .chev-btn { background: var(--fill); color: var(--text);
 .switch input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
 
 .row.stack { flex-direction: column; align-items: stretch; gap: 10px; padding-top: 12px; padding-bottom: 14px; }
-.palette-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.palette-grid button {
-  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 4px 8px;
-  border: 0; border-radius: 14px; background: transparent; cursor: pointer; color: var(--text);
-}
-.palette-grid button:hover { background: var(--fill); }
-.pal-swatch {
-  position: relative; width: 100%; max-width: 132px; height: 52px; border-radius: 12px;
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
-  background: linear-gradient(170deg, var(--sky-1), var(--sky-3));   /* 配色只管圆环、图表和强调色：预览是这套圆环色放在此刻的天色上 */
-  outline: 2px solid transparent; outline-offset: 2px; transition: outline-color 0.2s;
-}
-.pal-swatch i { width: 14px; height: 14px; border-radius: 50%; border: 3px solid; }
-.palette-grid button[aria-checked="true"] .pal-swatch { outline-color: var(--accent); }
-.palette-grid button[aria-checked="true"] .pal-name { color: var(--accent); font-weight: 600; }
-.pal-name { font-size: var(--t-small); white-space: nowrap; }
 .chips { display: flex; gap: 4px; }
 .chips button {
   width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer;
@@ -826,242 +810,6 @@ body.compact .page > :not(.hero):not(.banner) { display: none; }
 body.compact .page { max-width: 760px; }
 body.compact .top-actions .segmented { display: inline-flex; }
 
-
-/* ─── 配色（设置里选，<html data-palette="…">；默认「果味」就是上面的值） ───────────
- * 每套分两部分：和深浅色无关的（主卡片、光晕、圆环、图标），和区分深浅色的（背景、强调色、图表色）。
- * 图表色（--s-*）每套浅色、深色都用 dataviz 的 validate_palette.js 校验过：亮度带、饱和度下限、
- * 相邻色的色弱区分度和正常视力区分度。莫兰迪、敦煌原本的灰调饱和度太低，图表色在同色相上提到刚好过线。 */
-:root[data-palette="morandi"] {
-  --ring-1: #d9a7a0;
-  --ring-2: #aec3a6;
-  --ring-3: #a8b9d1;
-  --tl-a: #cfa99b;
-  --tl-b: #a8b9d1;
-  --ev-pay-a: #8ea08e;
-  --ev-bonus-a: #c9958a;
-  --ev-week-a: #9a8fb0;
-  --ev-pay-b: #7f98a6;
-  --ev-bonus-b: #d3b08c;
-  --ev-week-b: #8796ae;
-  --bg: #efebe6;
-  --card: #fbf9f6;
-  --card-2: #f6f3ef;
-  --accent: #4f7596;
-  --s-net: #387aae;
-  --s-tax: #be6e52;
-  --s-social: #765190;
-  --s-hf: #5a9e6a;
-  --s-lump: #b1597a;
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-palette="morandi"]:not([data-theme="light"]) {
-    --bg: #121110;
-    --card: #1f1d1b;
-    --card-2: #2b2826;
-    --accent: #9db7cf;
-    --s-net: #4a8cc1;
-    --s-tax: #cb7a5d;
-    --s-social: #8762a2;
-    --s-hf: #66ab75;
-    --s-lump: #bf6586;
-  }
-}
-:root[data-palette="morandi"][data-theme="dark"] {
-  --bg: #121110;
-  --card: #1f1d1b;
-  --card-2: #2b2826;
-  --accent: #9db7cf;
-  --s-net: #4a8cc1;
-  --s-tax: #cb7a5d;
-  --s-social: #8762a2;
-  --s-hf: #66ab75;
-  --s-lump: #bf6586;
-}
-:root[data-palette="monet"] {
-  --ring-1: #f0a6c4;
-  --ring-2: #a9d8a0;
-  --ring-3: #9cc7f2;
-  --tl-a: #b99ad8;
-  --tl-b: #7fa7d6;
-  --ev-pay-a: #6fb894;
-  --ev-bonus-a: #e88fb4;
-  --ev-week-a: #9a86d8;
-  --ev-pay-b: #5f9fc8;
-  --ev-bonus-b: #e0a26e;
-  --ev-week-b: #7fa7d6;
-  --bg: #eef2f5;
-  --card: #ffffff;
-  --card-2: #f7f9fb;
-  --accent: #2f66b0;
-  --s-net: #3072c1;
-  --s-tax: #d8714c;
-  --s-social: #7652ac;
-  --s-hf: #3f9b65;
-  --s-lump: #ca4b85;
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-palette="monet"]:not([data-theme="light"]) {
-    --bg: #05080c;
-    --card: #141b22;
-    --card-2: #1e2730;
-    --accent: #7fa7e6;
-    --s-net: #4687d8;
-    --s-tax: #de7d5b;
-    --s-social: #8e6ac7;
-    --s-hf: #50ab74;
-    --s-lump: #d75f94;
-  }
-}
-:root[data-palette="monet"][data-theme="dark"] {
-  --bg: #05080c;
-  --card: #141b22;
-  --card-2: #1e2730;
-  --accent: #7fa7e6;
-  --s-net: #4687d8;
-  --s-tax: #de7d5b;
-  --s-social: #8e6ac7;
-  --s-hf: #50ab74;
-  --s-lump: #d75f94;
-}
-:root[data-palette="vangogh"] {
-  --ring-1: #f6c430;
-  --ring-2: #5a94f0;
-  --ring-3: #4fc6bb;
-  --tl-a: #f6c430;
-  --tl-b: #e5812c;
-  --ev-pay-a: #2a9d96;
-  --ev-bonus-a: #f2b81e;
-  --ev-week-a: #3d4fb8;
-  --ev-pay-b: #1f5fd0;
-  --ev-bonus-b: #e5812c;
-  --ev-week-b: #1f3f9a;
-  --bg: #f1f2f6;
-  --card: #ffffff;
-  --card-2: #f8f9fb;
-  --accent: #2353b0;
-  --s-net: #1f53b8;
-  --s-tax: #d9a00f;
-  --s-social: #00958f;
-  --s-hf: #d05320;
-  --s-lump: #d05320;
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-palette="vangogh"]:not([data-theme="light"]) {
-    --bg: #000000;
-    --card: #161b26;
-    --card-2: #212838;
-    --accent: #6c9be8;
-    --s-net: #4c7dd9;
-    --s-tax: #c6910c;
-    --s-social: #18a7a1;
-    --s-hf: #de673b;
-    --s-lump: #de673b;
-  }
-}
-:root[data-palette="vangogh"][data-theme="dark"] {
-  --bg: #000000;
-  --card: #161b26;
-  --card-2: #212838;
-  --accent: #6c9be8;
-  --s-net: #4c7dd9;
-  --s-tax: #c6910c;
-  --s-social: #18a7a1;
-  --s-hf: #de673b;
-  --s-lump: #de673b;
-}
-:root[data-palette="dunhuang"] {
-  --ring-1: #e0623f;
-  --ring-2: #4db39f;
-  --ring-3: #e8c06f;
-  --tl-a: #e8c06f;
-  --tl-b: #e0623f;
-  --ev-pay-a: #2f8f7f;
-  --ev-bonus-a: #c4472d;
-  --ev-week-a: #8a5a3c;
-  --ev-pay-b: #2e6c8c;
-  --ev-bonus-b: #c99b45;
-  --ev-week-b: #b5852f;
-  --bg: #f2ece1;
-  --card: #fdf9f2;
-  --card-2: #f8f2e7;
-  --accent: #2e6c8c;
-  --s-net: #006d93;
-  --s-tax: #bd432f;
-  --s-social: #bd9033;
-  --s-hf: #368d64;
-  --s-lump: #ac571d;
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-palette="dunhuang"]:not([data-theme="light"]) {
-    --bg: #0e0a08;
-    --card: #1f1915;
-    --card-2: #2a221d;
-    --accent: #5fa3c0;
-    --s-net: #3291b9;
-    --s-tax: #c4493a;
-    --s-social: #bf9638;
-    --s-hf: #449970;
-    --s-lump: #c36c36;
-  }
-}
-:root[data-palette="dunhuang"][data-theme="dark"] {
-  --bg: #0e0a08;
-  --card: #1f1915;
-  --card-2: #2a221d;
-  --accent: #5fa3c0;
-  --s-net: #3291b9;
-  --s-tax: #c4493a;
-  --s-social: #bf9638;
-  --s-hf: #449970;
-  --s-lump: #c36c36;
-}
-:root[data-palette="bauhaus"] {
-  --ring-1: #ef4135;
-  --ring-2: #f6c624;
-  --ring-3: #2f6fdf;
-  --tl-a: #f6c624;
-  --tl-b: #ef4135;
-  --ev-pay-a: #2459c9;
-  --ev-bonus-a: #e63b2e;
-  --ev-week-a: #f2c230;
-  --ev-pay-b: #2459c9;
-  --ev-bonus-b: #e63b2e;
-  --ev-week-b: #f2c230;
-  --ev-week-fg: #151515;
-  --bg: #f1efe9;
-  --card: #ffffff;
-  --card-2: #f8f7f3;
-  --accent: #2258c4;
-  --s-net: #1d54c1;
-  --s-tax: #dfa700;
-  --s-social: #d03929;
-  --s-hf: #00939a;
-  --s-lump: #d03929;
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-palette="bauhaus"]:not([data-theme="light"]) {
-    --bg: #000000;
-    --card: #1a1a1a;
-    --card-2: #262626;
-    --accent: #5b8cf0;
-    --s-net: #487cde;
-    --s-tax: #c69200;
-    --s-social: #d64938;
-    --s-hf: #26afb6;
-    --s-lump: #dd503f;
-  }
-}
-:root[data-palette="bauhaus"][data-theme="dark"] {
-  --bg: #000000;
-  --card: #1a1a1a;
-  --card-2: #262626;
-  --accent: #5b8cf0;
-  --s-net: #487cde;
-  --s-tax: #c69200;
-  --s-social: #d64938;
-  --s-hf: #26afb6;
-  --s-lump: #dd503f;
-}
 
 /* ─── 响应式 ───────────────────────────────────────────── */
 @media (max-width: 980px) {

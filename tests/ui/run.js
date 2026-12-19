@@ -300,25 +300,15 @@ test("口径说明：三行数字、点一行切换、弹窗留着、点外面�
 });
 
 // ─── 配色 ────────────────────────────────────────────────────────────────────
-test("配色：默认睡莲，旧的果味迁移一次，每套都能用", async () => {
-  const palette = (p) => p.evaluate(() => document.documentElement.dataset.palette || "apple");
-  let p = await open();
-  assert.equal(await palette(p), "monet");
-  for (const k of ["apple", "morandi", "vangogh", "dunhuang", "bauhaus", "monet"]) {
-    await p.evaluate((k) => LaiCai.setState({ palette: k }, { chromeOnly: true }), k);
-    assert.equal(await palette(p), k);
+test("配色：只有莫兰迪一套，设置里没有配色选项，以前存的配色不再起作用", async () => {
+  for (const [prefs, scheme, bg, accent] of [[{}, "light", "#efebe6", "#4f7596"], [{ palette: "vangogh", palette_v2: true }, "light", "#efebe6", "#4f7596"], [{ palette: "apple" }, "dark", "#121110", "#9db7cf"]]) {
+    const p = await open({ prefs, scheme });
+    const st = await p.evaluate(() => { const cs = getComputedStyle(document.documentElement); return { pal: document.documentElement.dataset.palette || "", bg: cs.getPropertyValue("--bg").trim(), accent: cs.getPropertyValue("--accent").trim() }; });
+    assert.deepEqual(st, { pal: "", bg, accent }, JSON.stringify(prefs));
+    await p.click("#settingsBtn");
+    assert.equal(await p.locator('.row[data-key="palette"], .palette-grid').count(), 0, "设置里没有配色");
+    noErrors(p); await close(p);
   }
-  await p.evaluate(() => LaiCai.setState({ palette: "apple" }, { chromeOnly: true }));
-  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
-  assert.equal(await palette(p), "apple", "手动选的果味刷新后应该保留");
-  noErrors(p); await close(p);
-
-  p = await open({ prefs: { palette: "apple" } });      // 改默认之前存下的果味
-  assert.equal(await palette(p), "monet");
-  await close(p);
-  p = await open({ prefs: { palette: "vangogh" } });
-  assert.equal(await palette(p), "vangogh");
-  await close(p);
 });
 
 // ─── 新加坡实习 ──────────────────────────────────────────────────────────────
@@ -434,7 +424,6 @@ test("折叠：收起和展开时标题、小字、箭头留在原地（卡片�
 test("顶栏：收入 / 存款 / 市场是导航（没有灰底轨道，当前页用主题色），和右边「到手 / 税前 / 全包」这种分段选项一眼分开", async () => {
   for (const scheme of ["light", "dark"]) {
     const p = await open({ scheme });
-    await p.waitForTimeout(400);   // 配色换上时字色有个过渡
     const st = await p.evaluate(() => {
       const cs = (sel) => getComputedStyle(document.querySelector(sel));
       const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
@@ -1370,7 +1359,7 @@ test("排版：收入、存款、市场三个页面切换时顶栏一样高，�
   }
 });
 
-test("总览卡片是天色：清晨、白天、傍晚、夜里四种，三个页面一样；跨过时段自动换；卡片上的白色小字对比度不低于 4.5；配色不改它", async () => {
+test("总览卡片是天色：清晨、白天、傍晚、夜里四种，三个页面一样；跨过时段自动换；卡片上的小字对比度不低于 4.5", async () => {
   const lum = (c) => { const v = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   const over = (fg, a, bg) => fg.map((f, i) => a * f + (1 - a) * bg[i]);
@@ -1402,11 +1391,6 @@ test("总览卡片是天色：清晨、白天、傍晚、夜里四种，三个�
   const p = await open({ now: "2026-12-18T08:59:58" });
   assert.equal(await p.evaluate(() => document.documentElement.dataset.sky), "dawn");
   await p.waitForFunction(() => document.documentElement.dataset.sky === "day", null, { timeout: 6000 });
-  // 配色只管强调色、图表和圆环，不改总览卡片
-  const bg = () => p.evaluate(() => getComputedStyle(document.getElementById("hero")).backgroundImage);
-  const before = await bg();
-  await p.evaluate(() => LaiCai.setState({ palette: "vangogh" }, { chromeOnly: true }));
-  assert.equal(await bg(), before);
   noErrors(p); await close(p);
 });
 
