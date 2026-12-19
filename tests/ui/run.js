@@ -940,9 +940,9 @@ test("日历：本周已上班、本月和今年的工作日、年假余额、�
   assert.equal(c.title, "2026 年 12 月");
   assert.equal(c.week, "本周已上班 3 天 · 今天上班中 · 本周最后一天");
   assert.deepEqual(c.strip, ["done", "leave", "done", "done", "today", "rest", "rest"]);
-  assert.match(c.stats, /本月工作日 已上 2 \/ 共 22 天 · 请假 1 天/);
-  assert.match(c.stats, /2026 年年假 已休 1 天 · 还剩 9 天（共 10 天）/);
-  assert.match(c.stats, /下一个法定假期 元旦 · 1 月 1 日起连休 3 天 · 还有 28 天/);
+  assert.match(c.stats, /本月工作日 2 \/ 22 天 还要上 20 天 请假 1 天/);
+  assert.match(c.stats, /2026 年年假 还剩 9 天 已休 1 天 共 10 天/);
+  assert.match(c.stats, /下一个法定假期 元旦 1 月 1 日起 连休 3 天 28 天后/);
   assert.deepEqual(await day(p, "2026-12-01"), { kind: "leave", done: false, sub: "年假", badge: "假", other: "", tag: "BUTTON" });
   assert.equal((await day(p, "2026-12-03")).done, true);
   assert.equal((await day(p, "2026-12-07")).done, false);
@@ -1054,8 +1054,8 @@ test("日历：点工作日请假（连续几个工作日、跳过周末），�
   assert.equal(await p.locator("#calPop").isVisible(), false);
   for (const d of ["2026-12-10", "2026-12-11", "2026-12-14"]) assert.equal((await day(p, d)).kind, "leave", d);
   assert.equal((await day(p, "2026-12-12")).kind, "rest");
-  assert.match((await cal(p)).stats, /已休 0 天 · 已安排 3 天 · 还剩 2 天（共 5 天）/);
-  assert.match((await cal(p)).stats, /下一次请假 12 月 10 日起年假 3 天 · 还有 6 天/);
+  assert.match((await cal(p)).stats, /还剩 2 天 已休 0 天 已安排 3 天 共 5 天/);
+  assert.match((await cal(p)).stats, /下一次请假 年假 12 月 10 日起 3 天 6 天后/);
   assert.equal((await snap(p)).wdMonth, 20);
   await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
   assert.equal((await day(p, "2026-12-11")).kind, "leave", "刷新后请假没了");
@@ -1077,7 +1077,7 @@ test("日历：点工作日请假（连续几个工作日、跳过周末），�
   p = await open({ now: "2026-08-10T11:00:00", profiles: [{ id: "a", name: "实习", region: "sg", sg_gross: 3000 }] });
   assert.equal((await snap(p)).label, "国庆日假期");
   assert.deepEqual(await day(p, "2026-08-10"), { kind: "holiday", done: false, sub: "国庆日补假", badge: "休", other: "", tag: "DIV" });
-  assert.match((await cal(p)).stats, /下一个公共假期 屠妖节 · 11 月 7 日起连休 3 天/);
+  assert.match((await cal(p)).stats, /下一个公共假期 屠妖节 11 月 7 日起 连休 3 天/);
   await p.click(".cal-other");
   for (let i = 0; i < 2; i++) await p.click("#calNext");
   assert.deepEqual(await day(p, "2026-10-01"), { kind: "work", done: false, sub: "", badge: "", other: "中 · 国庆", tag: "BUTTON" });

@@ -1282,29 +1282,34 @@
     }
     $("calWeekText").innerHTML = parts(wt);
 
-    // 统计
+    // 统计：一块块的小卡片（像 iOS 的小组件）：上面一行小标题，中间大数字，下面进度条和一行注
     const meter = (a, b, extra = "") => `<div class="meter${extra}"><i style="width:${pct(b ? a / b : 0)}"></i></div>`;
+    const big = (n, unit, pre = "") => `<span class="big">${pre ? `<small>${pre}</small>` : ""}<b>${n}</b><small>${unit}</small></span>`;
+    const foot = (xs) => { const t = xs.filter(Boolean).join(" · "); return t ? `<span class="tile-note">${parts(t)}</span>` : ""; };   // 窄的时候整段换行，不在半中间断开
+    const soon = (n) => `<span class="cd">${n === 0 ? "<b>今天</b>" : `<b>${n}</b><small>天后</small>`}</span>`;
     const rows = [];
-    rows.push(`<li><span class="k">本月工作日</span><span class="v">已上 <b>${st.month.done}</b> / 共 <b>${st.month.total}</b> 天` +
-      `${st.month.leave ? ` · 请假 ${st.month.leave} 天` : ""}</span>${meter(st.month.done, st.month.total)}</li>`);
-    rows.push(`<li><span class="k">今年已上班</span><span class="v"><b>${st.year.done}</b> / 共 <b>${st.year.total}</b> 天` +
-      `${st.year.leave ? ` · 请假 ${st.year.leave} 天` : ""}</span>${meter(st.year.done, st.year.total)}</li>`);
+    rows.push(`<li class="cal-tile half"><span class="k">本月工作日</span>${big(st.month.done, ` / ${st.month.total} 天`)}${meter(st.month.done, st.month.total)}` +
+      `${foot([`还要上 ${Math.max(0, st.month.total - st.month.done)} 天`, st.month.leave ? `请假 ${st.month.leave} 天` : ""])}</li>`);
+    rows.push(`<li class="cal-tile half"><span class="k">今年已上班</span>${big(st.year.done, ` / ${st.year.total} 天`)}${meter(st.year.done, st.year.total)}` +
+      `${foot([`还要上 ${Math.max(0, st.year.total - st.year.done)} 天`, st.year.leave ? `请假 ${st.year.leave} 天` : ""])}</li>`);
     if (st.quota > 0) {
       const left = st.quota - st.taken - st.planned;
-      rows.push(`<li><span class="k">${today.getFullYear()} 年年假</span><span class="v">已休 <b>${st.taken}</b> 天` +
-        `${st.planned ? ` · 已安排 <b>${st.planned}</b> 天` : ""} · ${left >= 0 ? `还剩 <b>${left}</b> 天` : `超出 <b>${-left}</b> 天`}（共 ${st.quota} 天）</span>` +
-        `<div class="meter leave"><i style="width:${pct(Math.min(1, st.taken / st.quota))}"></i><i class="plan" style="width:${pct(Math.min(1, st.planned / st.quota))}"></i></div></li>`);
+      rows.push(`<li class="cal-tile"><span class="k">${today.getFullYear()} 年年假</span>` +
+        (left >= 0 ? big(left, " 天", "还剩 ") : big(-left, " 天", "超出 ")) +
+        `<div class="meter leave"><i style="width:${pct(Math.min(1, st.taken / st.quota))}"></i><i class="plan" style="width:${pct(Math.min(1, st.planned / st.quota))}"></i></div>` +
+        `${foot([`已休 ${st.taken} 天`, st.planned ? `已安排 ${st.planned} 天` : "", `共 ${st.quota} 天`])}</li>`);
     } else {
-      rows.push(`<li class="muted"><span class="k">年假</span><span class="v">在<button type="button" class="link-btn" data-act="cal-settings">设置</button>里填每年几天年假，这里就能算还剩几天</span></li>`);
+      rows.push(`<li class="cal-tile muted"><span class="k">年假</span><span class="tile-note">在<button type="button" class="link-btn" data-act="cal-settings">设置</button>里填每年几天年假，这里就能算还剩几天</span></li>`);
     }
     if (st.hol) {
-      const h = st.hol, n = dayDiff(today, h.start);
-      rows.push(`<li><span class="k">下一个${sg ? "公共假期" : "法定假期"}</span><span class="v">${h.name} · ${md2(h.start)}起` +
-        `${h.len > 1 ? `连休 <b>${h.len}</b> 天` : "放 1 天"}${h.withLeave ? `，加上请假一共 <b>${h.withLeave.len}</b> 天` : ""} · 还有 <b>${n}</b> 天</span></li>`);
+      const h = st.hol;
+      rows.push(`<li class="cal-tile ev"><div><span class="k">下一个${sg ? "公共假期" : "法定假期"}</span><span class="t">${h.name}</span>` +
+        `${foot([`${md2(h.start)}起`, h.len > 1 ? `连休 ${h.len} 天` : "放 1 天", h.withLeave ? `加上请假一共 ${h.withLeave.len} 天` : ""])}</div>${soon(dayDiff(today, h.start))}</li>`);
     }
     if (st.nextLeave) {
       const L = st.nextLeave;
-      rows.push(`<li><span class="k">下一次请假</span><span class="v">${md2(L.d)}起${L.what}${L.n > 1 ? ` ${L.n} 天` : ""} · 还有 <b>${dayDiff(today, L.d)}</b> 天</span></li>`);
+      rows.push(`<li class="cal-tile ev"><div><span class="k">下一次请假</span><span class="t">${L.what}</span>` +
+        `${foot([`${md2(L.d)}起`, L.n > 1 ? `${L.n} 天` : ""])}</div>${soon(dayDiff(today, L.d))}</li>`);
     }
     $("calStats").innerHTML = rows.join("");
     setText($("calOtherLabel"), sg ? "同时显示中国的法定假日" : "同时显示新加坡的公共假期");

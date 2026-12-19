@@ -71,6 +71,7 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --on-accent: #fff;                 /* 主色块上的字 */
   --raise: var(--card);              /* 有色块里再抬起来的一层（展开的账户） */
+  --tile: rgba(120, 120, 128, 0.07); /* 卡片里的小卡片（日历右边的一块块） */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -78,6 +79,7 @@
     color-scheme: dark;
     --on-accent: #07111d;
     --raise: var(--card-2);
+    --tile: rgba(118, 118, 128, 0.14);
     --bg: #000000;
     --card: #1c1c1e;
     --card-2: #2c2c2e;
@@ -105,6 +107,7 @@
   color-scheme: dark;
   --on-accent: #07111d;
   --raise: var(--card-2);
+  --tile: rgba(118, 118, 128, 0.14);
   --bg: #000000;
   --card: #1c1c1e;
   --card-2: #2c2c2e;
@@ -1191,7 +1194,7 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .cal-card { position: relative; }
 .cal-body {
   display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-  grid-template-areas: "main week" "main side"; grid-template-rows: auto 1fr; gap: 10px 36px; align-items: start;
+  grid-template-areas: "main week" "main side"; grid-template-rows: auto 1fr; gap: 10px 28px; align-items: start;
 }
 .cal-main { grid-area: main; min-width: 0; }
 .cal-weekbox { grid-area: week; min-width: 0; }
@@ -1230,8 +1233,10 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 .cal-grid .cal-day[data-out][data-kind] { opacity: 0.4; background: none; box-shadow: none; }
 .cal-note { margin: 10px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
 
-.cal-k { font-size: var(--fs-md); color: var(--text-2); font-weight: 500; }
-.cal-week { list-style: none; margin: 8px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+/* 右边一块块的小卡片：圆角、内边距、字号层次都一样（小标题 → 大数字 → 进度条 → 一行注） */
+.cal-tile { background: var(--tile); border-radius: 16px; padding: 12px 14px; min-width: 0; }
+.cal-k, .cal-tile .k { display: block; font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; letter-spacing: 0.01em; }
+.cal-week { list-style: none; margin: 10px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .cal-week li { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--text-2); }
 .cal-week .g {
   width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-md); font-weight: 700;
@@ -1243,21 +1248,30 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 .cal-week [data-s="holiday"] .g { background: color-mix(in srgb, var(--s-hf) 18%, transparent); color: var(--s-hf); }
 .cal-week [data-s="leave"] .g { background: color-mix(in srgb, var(--s-social) 18%, transparent); color: var(--s-social); }
 .cal-week [data-today] .w { color: var(--accent); font-weight: 600; }
-.cal-week-text { margin: 0; font-size: var(--fs-lg); line-height: 1.5; }
-.cal-week-text b { font-family: var(--font-num); font-weight: 600; }
+.cal-week-text { margin: 0; font-size: var(--fs-md); line-height: 1.5; color: var(--text-2); }
+.cal-week-text b { font-family: var(--font-num); font-weight: 600; color: var(--text); }
 
-.cal-stats { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 14px; }
-.cal-stats li { display: grid; gap: 3px; }
-.cal-stats .k { font-size: var(--fs-md); color: var(--text-2); font-weight: 500; }
-.cal-stats .v { font-size: var(--fs-md); }
-.cal-stats .v b { font-family: var(--font-num); font-weight: 600; }
-.cal-stats .meter { margin-top: 4px; }
-.cal-stats li.muted .v { color: var(--text-2); font-size: var(--fs-md); }
-.cal-stats .link-btn { font-size: var(--fs-md); padding: 0 2px; }
+.cal-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cal-stats li { display: grid; gap: 4px; align-content: start; grid-column: 1 / -1; }
+.cal-stats li.half { grid-column: auto; }
+.cal-stats .big { display: flex; align-items: baseline; gap: 2px; margin-top: 2px; white-space: nowrap; }
+.cal-stats .big b { font-family: var(--font-num); font-size: var(--fs-num-s); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.cal-stats .big small { font-size: var(--fs-md); color: var(--text-2); font-weight: 500; }
+.cal-stats .meter { margin-top: 6px; }
+.cal-stats .tile-note { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.4; }
+.cal-stats li.muted .tile-note { font-size: var(--fs-md); }
+.cal-stats .link-btn { font-size: inherit; padding: 0 2px; }
+/* 下一个假期、下一次请假：左边小标题、名字、哪天起；右边大字倒数 */
+.cal-stats li.ev { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+.cal-stats li.ev > div { display: grid; gap: 2px; min-width: 0; }
+.cal-stats .t { font-size: var(--fs-xl); font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-stats .cd { display: flex; align-items: baseline; gap: 2px; white-space: nowrap; }
+.cal-stats .cd b { font-family: var(--font-num); font-size: var(--fs-num-s); font-weight: 600; letter-spacing: -0.02em; color: var(--accent); }
+.cal-stats .cd small { font-size: var(--fs-md); color: var(--text-2); }
 .meter.leave { display: flex; background: color-mix(in srgb, var(--s-social) 16%, transparent); }
 .meter.leave i { background: var(--s-social); border-radius: 0; }
 .meter.leave i.plan { background: color-mix(in srgb, var(--s-social) 45%, transparent); }
-.cal-legend { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-sm); color: var(--text-2); }
+.cal-legend { list-style: none; margin: 14px 0 0; padding: 0 2px; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-sm); color: var(--text-2); }
 .cal-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .cal-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 @media (max-width: 520px) { .cal-legend { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 22px; } }
@@ -1267,8 +1281,9 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 .lg-work { background: color-mix(in srgb, var(--s-tax) 35%, transparent); }
 .lg-leave { background: color-mix(in srgb, var(--s-social) 35%, transparent); }
 .lg-pay { background: color-mix(in srgb, var(--s-lump) 45%, transparent); }
-.cal-other { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: var(--fs-md); color: var(--text-2); cursor: pointer; }
-.cal-other .switch { transform: scale(0.8); transform-origin: left center; margin-right: -8px; }
+/* 像 iOS 设置里的一行：左边说明，右边开关 */
+.cal-other { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 9px 12px 9px 14px; font-size: var(--fs-md); color: var(--text); cursor: pointer; }
+.cal-other .switch { transform: scale(0.82); transform-origin: right center; margin-left: -8px; flex: none; }
 
 .cal-pop {
   position: absolute; z-index: 15; width: 300px; max-width: calc(100% - 24px); padding: 14px 16px; border-radius: 18px;

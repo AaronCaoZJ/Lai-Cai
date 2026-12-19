@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-small.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/style.css?v=20261219f">
+  <link rel="stylesheet" href="css/style.css?v=20261219g">
 </head>
 <body>
   <header class="topbar">
@@ -195,20 +195,20 @@
             <button type="button" class="link-btn cal-today" id="calToday" hidden>回到本月</button>
           </div>
           <div class="cal-grid" id="calGrid"></div>
+          <ul class="cal-legend" aria-label="图例">
+            <li><i class="lg-done"></i>已上班</li><li><i class="lg-todo"></i>要上班</li><li><i class="lg-off"></i>放假</li>
+            <li><i class="lg-work"></i>补班</li><li><i class="lg-leave"></i>请假</li><li><i class="lg-pay"></i>发薪</li>
+          </ul>
           <p class="cal-note" id="calNote" hidden></p>
         </div>
-        <div class="cal-weekbox">
+        <div class="cal-weekbox cal-tile">
           <div class="cal-k">本周</div>
           <ol class="cal-week" id="calWeek"></ol>
           <p class="cal-week-text" id="calWeekText"></p>
         </div>
         <div class="cal-side">
           <ul class="cal-stats" id="calStats"></ul>
-          <ul class="cal-legend" aria-label="图例">
-            <li><i class="lg-done"></i>已上班</li><li><i class="lg-todo"></i>要上班</li><li><i class="lg-off"></i>放假</li>
-            <li><i class="lg-work"></i>补班</li><li><i class="lg-leave"></i>请假</li><li><i class="lg-pay"></i>发薪</li>
-          </ul>
-          <label class="cal-other"><span class="switch"><input type="checkbox" id="calOther" role="switch"><span></span></span><span id="calOtherLabel">同时显示新加坡的公共假期</span></label>
+          <label class="cal-other cal-tile"><span id="calOtherLabel">同时显示新加坡的公共假期</span><span class="switch"><input type="checkbox" id="calOther" role="switch"><span></span></span></label>
         </div>
       </div>
       <div class="cal-pop" id="calPop" role="dialog" aria-label="标记请假" hidden></div>
@@ -435,10 +435,10 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261219f"></script>
-  <script src="js/icons.js?v=20261219f"></script>
-  <script src="js/sync.js?v=20261219f"></script>
-  <script src="js/market.js?v=20261219f"></script>
-  <script src="js/app.js?v=20261219f"></script>
+  <script src="js/salary.js?v=20261219g"></script>
+  <script src="js/icons.js?v=20261219g"></script>
+  <script src="js/sync.js?v=20261219g"></script>
+  <script src="js/market.js?v=20261219g"></script>
+  <script src="js/app.js?v=20261219g"></script>
 </body>
 </html>
