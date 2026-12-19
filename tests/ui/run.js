@@ -1799,7 +1799,7 @@ const cardText = (p, title) => p.evaluate((t) => {
   const c = [...document.querySelectorAll("#marketPage .mk-card")].find((c) => c.querySelector("h3").textContent === t);
   return c ? c.innerText.replace(/\s+/g, " ") : "（没有这张卡片）";
 }, title);
-test("市场：入口切换、指数、各指标的数字和「现在」的说法；开头没有总览卡片；冷热铺底色；高低说明在 ⓘ 里；不再有估值（贵不贵）", async () => {
+test("市场：入口切换、指数、各指标的数字和「现在」的说法；开头没有总览卡片；颜色只给涨跌（涨红跌绿，卡片不铺底色）；高低说明在 ⓘ 里；不再有估值（贵不贵）", async () => {
   const p = await open();
   assert.equal(await p.evaluate(() => document.body.dataset.view), "income");
   assert.equal(await p.locator("#marketPage").isVisible(), false);
@@ -1824,23 +1824,34 @@ test("市场：入口切换、指数、各指标的数字和「现在」的说�
   assert.equal(await p.locator("#mkTemps, #mkVal, #mkErp").count(), 0);
   assert.doesNotMatch(await text(p, "marketPage"), /贵不贵/);
   assert.equal(p.hits.valuation, 0, "还在请求估值接口");
-  // 冷热铺底色：偏高、偏热的淡红，偏低、偏冷的淡蓝，正常的不铺；指数卡按今天涨跌
-  const tint = (sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].map((c) => [c.dataset.level, /linear-gradient/.test(getComputedStyle(c).backgroundImage)]), sel);
-  for (const [lv, g] of await tint("#marketPage .mk-card, #marketPage .mk-idx")) assert.equal(g, lv !== "mid", `${lv} 的底色`);
-  assert.deepEqual((await tint("#mkIndices .mk-idx")).slice(0, 2).map((x) => x[0]), ["high", "low"], "上证涨、沪深300 跌");
+  // 颜色只给涨跌：卡片不铺底色，右上角的「偏高」「偏低」是灰的；涨红跌绿，没变是灰
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll("#marketPage .mk-card, #marketPage .mk-idx")].filter((c) => getComputedStyle(c).backgroundImage !== "none").length), 0, "卡片不铺底色");
+  assert.equal(await p.evaluate(() => new Set([...document.querySelectorAll("#marketPage .mk-badge")].map((b) => getComputedStyle(b).color)).size), 1, "高低的小标签都是同一种灰");
+  const hue = (c) => { const [r, g] = c.match(/\d+/g).map(Number); return r > g ? "红" : g > r ? "绿" : "灰"; };
+  const pills = await p.$$eval("#mkIndices .mk-pill", (els) => els.map((e) => [e.textContent, e.dataset.dir, getComputedStyle(e).color, e.getAttribute("aria-label")]));
+  assert.deepEqual(pills.slice(0, 2).map((x) => [x[0], x[1], hue(x[2]), x[3]]), [["+0.40%", "up", "红", "今日 +0.40%"], ["−0.15%", "down", "绿", "今日 −0.15%"]], "指数卡右上角今天的涨跌：上证涨、沪深300 跌");
+  const ytd = await p.$$eval("#mkIndices .mk-idx-sub .mk-chg", (els) => els.map((e) => e.dataset.dir));
+  assert.deepEqual(ytd.slice(0, 3), ["up", "up", "down"], "今年的涨跌也是红绿字");
   // 指数：今年涨跌从去年最后一个交易日算
   const idx = await p.$$eval("#mkIndices .mk-idx", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
   assert.equal(idx.length, 8);
-  assert.match(idx[1], /^沪深300 A股 4,100\.00 今日 −0\.15% 今年 \+2\.5%/);
-  assert.match(idx[6], /^标普500 美股 7,404\.20 今日 \+0\.81% 今年 \+8\.2%/);
+  assert.match(idx[1], /^沪深300 −0\.15% 4,100\.00 今年 \+2\.5% A股/);
+  assert.match(idx[6], /^标普500 \+0\.81% 7,404\.20 今年 \+8\.2% 美股/);
+  // 指标卡：大数字后面写比上一次涨跌了多少（月度的比上月，每天的比前一天，原油和汇率写今日）；没变写持平、是灰的
+  const delta = (t) => p.locator(`.mk-card:has(h3:text-is('${t}')) .mk-delta`).evaluate((e) => [e.textContent, e.querySelector(".mk-chg").dataset.dir]);
+  assert.deepEqual(await delta("贷款市场报价利率（1 年期 LPR）"), ["比上月持平", "flat"]);
+  assert.deepEqual(await delta("制造业 PMI"), ["比上月+0.1", "up"]);
+  assert.deepEqual(await delta("中国 10 年国债利率"), ["比前一天−0.11", "down"]);
+  assert.deepEqual(await delta("布伦特原油"), ["今日+1.62%", "up"]);
+  assert.match((await delta("借钱买 A 股的规模（融资余额）"))[0], /^比前一天[+−][\d,]+ 亿元$/);
   // 各指标卡片
   assert.match(await cardText(p, "中国 10 年国债利率"), /很低 .*1\.50 %.*现在：接近近 10 年最低。钱很便宜/);
   assert.match(await cardText(p, "贷款市场报价利率（1 年期 LPR）"), /现在：自 2025 年 5 月下调到 3\.00% 以来没有变过/);
   assert.match(await cardText(p, "活钱增长（M1 同比）"), /活钱偏少 .*现在：活钱增长比总的钱（M2）慢 2\.7 个百分点/);
   assert.match(await cardText(p, "美联储利率（上限）"), /在收紧 .*现在：2026 年 9 月加息到 4\.00%（之前 3\.75%）/);
-  assert.match(await cardText(p, "制造业 PMI"), /小幅收缩 .*49\.4 2026 年 11 月.*现在：低于 50，已经连续 2 个月收缩/);
+  assert.match(await cardText(p, "制造业 PMI"), /小幅收缩 .*49\.4 比上月 \+0\.1 2026 年 11 月.*现在：低于 50，已经连续 2 个月收缩/);
   assert.match(await cardText(p, "工厂出厂价（PPI 同比）"), /涨得快 .*它比居民物价（0\.7%）高出 5\.0 个百分点/);
-  assert.match(await cardText(p, "美国失业率"), /4\.1 % 2026 年 11 月 · 当月新增就业 16\.5 万人.*半年前是 4\.3%，在下降/);
+  assert.match(await cardText(p, "美国失业率"), /4\.1 % 比上月 (?:[−+][\d.]+|持平) 2026 年 11 月 · 当月新增就业 16\.5 万人.*半年前是 4\.3%，在下降/);
   assert.match(await cardText(p, "美元兑人民币"), /人民币升值 .*6\.6500.*今年 −5\.0%.*升值约 5\.3%/);
   assert.match(await cardText(p, "借钱买 A 股的规模（融资余额）"), /情绪热 .*2\.19 万亿元.*占流通市值 2\.45%.*接近近 10 年最高/);
   // 同一行的卡片：数字、位置条、「现在」、来源、卡片底部都在同一高度（每张卡固定 8 块 + subgrid）

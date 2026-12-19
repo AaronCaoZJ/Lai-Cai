@@ -911,15 +911,21 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 }
 
 /* ─── 市场（js/market.js） ──────────────────────────────── */
-/* 蓝 = 数字在低处、偏冷，红 = 在高处、偏热（只表示高低冷热，不表示好坏）。指标卡按这个铺一点淡淡的底色，指数卡按今天涨跌（涨红跌蓝） */
-.market { --cold: var(--s-net); --hot: #b9524f; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .market { --hot: #d57a72; } }
-:root[data-theme="dark"] .market { --hot: #d57a72; }
-.market { --mk-tint: 12%; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .market { --mk-tint: 18%; } }
-:root[data-theme="dark"] .market { --mk-tint: 18%; }
-:is(.mk-card, .mk-idx)[data-level="high"] { background: linear-gradient(155deg, color-mix(in srgb, var(--hot) var(--mk-tint), var(--card)) 0%, var(--card) 62%); }
-:is(.mk-card, .mk-idx)[data-level="low"] { background: linear-gradient(155deg, color-mix(in srgb, var(--cold) var(--mk-tint), var(--card)) 0%, var(--card) 62%); }
+/* 颜色只留给涨跌：涨红、跌绿（A 股的习惯），没变是灰色；只说数字变大还是变小，不说好坏。
+   卡片不铺底色，走势线、位置条、右上角的「偏高」「偏低」都是中性的灰。
+   指数卡右上角一个小徽标写今天涨跌，指标卡大数字后面写比上一次涨跌了多少，扫一眼就看得出哪些在涨、哪些在跌。
+   红绿比站里别处深一档：写在浅底徽标里，字的对比度也在 4.5 以上 */
+.market { --up: #bf2d24; --down: #187536; --pill: 10%; --mk-line: var(--text-2); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .market { --up: #ff7a6e; --down: #3ccf6a; --pill: 16%; } }
+:root[data-theme="dark"] .market { --up: #ff7a6e; --down: #3ccf6a; --pill: 16%; }
+.mk-chg, .mk-pill { font-family: var(--font-num); font-weight: 600; white-space: nowrap; color: var(--text-2); }
+:is(.mk-chg, .mk-pill)[data-dir="up"] { color: var(--up); }
+:is(.mk-chg, .mk-pill)[data-dir="down"] { color: var(--down); }
+.mk-pill { flex: none; font-size: var(--t-small); line-height: 1.4; padding: 1px 8px; border-radius: 99px; background: var(--fill); }
+.mk-pill[data-dir="up"] { background: color-mix(in srgb, var(--up) var(--pill), var(--card)); }
+.mk-pill[data-dir="down"] { background: color-mix(in srgb, var(--down) var(--pill), var(--card)); }
+.mk-delta { display: inline-flex; align-items: baseline; gap: 4px; margin-left: 4px; font-size: var(--t-body); }
+.mk-delta small { color: var(--text-2); }
 /* 更新时间和刷新按钮：在第一节「今天的指数」的标题右边 */
 .mk-sec-first { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
 .mk-sec-first .card-sub { grid-column: 1 / -1; }
@@ -938,20 +944,20 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-sub { font-size: var(--t-body); color: var(--text-2); margin: 2px 0 -4px; font-weight: 600; }
 .mk-idxs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .mk-idx { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; min-width: 0; }
-.mk-idx-top { display: flex; justify-content: space-between; gap: 8px; font-size: var(--t-body); color: var(--text-2); }
+.mk-idx-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 8px; row-gap: 4px; font-size: var(--t-body); color: var(--text-2); }
 .mk-idx-name { color: var(--text); font-weight: 600; }
 .mk-idx-last { font-family: var(--font-num); font-size: var(--t-num-2); font-weight: 600; letter-spacing: -0.02em; margin-top: 2px; }
-.mk-idx-sub { display: flex; justify-content: space-between; gap: 8px; font-size: var(--t-body); color: var(--text-2); white-space: nowrap; }
+.mk-idx-sub { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; font-size: var(--t-body); color: var(--text-2); white-space: nowrap; }   /* 窄得放不下才把「A股」挤到下一行 */
 /* 近一年走势线：一种颜色，线 2px，下面一层很淡的面积；最新一点是实心圆点，移上去时换成竖线和那一天的点 */
 .mk-spark { position: relative; height: 40px; margin-top: 10px; touch-action: pan-y; cursor: crosshair; }
 .mk-spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.mk-spark-line { fill: none; stroke: var(--s-net); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.mk-spark-area { fill: color-mix(in srgb, var(--s-net) 10%, transparent); }
+.mk-spark-line { fill: none; stroke: var(--mk-line); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.mk-spark-area { fill: color-mix(in srgb, var(--mk-line) 9%, transparent); }
 .mk-spark.wait, .mk-spark.none { cursor: default; border-radius: 8px; background: var(--fill); }
 .mk-spark.wait { animation: mk-wait 1.4s ease-in-out infinite; }
 @keyframes mk-wait { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .mk-spark.wait { animation: none; } }
-.mk-spark-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--s-net); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
+.mk-spark-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--mk-line); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
 .mk-spark-dot[hidden], .mk-spark-guide[hidden] { display: none; }
 .mk-spark.trend { height: 64px; margin: 12px 0 0; }   /* 指标卡里的历史走势，比指数卡高一点 */
 .mk-spark-ref { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--text-3); opacity: 0.7; pointer-events: none; }
@@ -973,8 +979,6 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-card-head > .mk-badge { margin-left: auto; }
 .mk-card h3 { margin: 0; font-size: var(--t-strong); font-weight: 600; }
 .mk-badge { flex: none; font-size: var(--t-small); font-weight: 600; padding: 2px 9px; border-radius: 99px; background: var(--fill); color: var(--text-2); white-space: nowrap; }
-.mk-card[data-level="low"] .mk-badge { background: color-mix(in srgb, var(--cold) 15%, transparent); color: var(--cold); }
-.mk-card[data-level="high"] .mk-badge { background: color-mix(in srgb, var(--hot) 16%, transparent); color: var(--hot); }
 .mk-plain { margin: 4px 0 0; font-size: var(--t-body); color: var(--text-2); }
 .mk-gslot:empty, .mk-now:empty, div.mk-how:empty, .mk-src:empty { margin: 0; }
 .mk-value { margin-top: 8px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
@@ -982,7 +986,7 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-value small { font-size: var(--t-body); color: var(--text-2); }
 .mk-date { font-size: var(--t-small); color: var(--text-2); margin-top: 2px; }
 .mk-gauge { margin-top: 10px; }
-.mk-gbar { position: relative; height: 8px; border-radius: 99px; background: linear-gradient(90deg, color-mix(in srgb, var(--cold) 60%, transparent), var(--fill) 50%, color-mix(in srgb, var(--hot) 60%, transparent)); }
+.mk-gbar { position: relative; height: 8px; border-radius: 99px; background: var(--fill); }
 .mk-gbar i { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--card); border: 3px solid var(--text); }
 .mk-glab { display: flex; justify-content: space-between; gap: 8px; font-size: var(--t-tiny); color: var(--text-3); margin-top: 6px; }
 .mk-gpct { color: var(--text-2); text-align: center; }
@@ -1020,7 +1024,6 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 @media (max-width: 720px) {
   .mk-idxs { gap: 10px; }
   .mk-idx { padding: 12px 14px; }
-  .mk-idx-sub { flex-direction: column; gap: 0; }
   .mk-grid { grid-template-columns: 1fr; column-gap: 14px; }
   .mk-grid > .mk-card { margin-bottom: 14px; }
   .mk-card { padding: 16px; }
