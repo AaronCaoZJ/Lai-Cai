@@ -1446,7 +1446,10 @@
       cells += `<button type="button" class="act-cell${cls}${actPop && actPop.y === y && actPop.m === m ? " on" : ""}" data-m="${m}" aria-label="${label}">${inner}</button>`;
     }
     strip.classList.toggle("grid", !!narrow);
-    strip.innerHTML = `<span class="act-k">${narrow ? `实际到账${sg ? "（新元）" : ""} · 点一格填` : `实到${sg ? "<small>新元</small>" : ""}`}</span>${cells}`;
+    strip.innerHTML = `<span class="act-k">${narrow ? `实际到账${sg ? "（新元）" : ""} · 点一格填` : `实到${sg ? "<small>新元</small>" : ""}`}</span>` +
+      (narrow ? `<div class="act-scroll">${cells}</div>` : cells);
+    const sc = strip.querySelector(".act-scroll");
+    if (sc && !actPop) sc.scrollLeft = sc.scrollWidth;   // 停在最近的月份
     let sum;
     if (!n) sum = `点「实到」的格子，填工资条上的实发，和算的比`;
     else {
@@ -2078,11 +2081,13 @@
     setText($("monthlySub"), model.sg ? `月薪 S$${fmt0(model.sg.sgd)}，按 1 新元 = ¥${model.sg.rate.toFixed(4)} 折算；实习不算个税、不交 CPF`
       : "累计预扣：税率逐级上调，年初到手多、年底少");
     setHTML($("monthlyLegend"),
-      `<span><i style="background:var(--s-net)"></i>工资到手</span>` +
-      (hasLump ? `<span><i style="background:var(--s-lump)"></i>一次性到手</span>` : "") +
+      `<span><i style="background:var(--s-net)"></i>工资</span>` +
+      (hasLump ? `<span><i style="background:var(--s-lump)"></i>一次性</span>` : "") +
       `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计 · ${payDayText(model)}</span>` +
-      (hasActual ? `<span><i class="act"></i>实际到账</span>` : "") +
-      (showTax ? `<span><i style="background:var(--s-tax)"></i>每月个税 · ${!model.preview && y === now().getFullYear() ? `已缴 <b>${yuan(paidToDate(model, res, now()).tax)}</b> · ` : ""}全年预计 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b></span>` : ""));
+      (hasActual ? `<span><i class="act"></i>实到</span>` : ""));
+    const taxEl = $("monthlyTax");
+    taxEl.hidden = !showTax;
+    if (showTax) setHTML(taxEl, `<i aria-hidden="true"></i>` + parts(`每月个税${!model.preview && y === now().getFullYear() ? ` · 已缴 <b>${yuan(paidToDate(model, res, now()).tax)}</b>` : ""} · 全年预计 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b>`));
 
     const W = Math.max(280, box.clientWidth), H = box.clientHeight || 320;
     // 底下从上到下：月份、分隔线、每月个税（小柱 + 数字）
@@ -2241,19 +2246,23 @@
     card.hidden = false;
     const rows = model.rows, cur = now().getFullYear();
     setHTML($("yearsSub"), parts(`${model.ey} 年 ${model.em} 月入职 · 收入按实际发放年份归年 · 没算调薪`));
-    let h = `<thead><tr><th>年份</th><th>在职</th><th>工资</th><th>年终一次性</th><th>股票归属</th><th>个税</th><th>现金到手</th><th>公积金账户</th><th>合计到手</th><th>若政策延续可省</th></tr></thead><tbody>`;
-    const tot = { s: 0, l: 0, v: 0, t: 0, c: 0, h: 0, n: 0, x: 0 };
+    // 个税分两列：工资和年终（每月从工资里扣的，和逐月到手的「全年预计」同一个数）、股票（归属时单独计税）；没有股票就不显示那一列
+    const stock = rows.some((x) => x.r.has_stock || x.r.stock_tax > 0.5);
+    let h = `<thead><tr><th>年份</th><th>在职</th><th>工资</th><th>年终一次性</th><th>股票归属</th><th>个税</th>${stock ? "<th>股票个税</th>" : ""}` +
+      `<th>现金到手</th><th>公积金账户</th><th>合计到手</th><th>若政策延续可省</th></tr></thead><tbody>`;
+    const tot = { s: 0, l: 0, v: 0, t: 0, st: 0, c: 0, h: 0, n: 0, x: 0 };
     for (const x of rows) {
-      const r = x.r;
-      tot.s += r.salary_income; tot.l += r.lump; tot.v += r.vest; tot.t += r.total_tax;
+      const r = x.r, cashTax = r.salary_tax + r.bonus_tax;
+      tot.s += r.salary_income; tot.l += r.lump; tot.v += r.vest; tot.t += cashTax; tot.st += r.stock_tax;
       tot.c += r.cash_net; tot.h += r.hf_account; tot.n += r.total_net; tot.x += x.lapse_extra;
       h += `<tr class="${x.year === cur ? "current" : ""}"><td>${x.year}${x.year === cur ? " · 今年" : ""}</td><td>${r.n} 个月</td>` +
         `<td>${fmt0(r.salary_income)}</td><td>${r.lump ? fmt0(r.lump) : "—"}</td><td>${r.has_stock ? fmt0(r.vest) : "—"}</td>` +
-        `<td>${fmt0(r.total_tax)}</td><td>${fmt0(r.cash_net)}</td><td>${fmt0(r.hf_account)}</td><td><b>${fmt0(r.total_net)}</b></td>` +
+        `<td>${fmt0(cashTax)}</td>${stock ? `<td>${r.stock_tax > 0.5 ? fmt0(r.stock_tax) : "—"}</td>` : ""}` +
+        `<td>${fmt0(r.cash_net)}</td><td>${fmt0(r.hf_account)}</td><td><b>${fmt0(r.total_net)}</b></td>` +
         `<td>${Math.abs(x.lapse_extra) > 0.5 ? fmt0(x.lapse_extra) : "—"}</td></tr>`;
     }
     const opt = (v) => (Math.abs(v) > 0.5 ? fmt0(v) : "—");
-    h += `<tr class="total"><td>合计</td><td></td><td>${fmt0(tot.s)}</td><td>${opt(tot.l)}</td><td>${opt(tot.v)}</td><td>${fmt0(tot.t)}</td>` +
+    h += `<tr class="total"><td>合计</td><td></td><td>${fmt0(tot.s)}</td><td>${opt(tot.l)}</td><td>${opt(tot.v)}</td><td>${fmt0(tot.t)}</td>${stock ? `<td>${opt(tot.st)}</td>` : ""}` +
       `<td>${fmt0(tot.c)}</td><td>${fmt0(tot.h)}</td><td>${fmt0(tot.n)}</td><td>${opt(tot.x)}</td></tr></tbody>`;
     setHTML($("yearsTable"), h);
     const notes = rows.filter((x) => x.r.inp.lump_note).map((x) => `${x.year} 年的年终一次性 ${fmt0(x.r.lump)}：${x.r.inp.lump_note}。`);

@@ -6,6 +6,7 @@
  *   腾讯日线 proxy.finance.qq.com      指数和汇率近 300 个交易日的收盘价 → 今年涨跌、近一年走势线
  *            （旧地址 web.ifzq.gtimg.cn 大约一半的回答不带跨站许可头，浏览器会拦下；只在新地址取不到时备用）
  *   东方财富数据中心 datacenter-web    中美 10 年国债、中国 PMI / CPI / PPI / M1 / M2、LPR、两融，美国宏观
+ *   新浪期货 stock2.finance.sina.com.cn 布伦特原油近 10 年的日线（只给 <script> 用，放在隔离的 iframe 里取，见 sandboxedVar）
  * 结果存进 localStorage，过期才重取（行情 5 分钟，其余 6 小时），所以切来切去不会反复请求。
  *
  * 「现在怎么理解」由下面 IND 表里固定的规则写出来：同样的数字永远得到同样的话，规则一眼能看全。
@@ -18,6 +19,7 @@
   const QT = "https://qt.gtimg.cn/q=";
   const KL = ["https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=", "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param="];
   const DC = "https://datacenter-web.eastmoney.com/api/data/v1/get";
+  const OIL_HIST = "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20_OIL=/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=OIL";
   const MIN = 60e3, HOUR = 3600e3;
 
   const INDICES = [
@@ -98,6 +100,32 @@
     const pages = Math.min(first.pages || 1, maxPages);
     const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => dc(report, Object.assign({}, opt, { page: i + 2 }))));
     return first.data.concat(...rest.map((r) => r.data));
+  }
+
+  // 只能用 <script> 读的数据（回的是「var 变量=[…]」）：放进隔离的 iframe（sandbox 只允许跑脚本，和本页不同源，
+  // 碰不到本页和本机存的东西，包括登录同步的钥匙）里加载，取到以后只把 [日期, 收盘价] 传回来，这边再逐条检查格式
+  function sandboxedRows(url, name, ms = 15000) {
+    return new Promise((resolve, reject) => {
+      const f = document.createElement("iframe"), tok = Math.random().toString(36).slice(2);
+      f.setAttribute("sandbox", "allow-scripts");
+      f.setAttribute("aria-hidden", "true");
+      f.tabIndex = -1;
+      f.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
+      const post = (body) => `parent.postMessage(${body},"*")`;
+      f.srcdoc = `<script src="${url}" onerror='${post(`{tok:"${tok}",err:1}`)}'><\/script>` +
+        `<script>try{var d=window[${JSON.stringify(name)}];${post(`{tok:"${tok}",rows:(d||[]).map(function(r){return [String(r.date),Number(r.close)]})}`)}}catch(e){${post(`{tok:"${tok}",err:1}`)}}<\/script>`;
+      const done = (v, e) => { clearTimeout(t); removeEventListener("message", on); f.remove(); if (e) reject(e); else resolve(v); };
+      const on = (e) => {
+        if (e.source !== f.contentWindow || !e.data || e.data.tok !== tok) return;
+        if (e.data.err || !Array.isArray(e.data.rows)) return done(null, new Error("取不到"));
+        const rows = e.data.rows.slice(-4000).filter((r) => Array.isArray(r) && /^\d{4}-\d\d-\d\d$/.test(r[0]) && isFinite(r[1]) && r[1] > 0);
+        if (rows.length < 10) return done(null, new Error("没有日线"));
+        done(rows);
+      };
+      const t = setTimeout(() => done(null, new Error("超时")), ms);
+      addEventListener("message", on);
+      document.body.appendChild(f);
+    });
   }
 
   // 腾讯行情：v_代码="字段~字段~…"; （布伦特油价 hf_OIL 是逗号分隔）
@@ -183,6 +211,13 @@
       await Promise.all(kp);
       if (!q && ks.every((k) => !k)) throw new Error("行情取不到");
       return build();
+    },
+    // 布伦特原油：近 10 年的日线（旧→新）
+    async oil(force) {
+      return cached("oil", 6 * HOUR, async () => {
+        const from = yearsAgo(new Date(Date.now() + 8 * HOUR).toISOString(), 10);
+        return { rows: (await sandboxedRows(OIL_HIST, "_OIL")).filter((r) => r[0] >= from) };
+      }, force);
     },
     // 中美 10 年国债：近 10 年每天的收益率
     async bonds(force) {
@@ -569,7 +604,7 @@
     if (us.length) $("mkEcoUs").replaceChildren(...us); else fail($("mkEcoUs"), "美国宏观数据");
   }
 
-  function renderOutside(P, M) {
+  function renderOutside(P, M, O) {
     const out = [];
     if (P && P.fx && P.fx.last !== null) {
       const x = P.fx;
@@ -593,12 +628,19 @@
         title: "布伦特原油",
         plain: "国际油价的主要参考，单位是美元/桶。",
         value: f(o.last, 2), unit: "美元/桶", date: `${md(o.date)} ${o.time} · 今日 ${pctTxt(o.chg, 2)}`,
-        // 取不到油价的历史（腾讯、东方财富都没有能在浏览器里直接读的），只能画今天的区间
-        gauge: o.hi !== null && o.lo !== null && o.hi > o.lo ? { pct: ((o.last - o.lo) / (o.hi - o.lo)) * 100, loTxt: `今日最低 ${f(o.lo, 2)}`, hiTxt: `最高 ${f(o.hi, 2)}`, label: "今天的区间里的位置" } : null,
+        // 有近 10 年的日线就画走势、按近 10 年算位置；取不到才退回今天的区间
+        ...(() => {
+          const rows = O && O.rows && O.rows.length > 10 ? O.rows.slice() : null;
+          if (!rows) return { gauge: o.hi !== null && o.lo !== null && o.hi > o.lo ? { pct: ((o.last - o.lo) / (o.hi - o.lo)) * 100, loTxt: `今日最低 ${f(o.lo, 2)}`, hiTxt: `最高 ${f(o.hi, 2)}`, label: "今天的区间里的位置" } : null };
+          const d = ymd(o.date);
+          if (/^\d{4}-\d\d-\d\d$/.test(d) && d > rows[rows.length - 1][0]) rows.push([d, o.last]); else rows[rows.length - 1] = [rows[rows.length - 1][0], o.last];
+          const series = rows.reverse();   // 新→旧
+          return { gauge: seriesGauge(series, o.last, (x) => f(x, 2)), hist: { series, fmt: (x) => f(x, 2) } };   // 单位在大数字旁边写着（美元/桶），下面不再重复
+        })(),
         level: o.last > 90 ? "high" : o.last < 60 ? "low" : "mid", word: o.last > 90 ? "偏高" : o.last < 60 ? "偏低" : "中等",
         now: o.last > 90 ? "油价偏高：石油公司赚钱；航空、化工、运输等用油大户成本上升；还会推高物价，让央行更难降息。" : o.last < 60 ? "油价偏低：用油的行业成本低，通胀压力小；石油公司利润下滑。" : "油价在常见区间（60–90 美元）。",
         high: "石油公司赚钱，用油的行业成本上升，通胀压力变大。", low: "用油的行业受益，通胀压力小，石油公司利润下滑。",
-        src: "腾讯行情（伦敦洲际交易所期货）",
+        src: O && O.rows ? "腾讯行情、新浪期货（伦敦洲际交易所期货）" : "腾讯行情（伦敦洲际交易所期货）",
       }));
     }
     if (M && M.rows && M.rows.length) {
@@ -646,14 +688,15 @@
     busy = true;
     $("mkStatus").textContent = "正在更新…";
     const safe = (fn) => () => { try { fn(); } catch (e) { console.error(e); } };
-    const drawPrices = safe(() => { if (S.prices) renderIndices(S.prices); else fail($("mkIndices"), "行情"); renderOutside(S.prices, S.margin); renderSummary(S); });
+    const drawPrices = safe(() => { if (S.prices) renderIndices(S.prices); else fail($("mkIndices"), "行情"); renderOutside(S.prices, S.margin, S.oil); renderSummary(S); });
     const run = (k, fn) => loaders[k](force, k === "prices" ? (v) => { S.prices = v; drawPrices(); } : undefined)
       .then((v) => { S[k] = v; fn(); }, () => { S[k] = null; fn(); });
     clearTimeout(retryTimer);
     await Promise.all([
       run("prices", drawPrices),
       run("bonds", safe(() => { renderRates(S.bonds, S.china, S.usa); renderSummary(S); })),
-      run("margin", safe(() => renderOutside(S.prices, S.margin))),
+      run("margin", safe(() => renderOutside(S.prices, S.margin, S.oil))),
+      run("oil", safe(() => renderOutside(S.prices, S.margin, S.oil))),
       run("china", safe(() => { renderRates(S.bonds, S.china, S.usa); renderEconomy(S.china, S.usa); renderSummary(S); })),
       run("usa", safe(() => { renderRates(S.bonds, S.china, S.usa); renderEconomy(S.china, S.usa); renderSummary(S); })),
     ]);

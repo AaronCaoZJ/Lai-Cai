@@ -38,6 +38,7 @@ async function open(opts = {}) {
   if (profiles || prefs || savings) seed["laicai.v2"] = JSON.stringify({ prefs: prefs || {}, active: (profiles || [{ id: "a" }])[0].id, profiles: profiles || [{ id: "a", name: "测试" }], savings });
   if (oldSettings) seed["laicai.settings.v1"] = JSON.stringify(oldSettings);
   await ctx.addInitScript((seed) => {
+    if (window !== window.top) return;   // 只在页面本身装（市场页取油价历史的隔离 iframe 里没有存储可用）
     if (sessionStorage.getItem("seeded")) return;
     sessionStorage.setItem("seeded", "1");
     for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
@@ -542,8 +543,9 @@ test("累计按标准记法：今年已到手、已缴个税只算已经发了�
   assert.ok(accTax > o.tax && accTax < o.allTax, o.taxSub);
   assert.ok(accNet > o.year && accNet < o.cash, o.yearSub);
   assert.ok(Math.abs(money(o.taxSub, "全年预计") - o.allTax) <= 1);
-  assert.ok(Math.abs(money(await p.locator("#monthlyLegend").innerText(), "全年预计") - o.allTax) <= 1);
-  assert.ok(Math.abs(money(await p.locator("#monthlyLegend").innerText(), "已缴") - o.tax) <= 1, "图例上的已缴和卡片一样");
+  assert.ok(Math.abs(money(await p.locator("#monthlyTax").innerText(), "全年预计") - o.allTax) <= 1);
+  assert.ok(Math.abs(money(await p.locator("#monthlyTax").innerText(), "已缴") - o.tax) <= 1, "个税那一排下面的已缴和卡片一样");
+  assert.doesNotMatch(await p.locator("#monthlyLegend").innerText(), /个税|已缴/, "图例里只有标记");
   await p.hover('#monthlyChart .hit[data-m="12"]');
   assert.match(await p.locator("#tooltip").innerText(), /其中已扣（一次性收入那部分）/);
   assert.equal(o.ring, `${Math.round(o.year / o.cash * 100)}%`);
@@ -570,7 +572,7 @@ test("累计按标准记法：今年已到手、已缴个税只算已经发了�
   await close(p);
   // 还没入职（预演明年）：卡片上的「全年预计」和图例上的是同一个数；股票单独计税的另写
   p = await open({ now: "2026-12-19T15:00:00", profiles: [{ id: "a", name: "智元", entry: "2027-03", pay_day: 1, months: 13, perf: 2, stock: 200000 }] });
-  const pv = await p.evaluate(() => ({ sub: document.getElementById("tTaxSub").innerText, leg: document.getElementById("monthlyLegend").innerText, st: LaiCai.model.yearRes(2027).r.stock_tax }));
+  const pv = await p.evaluate(() => ({ sub: document.getElementById("tTaxSub").innerText, leg: document.getElementById("monthlyTax").innerText, st: LaiCai.model.yearRes(2027).r.stock_tax }));
   assert.ok(Math.abs(money(pv.sub, "全年预计") - money(pv.leg, "全年预计")) <= 1, `${pv.sub} / ${pv.leg}`);
   assert.ok(pv.st > 0 && Math.abs(money(pv.sub, "股票另扣") - pv.st) <= 1, pv.sub);
   assert.doesNotMatch(pv.leg, /已缴/);
@@ -1154,7 +1156,7 @@ test("市场：入口切换、主卡三句话、指数、各指标的数字和�
     return bad;
   });
   assert.deepEqual(misaligned, [], "同一行的卡片没对齐");
-  assert.match(await cardText(p, "布伦特原油"), /今日最低 94\.62 今天的区间里的位置 最高 96\.55/);
+  assert.match(await cardText(p, "布伦特原油"), /最低 30\.00 近 10 年 100% 的时间比现在低 最高 96\.33/);
   assert.match(await cardText(p, "美联储利率（上限）"), /的时间比现在低/);
   // 「高了、低了」默认收起，点开能看
   const how = p.locator(".mk-card:has(h3:text-is('工厂出厂价（PPI 同比）')) details");
@@ -1257,7 +1259,11 @@ test("市场：指标卡带近 10 年的历史走势（汇率近一年），下�
     "居民物价（CPI 同比）", "工厂出厂价（PPI 同比）", "美国制造业 PMI（ISM）", "美国物价（CPI 同比）", "美国失业率", "美元兑人民币", "借钱买 A 股的规模（融资余额）"]) {
     assert.equal(await hist(t).locator(".mk-spark svg").count(), 1, `${t} 没有走势线`);
   }
-  assert.equal(await p.locator("#marketPage .mk-card", { has: p.locator('h3:text-is("布伦特原油")') }).locator(".mk-hist").count(), 0, "油价没有历史数据，还是今天的区间");
+  // 油价：新浪的日线在隔离的 iframe 里取，画近 10 年走势；取完 iframe 就拿掉
+  const oil = hist("布伦特原油");
+  assert.equal(await oil.locator(".mk-spark svg").count(), 1, "油价有近 10 年的走势");
+  assert.match(await oil.locator(".mk-glab").innerText(), /最低 [\d.]+[\s\S]*近 10 年[\s\S]*最高 [\d.]+/);
+  assert.equal(await p.locator("iframe[sandbox]").count(), 0, "取数的 iframe 用完没拿掉");
   const bond = hist("中国 10 年国债利率");
   assert.match(await bond.locator(".mk-glab").innerText(), /最低 1\.50%[\s\S]*近 10 年 0% 的时间比现在低[\s\S]*最高/);
   assert.equal(await hist("制造业 PMI").locator(".mk-spark-ref").count(), 1, "PMI 有 50 的虚线");
@@ -1272,6 +1278,25 @@ test("市场：指标卡带近 10 年的历史走势（汇率近一年），下�
   assert.match(await hist("制造业 PMI").locator(".mk-glab").innerText(), /^2026 年 11 月 · 49\.4$/);
   await p.mouse.move(5, 5);
   assert.match(await bond.locator(".mk-glab").innerText(), /近 10 年/);
+  noErrors(p); await close(p);
+});
+
+test("市场：油价的历史取不到时，退回今天的区间；取数用的 iframe 是隔离的（只能跑脚本，和本页不同源）", async () => {
+  let p = await open({ hash: "#market" });
+  await marketReady(p);
+  const sb = await p.evaluate(() => new Promise((ok) => {
+    const seen = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.tagName === "IFRAME") { seen.disconnect(); ok(n.getAttribute("sandbox")); } });
+    seen.observe(document.body, { childList: true });
+    LaiCaiMarket.refresh(true);
+  }));
+  assert.equal(sb, "allow-scripts", "iframe 没有隔离");
+  await p.waitForFunction(() => !/正在/.test(document.getElementById("mkStatus").textContent));
+  noErrors(p); await close(p);
+  p = await open({ hash: "#market", market: { oilDown: true } });
+  await marketReady(p);
+  const c = p.locator("#marketPage .mk-card", { has: p.locator('h3:text-is("布伦特原油")') });
+  assert.equal(await c.locator(".mk-hist").count(), 0);
+  assert.match(await c.innerText(), /今天的区间里的位置/);
   noErrors(p); await close(p);
 });
 

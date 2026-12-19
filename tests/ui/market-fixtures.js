@@ -103,7 +103,7 @@ const VALUATION = {
 
 // 在浏览器 context 上装好这些接口。返回 hits：每类接口被请求了几次（测缓存用）
 // klineDown：这几个代码的日线一直取不到（测「走势暂时取不到」）；klineSlow：这几个代码的日线晚 ms 毫秒才回
-async function routeMarket(ctx, { offline = false, klineDown = [], klineSlow = {} } = {}) {
+async function routeMarket(ctx, { offline = false, klineDown = [], klineSlow = {}, oilDown = false } = {}) {
   const hits = { qt: 0, kline: 0, dc: 0, valuation: 0 };
   const cors = { "access-control-allow-origin": "*" };
   await ctx.route(/qt\.gtimg\.cn/, (r) => {
@@ -119,6 +119,13 @@ async function routeMarket(ctx, { offline = false, klineDown = [], klineSlow = {
     if (klineDown.includes(code)) return r.abort();
     const send = () => r.fulfill({ contentType: "application/json", headers: cors, body: klineJSON(code) }).catch(() => {});
     if (klineSlow[code]) setTimeout(send, klineSlow[code]); else send();
+  });
+  // 新浪的布伦特原油日线：var _OIL=([{date, close, …}]);（页面在隔离的 iframe 里用 <script> 读）
+  await ctx.route(/stock2\.finance\.sina\.com\.cn/, (r) => {
+    hits.oil = (hits.oil || 0) + 1;
+    if (offline || oilDown) return r.abort();
+    const rows = weekdays("2016-12-01", "2026-12-01").map((d, i) => ({ date: d, open: "0", high: "0", low: "0", close: (60 + 30 * Math.sin(i / 180)).toFixed(2), volume: "0", position: "0", s: "0" }));
+    r.fulfill({ contentType: "application/javascript; charset=GBK", body: `/*<script>location.href='//sina.com';</script>*/\nvar _OIL=(${JSON.stringify(rows)});` });
   });
   await ctx.route(/datacenter-web\.eastmoney\.com/, (r) => {
     hits.dc++;

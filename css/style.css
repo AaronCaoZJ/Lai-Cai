@@ -538,6 +538,11 @@ body.private .mode-pop .mv, body.private .mode-pop .md b { filter: blur(8px); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .legend i.ghost { opacity: 0.38; }
+/* 个税那一排下面：每月个税的已缴、全年预计（和累计卡片、逐年推算的「个税」同一套数） */
+.chart-tax { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
+.chart-tax > i { width: 10px; height: 10px; border-radius: 3px; background: var(--s-tax); flex: none; }
+.chart-tax b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.chart-tax[hidden] { display: none; }
 
 .flow-hero { font-family: var(--font-num); font-size: var(--fs-lg); color: var(--text-2); margin-bottom: 12px; }
 .flow-hero b { display: block; font-size: var(--fs-num-m); color: var(--text); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
@@ -1360,13 +1365,17 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 .act-cell em { font-size: var(--fs-2xs); line-height: 1.1; }
 .act-add { font-size: var(--fs-lg); color: var(--text-3); }
 .act-cell i { font-style: normal; font-size: var(--fs-xs); color: var(--text-3); }
-.act-strip.grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px 0 0; }
-.act-strip.grid .act-k { position: static; grid-column: 1 / -1; width: auto; height: auto; display: block; text-align: left; font-size: var(--fs-sm); color: var(--text-2); }
-.act-strip.grid .act-cell { height: 56px; margin: 0; background: var(--fill); }
-.act-strip.grid .act-cell.off { background: none; box-shadow: inset 0 0 0 1px var(--line); }
-.act-strip.grid .act-cell.filled { background: color-mix(in srgb, var(--s-net) 12%, transparent); }
-.act-strip.grid .act-cell b { font-size: var(--fs-md); }
-.act-strip.grid .act-cell em { font-size: var(--fs-xs); }
+/* 手机上：一排可以左右滑的格子（打开时停在最近的月份），左右贴着卡片边；填过的浅蓝底，没填的只描一圈细边，以后的月份不显示 */
+.act-strip.grid { display: block; padding: 8px 0 0; }
+.act-strip.grid .act-k { position: static; width: auto; height: auto; display: block; text-align: left; font-size: var(--fs-sm); color: var(--text-2); }
+.act-scroll { display: flex; gap: 8px; overflow-x: auto; margin: 8px -18px 0; padding: 0 18px 2px; scroll-snap-type: x proximity; scroll-padding: 0 18px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.act-scroll::-webkit-scrollbar { display: none; }
+.act-scroll .act-cell { flex: 0 0 66px; height: 54px; margin: 0; scroll-snap-align: start; background: none; box-shadow: inset 0 0 0 1px var(--line); border-radius: 12px; }
+.act-scroll .act-cell.off { display: none; }
+.act-scroll .act-cell.filled { background: color-mix(in srgb, var(--s-net) 12%, transparent); box-shadow: none; }
+.act-scroll .act-cell.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.act-scroll .act-cell b { font-size: var(--fs-md); }
+.act-scroll .act-cell em { font-size: var(--fs-xs); }
 .act-notes { margin-top: 6px; }
 .act-sum { margin: 0; font-size: var(--fs-md); color: var(--text-2); line-height: 1.6; }
 .act-sum b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
