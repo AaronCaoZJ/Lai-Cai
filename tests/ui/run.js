@@ -1394,6 +1394,22 @@ test("总览卡片是天色：清晨、白天、傍晚、夜里四种，三个�
   noErrors(p); await close(p);
 });
 
+test("阴影：三个页面所有模块（总览卡片、卡片、小卡片、指标卡、展开的账户）用同一个阴影；总览卡片只多一圈细边", async () => {
+  const savings = { base: "CNY", kv: 3, updated: "2026-12-10T10:00:00", accounts: [{ id: "a1", name: "招商银行", kind: "current", cur: "CNY", amount: 5000, history: { "2026-11-02": 4000, "2026-12-10": 5000 } }] };
+  const shadows = new Map();
+  for (const view of ["income", "savings", "market"]) {
+    const p = await open({ savings, hash: `#${view}`, now: "2026-12-19T15:05:39" });
+    if (view === "market") await p.waitForSelector(".mk-card");
+    if (view === "savings") await p.click(".sav-acc[data-id=a1] .sav-acc-row");
+    const got = await p.evaluate(() => [...document.querySelectorAll(".page:not([hidden]) :is(.hero, .sav-hero, .mk-hero, .card, .tile, .event, .mk-idx, .mk-card, .sav-acc.open)")]
+      .filter((e) => e.checkVisibility()).map((e) => [e.className.split(" ").slice(0, 2).join("."), getComputedStyle(e).boxShadow.replace(/rgba\([^)]*\) 0px 0px 0px 1px inset,\s*/, "")]));
+    for (const [k, v] of got) shadows.set(`${view}:${k}`, v);
+    noErrors(p); await close(p);
+  }
+  const kinds = new Set(shadows.values());
+  assert.equal(kinds.size, 1, [...shadows].map(([k, v]) => `${k} → ${v}`).join("\n"));
+});
+
 test("排版：样式表里的字号都用按用途起名的 --t-* 档（不写尺寸、不写 em），字重只有 400 / 500 / 600", async () => {
   const css = fs.readFileSync(path.join(ROOT, "css/style.css"), "utf8");
   const root = css.slice(0, css.indexOf("}", css.indexOf(":root")));
