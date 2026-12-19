@@ -952,6 +952,38 @@ test("存款：账户图标——按名字认出银行、支付、证券、现�
   noErrors(p); await close(p);
 });
 
+test("存款：账户卡片上直接「添加账户」，不用进更新余额；名字和余额要填；边打名字边换图标；新账户不算存进来的钱", async () => {
+  const savings = { base: "CNY", accounts: [{ id: "a", name: "招行卡", kind: "current", cur: "CNY", history: { "2026-11": 48000, "2026-12": 55000 } }] };
+  const p = await open({ now: "2026-12-10T15:00:00", savings, hash: "#savings" });
+  await p.click("#savAddBtn");
+  assert.equal(await p.locator("#savNewForm").isVisible(), true);
+  assert.equal(await p.locator("#savEditCard").isVisible(), false, "不打开更新余额");
+  assert.equal(await p.evaluate(() => document.activeElement.dataset.n), "name", "直接从名字开始填");
+  await p.click("#savNewForm button[type=submit]");
+  assert.match(await p.locator("#savNewForm [data-n=err]").innerText(), /名字/);
+  await p.fill("#savNewForm [data-n=name]", "Trust Bank");
+  assert.equal(await p.locator("#savNewForm .sav-av").getAttribute("data-icon"), "trust");
+  await p.selectOption("#savNewForm [data-n=cur]", "SGD");
+  assert.equal(await p.locator("#savNewForm [data-n=sign]").innerText(), "S$");
+  await p.click("#savNewForm button[type=submit]");
+  assert.match(await p.locator("#savNewForm [data-n=err]").innerText(), /余额/);
+  // 和其他输入框一样高
+  assert.deepEqual([...new Set(await p.locator("#savNewForm :is(input[type=text], select, .sav-in)").evaluateAll((xs) => xs.map((x) => Math.round(x.getBoundingClientRect().height))))], [42]);
+  await p.fill("#savNewForm [data-n=amount]", "2000");
+  await p.keyboard.press("Enter");
+  assert.equal(await p.locator("#savNewForm").isVisible(), false);
+  assert.equal(await text(p, "savTotal"), "¥66,000");   // 55,000 + 2,000 × 5.5
+  assert.equal(await p.locator(".sav-acc", { hasText: "Trust Bank" }).locator(".sav-acc-row .sav-av").getAttribute("data-icon"), "trust");
+  assert.match(await text(p, "savChange"), /开始记：Trust Bank，不算存进来的钱/);
+  // 欠款写「欠多少」；Esc 收起
+  await p.click("#savAddBtn");
+  await p.selectOption("#savNewForm [data-n=kind]", "debt");
+  assert.equal(await p.locator("#savNewForm [data-n=amtk]").innerText(), "现在欠多少");
+  await p.keyboard.press("Escape");
+  assert.equal(await p.locator("#savNewForm").isVisible(), false);
+  noErrors(p); await close(p);
+});
+
 test("存款：每月变化——点走势图上的月份、左右翻、切到列表点一行，上面跟着换成那个月比上一次", async () => {
   const p = await open({ now: "2026-12-10T15:00:00", hash: "#savings", savings: { base: "CNY", kv: 2, accounts: [
     { id: "a", name: "招行", kind: "current", cur: "CNY", history: { "2026-09": 1000, "2026-10": 3000, "2026-11": 4000, "2026-12": 4500 } },

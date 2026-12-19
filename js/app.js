@@ -2127,6 +2127,42 @@
       savEdit = null;
     });
   }
+  // 「添加账户」：在账户卡片里直接加一个，不用进「更新余额」。名字和这个月的余额都要填（新账户从这个月开始记，不算存进来的钱）
+  function openSavNew() {
+    const f = $("savNewForm"), B = store.savings.base, cm = monthOf(now());
+    const opts = (list, v) => Object.entries(list).map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${n}</option>`).join("");
+    f.innerHTML =
+      `<div class="sav-new-head">${accAvatar({ name: "" })}<div><b>新账户</b><small>记下 ${ymLabel(cm)}的余额，以后在「更新余额」里每月更新</small></div></div>` +
+      `<div class="sav-set-body">` +
+      `<label class="wide"><span>名字</span><input type="text" data-n="name" maxlength="30" placeholder="比如招行储蓄卡、Trust Bank" autocomplete="off"></label>` +
+      `<label><span>类型</span><select data-n="kind">${opts(SAV_KINDS, "current")}</select></label>` +
+      `<label><span>货币</span><select data-n="cur">${opts({ CNY: "人民币", SGD: "新元" }, B)}</select></label>` +
+      `<label class="wide"><span data-n="amtk">${ymLabel(cm)}的余额</span><span class="sav-in"><span data-n="sign">${CUR[B].sign}</span>` +
+      `<input type="number" inputmode="decimal" step="any" data-n="amount" placeholder="余额"></span></label>` +
+      `<p class="sav-new-err" data-n="err" role="alert" hidden></p>` +
+      `<div class="sav-set-actions"><button type="button" class="link-btn" data-n="cancel">取消</button><button type="submit" class="pill-btn sm">添加</button></div></div>`;
+    f.hidden = false;
+    $("savAddBtn").setAttribute("aria-expanded", "true");
+    f.querySelector("[data-n=name]").focus();
+  }
+  function closeSavNew() {
+    const f = $("savNewForm");
+    f.hidden = true; f.innerHTML = "";
+    $("savAddBtn").setAttribute("aria-expanded", "false");
+  }
+  function saveSavNew() {
+    const f = $("savNewForm"), q = (k) => f.querySelector(`[data-n=${k}]`);
+    const name = q("name").value.trim(), raw = q("amount").value.trim(), kind = q("kind").value, cur = q("cur").value;
+    const err = (msg, el) => { q("err").textContent = msg; q("err").hidden = false; el.focus(); };
+    if (!name) return err("填一个账户名字", q("name"));
+    if (raw === "" || !isFinite(Number(raw))) return err(kind === "debt" ? "填现在欠多少" : "填这个月的余额", q("amount"));
+    const id = newId(), cm = monthOf(now()), v = Number(raw);
+    closeSavNew();
+    savUpdate((S) => { S.accounts.push({ id, name, kind, cur, amount: v, history: { [cm]: v } }); });
+    const li = $("savAccounts").querySelector(`.sav-acc[data-id="${CSS.escape(id)}"]`);   // 新账户闪一下
+    if (li) { li.scrollIntoView({ block: "nearest" }); li.classList.add("flash"); }
+  }
+
   // ─── 渲染：设置或日期变了才重画 ────────────────────────────────────────────
   function niceStep(max) {
     for (const s of [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1e6]) if (max / s <= 5.5) return s;
@@ -3428,6 +3464,24 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && actPop) closeActPop(); });
   // 存款：一次更新所有账户；点开一个账户单独记、补记、删记录
   $("savEditBtn").addEventListener("click", () => openSavEdit());
+  $("savAddBtn").addEventListener("click", () => ($("savNewForm").hidden ? openSavNew() : closeSavNew()));
+  $("savNewForm").addEventListener("submit", (e) => { e.preventDefault(); saveSavNew(); });
+  $("savNewForm").addEventListener("click", (e) => { if (e.target.closest("[data-n=cancel]")) { closeSavNew(); $("savAddBtn").focus(); } });
+  $("savNewForm").addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSavNew(); $("savAddBtn").focus(); } });
+  $("savNewForm").addEventListener("input", (e) => {   // 边打名字边换图标；改了就把提示收起来
+    const f = $("savNewForm");
+    if (e.target.dataset.n === "name") { const av = f.querySelector(".sav-new-head .sav-av"); if (av) av.outerHTML = accAvatar({ name: e.target.value }); }
+    f.querySelector("[data-n=err]").hidden = true;
+  });
+  $("savNewForm").addEventListener("change", (e) => {   // 换货币换符号；选欠款时写「欠多少」
+    const f = $("savNewForm"), q = (k) => f.querySelector(`[data-n=${k}]`), k = e.target.dataset.n;
+    if (k === "cur") q("sign").textContent = CUR[e.target.value].sign;
+    if (k === "kind") {
+      const debt = e.target.value === "debt";
+      q("amtk").textContent = debt ? "现在欠多少" : `${ymLabel(monthOf(now()))}的余额`;
+      q("amount").placeholder = debt ? "欠款" : "余额";
+    }
+  });
   $("savStart").addEventListener("click", () => openSavEdit());
   // 手机上底部常驻的大按钮：平时是「更新余额」，正在改的时候是「保存」
   $("savCtaBtn").addEventListener("click", () => (savEdit ? $("savEditForm").requestSubmit() : openSavEdit()));
