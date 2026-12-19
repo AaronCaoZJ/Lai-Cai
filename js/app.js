@@ -6,8 +6,8 @@
  *   今日已赚   当月月薪 ÷ 当月工作日数（或 21.75）÷ 每天有效工时 × 今天已工作的秒数；午休不计。
  *              「到手」用当月实际到手工资（累计预扣法，税率逐月上台阶，所以年底的每秒比年初少）；
  *              「全包」= 全年（现金到手 + 公积金账户 + 股票税后）÷ 在职月数，再按天摊。
- *   今年已到手 已过去月份的实发（含已发的第 13 薪、年终奖）+ 本月按天累计。
- *   今年已缴个税 只算已经发了的工资和一次性收入扣的税（个税是发钱时扣的，不按天累计），和逐月到手里深色的部分一致。
+ *   今年已到手、今年已缴个税、公积金：按标准记法，钱到账、税扣掉那天才记（工资按发薪日，一次性收入按各自到账日），
+ *              和逐月到手里深色的部分一致；下面小字的「预计累计」= 过去的月份 + 本月按天累计，没发的也算上。
  *   发薪日     当月的工资（和当月发的一次性收入）在发薪日到账。
  * URL 加 ?now=2026-11-30T15:05:39 可以固定时间（演示、截图用）。
  */
@@ -566,22 +566,23 @@
     return new Date(yy, mm - 1, Math.min(M.payDay, daysInMonth(yy, mm)));
   }
   const payDayText = (M) => `工资${M.payLag ? "次月" : "当月"}${M.payDay >= 31 ? "月底" : ` ${M.payDay} 号`}发`;
-  // 某年到 t 为止已经扣掉的个税：个税是发钱时扣的，不按天累计。工资部分按那个月工资到账那天算，
-  // 一次性收入按各自到账那天算（和逐月到手里画成深色的部分一致）。next = 下一笔还没扣的工资个税
-  function withheldTax(M, res, t) {
+  // 某年到 t 为止已经发了的（标准记法：钱到账、税扣掉那天才记）：工资部分按那个月工资到账那天，
+  // 一次性收入按各自到账那天，公积金跟着工资一起缴。和逐月到手里画成深色的部分一致。
+  // 按天累计的（本月上了几天班就算几天）是另一个数，界面上叫「预计累计」
+  function paidToDate(M, res, t) {
     const day = startOfDay(t), key = res.year + "|" + +day;   // 每秒都要算快照，同一天只算一次
-    if (M.wtCache && M.wtCache.key === key) return M.wtCache.v;
-    let tax = 0, next = null;
+    if (M.paidCache && M.paidCache.key === key) return M.paidCache.v;
+    const o = { net: 0, tax: 0, hf: 0, lumpNet: 0, next: null };
     for (let m = 1; m <= 12; m++) {
       const pt = part(res, m);
       if (!pt) continue;
       const d = salaryPayDate(M, res.year, m);
-      if (day >= d) tax += pt.salTax;
-      else if (!next) next = { m, tax: pt.salTax, date: d };
+      if (day >= d) { o.net += pt.salNet; o.tax += pt.salTax; o.hf += res.r.si.housing_total; }
+      else if (!o.next) o.next = { m, date: d, net: pt.salNet, tax: pt.salTax };
     }
-    for (const it of payments(M, res)) if (day >= startOfDay(it.date)) tax += it.amount - it.net;
-    M.wtCache = { key, v: { tax, next } };
-    return M.wtCache.v;
+    for (const it of payments(M, res)) if (day >= startOfDay(it.date)) { o.net += it.net; o.tax += it.amount - it.net; o.lumpNet += it.net; }
+    M.paidCache = { key, v: o };
+    return o;
   }
   const partName = (r, p) => (p.part === "perf" ? "年终奖" : Math.abs(r.extra_months - 1) < 1e-9 ? "第 13 薪" : "第 13 薪起的固定部分");
 
@@ -654,20 +655,20 @@
     let ytd = null;
     if (!M.preview && res && pt) {
       const mf = (before + frac) / wdMonth;
-      const wt = withheldTax(M, res, t);
-      ytd = { net: 0, gross: 0, tax: wt.tax, taxNext: wt.next, hf: 0, lumpNet: 0, lumpGross: 0 };
+      ytd = { net: 0, gross: 0, tax: 0, hf: 0, lumpNet: 0, lumpGross: 0, paid: paidToDate(M, res, t) };
       for (const x of res.r.monthly) {
         if (x.month >= m) break;
-        ytd.net += x.net; ytd.gross += (x.gross != null ? x.gross : res.r.inp.gross) + x.lump; ytd.hf += res.r.si.housing_total;
+        ytd.net += x.net; ytd.gross += (x.gross != null ? x.gross : res.r.inp.gross) + x.lump; ytd.tax += x.tax; ytd.hf += res.r.si.housing_total;
         if (x.lump) { ytd.lumpNet += x.net - rowOf(res.sal, x.month).net; ytd.lumpGross += x.lump; }
       }
       const monthFrac = Math.min(1, S_.day_basis === "21.75" ? (before + frac) / 21.75 : mf);
       ytd.net += monthEarned("net");
       ytd.gross += pt.gross * monthFrac;
+      ytd.tax += pt.salTax * monthFrac;
       ytd.hf += res.r.si.housing_total * monthFrac;
       for (const it of payments(M, res)) {
         if (it.p.month === m && it.date <= t) {
-          ytd.net += it.net; ytd.gross += it.amount;
+          ytd.net += it.net; ytd.gross += it.amount; ytd.tax += it.amount - it.net;
           ytd.lumpNet += it.net; ytd.lumpGross += it.amount;
         }
       }
@@ -860,7 +861,7 @@
       const done = snap.before + snap.frac;
       setRing(1, done / snap.wdMonth);
       setText($("ringV2"), `${done.toFixed(1)} / ${snap.wdMonth} 天`);
-      const p = snap.ytd && snap.res.r.cash_net ? snap.ytd.net / snap.res.r.cash_net : 0;
+      const p = snap.ytd && snap.res.r.cash_net ? snap.ytd.paid.net / snap.res.r.cash_net : 0;
       setRing(2, p);
       setText($("ringV3"), pct(p, 0));
     }
@@ -973,9 +974,9 @@
     $("tMonthBar").style.width = pct(mAmt ? mEarned / mAmt : 0);
     setHTML($("tMonthSub"), parts(`${snap.m} 月 <b>${yuan(mAmt)}</b> · 第 ${Math.min(snap.before + (snap.wd ? 1 : 0), snap.wdMonth)} / ${snap.wdMonth} 个工作日`));
     const y = snap.ytd;
-    setHTML($("tYear"), `<small>¥</small>${fmt0(y.net)}`);
-    $("tYearBar").style.width = pct(r.cash_net ? y.net / r.cash_net : 0);
-    setHTML($("tYearSub"), parts(all || `今年预计 <b>${yuan(r.cash_net)}</b>`));
+    setHTML($("tYear"), `<small>¥</small>${fmt0(y.paid.net)}`);
+    $("tYearBar").style.width = pct(r.cash_net ? y.paid.net / r.cash_net : 0);
+    setHTML($("tYearSub"), parts(`预计累计 <b>${yuan(y.net)}</b> · ` + (all || `全年预计 <b>${yuan(r.cash_net)}</b>`)));
   }
 
   function renderTiles(snap) {
@@ -1000,21 +1001,19 @@
     $("tMonthBar").style.width = pct(mAmt ? mEarned / mAmt : 0);
     setHTML($("tMonthSub"), parts(`${snap.m} 月${MODE_LABEL[mode]} <b>${yuan(mAmt)}</b> · 第 ${Math.min(snap.before + (snap.wd ? 1 : 0), snap.wdMonth)} / ${snap.wdMonth} 个工作日`));
 
-    const y = snap.ytd;
-    setHTML($("tYear"), `<small>¥</small>${fmt0(y.net)}`);
-    $("tYearBar").style.width = pct(r.cash_net ? y.net / r.cash_net : 0);
-    setHTML($("tYearSub"), parts(`全年预计 <b>${yuan(r.cash_net)}</b>` + (y.lumpNet > 0.5 ? ` · 含一次性 <b>${yuan(y.lumpNet)}</b>` : "")));
+    const y = snap.ytd, pd = y.paid;
+    setHTML($("tYear"), `<small>¥</small>${fmt0(pd.net)}`);
+    $("tYearBar").style.width = pct(r.cash_net ? pd.net / r.cash_net : 0);
+    setHTML($("tYearSub"), parts(`预计累计 <b>${yuan(y.net)}</b> · 全年预计 <b>${yuan(r.cash_net)}</b>`));
 
-    setHTML($("tTax"), `<small>¥</small>${fmt0(y.tax)}`);
+    setHTML($("tTax"), `<small>¥</small>${fmt0(pd.tax)}`);
     const annualCashTax = r.salary_tax + r.bonus_tax;
-    $("tTaxBar").style.width = pct(annualCashTax ? y.tax / annualCashTax : 0);
-    const nx = y.taxNext;
-    setHTML($("tTaxSub"), parts(`全年预计 <b>${yuan(annualCashTax)}</b> · ` +
-      (nx ? `${md2(nx.date)}再扣 <b>${yuan(nx.tax)}</b>` : `预扣税率 <b>${rateStr(snap.pt.rate)}</b>`)));
+    $("tTaxBar").style.width = pct(annualCashTax ? pd.tax / annualCashTax : 0);
+    setHTML($("tTaxSub"), parts(`预计累计 <b>${yuan(y.tax)}</b> · 全年预计 <b>${yuan(annualCashTax)}</b>`));
 
-    setHTML($("tHf"), `<small>¥</small>${fmt0(y.hf)}`);
-    $("tHfBar").style.width = pct(r.hf_account ? y.hf / r.hf_account : 0);
-    setHTML($("tHfSub"), parts(`每月 <b>${yuan(r.si.housing_total)}</b> · 个人 ${fmt0(r.si.housing_ee)} + 公司 ${fmt0(r.si.housing_er)}`));
+    setHTML($("tHf"), `<small>¥</small>${fmt0(pd.hf)}`);
+    $("tHfBar").style.width = pct(r.hf_account ? pd.hf / r.hf_account : 0);
+    setHTML($("tHfSub"), parts(`预计累计 <b>${yuan(y.hf)}</b> · 每月 <b>${yuan(r.si.housing_total)}</b>`));
   }
 
   function renderEvents(snap) {
@@ -2063,7 +2062,7 @@
       (hasLump ? `<span><i style="background:var(--s-lump)"></i>一次性到手</span>` : "") +
       `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计 · ${payDayText(model)}</span>` +
       (hasActual ? `<span><i class="act"></i>实际到账</span>` : "") +
-      (showTax ? `<span><i style="background:var(--s-tax)"></i>每月个税 · 全年 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b></span>` : ""));
+      (showTax ? `<span><i style="background:var(--s-tax)"></i>每月个税 · 全年预计 <b>${yuan(r.monthly.reduce((a, x) => a + x.tax, 0))}</b></span>` : ""));
 
     const W = Math.max(280, box.clientWidth), H = box.clientHeight || 320;
     // 底下从上到下：月份、分隔线、每月个税（小柱 + 数字）
@@ -2813,7 +2812,7 @@
     return {
       today: on ? sn.today(state.mode) : 0,
       month: on ? sn.monthEarned("net") : 0,
-      year: !M.preview && sn.ytd ? sn.ytd.net : (M.sg && M.sg.ended ? (M.yearRes(M.year) || { r: { cash_net: 0 } }).r.cash_net : 0),
+      year: !M.preview && sn.ytd ? sn.ytd.paid.net : (M.sg && M.sg.ended ? (M.yearRes(M.year) || { r: { cash_net: 0 } }).r.cash_net : 0),
       label: M.preview ? (M.sg ? "实习还没开始" : "还没入职") : M.sg && M.sg.ended ? "实习已结束" : sn.label,
       st: sn.st,
     };

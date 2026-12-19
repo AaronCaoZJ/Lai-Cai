@@ -508,43 +508,54 @@ test("逐月到手：工资到账了才画成深色（默认次月 10 号发上�
   noErrors(p); await close(p);
 });
 
-test("今年已缴个税：按发钱那天扣的算，不按天累计；和逐月到手里画成深色的个税加起来一样，再加上还没扣的就是全年", async () => {
+test("累计按标准记法：今年已到手、已缴个税只算已经发了的（和逐月到手里深色的部分一样）；按天算的叫「预计累计」，图上全年的叫「全年预计」", async () => {
   const PF = [{ id: "a", name: "智元", entry: "2025-07", months: 13, perf: 2, stock: 120000 }];
   const read = (p) => p.evaluate(() => {
-    const M = LaiCai.model, r = M.yearRes(M.year).r, num = (s) => Number(s.replace(/[^\d.]/g, ""));
-    // 逐月到手的个税小柱：深色（没有 fut、所在月份不是 future）的那几段对应的税
-    const solid = [...document.querySelectorAll("#monthlyChart .col")].reduce((a, c) => {
-      if (c.classList.contains("future")) return a;
-      const m = Number(c.dataset.m), x = r.monthly.find((q) => q.month === m), paths = [...c.querySelectorAll('path[fill="var(--s-tax)"]')];
-      const y = LaiCai.model.yearRes(M.year).sal.monthly.find((q) => q.month === m), salTax = x.lump > 0 ? y.tax : x.tax;
-      return a + (paths[0] && !paths[0].classList.contains("fut") ? salTax : 0) + (paths[1] && !paths[1].classList.contains("fut") ? x.tax - salTax : 0);
-    }, 0);
-    return { tile: num(document.getElementById("tTax").innerText), sub: document.getElementById("tTaxSub").innerText, solid,
-      year: r.monthly.reduce((a, x) => a + x.tax, 0), months: r.monthly.map((x) => x.tax) };
+    const M = LaiCai.model, res = M.yearRes(M.year), r = res.r, num = (s) => Number(s.replace(/[^\d.]/g, ""));
+    // 逐月到手里深色（没有 fut、所在月份不是 future）的那几段：到手和个税各加起来
+    let net = 0, tax = 0;
+    for (const c of document.querySelectorAll("#monthlyChart .col")) {
+      if (c.classList.contains("future")) continue;
+      const m = Number(c.dataset.m), x = r.monthly.find((q) => q.month === m), y = res.sal.monthly.find((q) => q.month === m);
+      const lump = x.lump > 0, salNet = lump ? y.net : x.net, salTax = lump ? y.tax : x.tax;
+      const ok = (el) => el && !el.classList.contains("fut");
+      if (ok(c.querySelector('path[fill="var(--s-net)"]'))) net += salNet;
+      if (ok(c.querySelector('path[fill="var(--s-lump)"]'))) net += x.net - salNet;
+      const tp = c.querySelectorAll('path[fill="var(--s-tax)"]');
+      if (ok(tp[0])) tax += salTax;
+      if (ok(tp[1])) tax += x.tax - salTax;
+    }
+    return { year: num(document.getElementById("tYear").innerText), yearSub: document.getElementById("tYearSub").innerText,
+      tax: num(document.getElementById("tTax").innerText), taxSub: document.getElementById("tTaxSub").innerText,
+      ring: document.getElementById("ringV3").innerText, solidNet: net, solidTax: tax, cash: r.cash_net,
+      allTax: r.monthly.reduce((a, x) => a + x.tax, 0), months: r.monthly.map((x) => x.tax) };
   });
-  // 12 月 19 日：1–11 月的工资（11 月的 12 月 10 日发）和 12 月 10 日发的第 13 薪、年终奖都扣过了；12 月的工资 1 月 10 日才发
+  const money = (s, k) => { const m = new RegExp(k + "\\s*¥([\\d,]+)").exec(s); assert.ok(m, `${k}：${s}`); return Number(m[1].replace(/,/g, "")); };
+  // 12 月 19 日：1–11 月的工资（11 月的 12 月 10 日发）和 12 月 10 日发的第 13 薪、年终奖都发了；12 月的工资 1 月 10 日才发
   let p = await open({ now: "2026-12-19T15:00:00", profiles: PF });
   let o = await read(p);
-  assert.ok(Math.abs(o.tile - o.solid) <= 1, `已缴 ${o.tile}，图上深色 ${o.solid}`);
+  assert.ok(Math.abs(o.tax - o.solidTax) <= 1, `已缴 ${o.tax}，图上深色 ${o.solidTax}`);
+  assert.ok(Math.abs(o.year - o.solidNet) <= 1, `已到手 ${o.year}，图上深色 ${o.solidNet}`);
   const nov = o.months.slice(0, 11).reduce((a, v) => a + v, 0);
-  assert.ok(o.tile > nov + 1000 && o.tile < o.year, "含第 13 薪和年终奖的税，不含 12 月工资的");
-  const m = /1 月 10 日再扣\s*¥([\d,]+)/.exec(o.sub);
-  assert.ok(m, o.sub);
-  assert.ok(Math.abs(o.tile + Number(m[1].replace(/,/g, "")) - o.year) <= 1, "已缴 + 还没扣的 = 全年");
-  assert.match(o.sub, new RegExp(`全年预计\\s*¥${Math.round(o.year).toLocaleString("en-US")}`));
-  assert.match(await p.locator("#monthlyLegend").innerText(), new RegExp(`全年\\s*¥${Math.round(o.year).toLocaleString("en-US")}`));
-  // 同一天里不随时间涨：早上和晚上一样
-  const t1 = o.tile;
+  assert.ok(o.tax > nov + 1000 && o.tax < o.allTax, "含第 13 薪和年终奖的税，不含 12 月工资的");
+  // 小字：预计累计（按天算，12 月上了的那些天也算）比已经发了的多，比全年少；全年预计和图例上的一样
+  const accTax = money(o.taxSub, "预计累计"), accNet = money(o.yearSub, "预计累计");
+  assert.ok(accTax > o.tax && accTax < o.allTax, o.taxSub);
+  assert.ok(accNet > o.year && accNet < o.cash, o.yearSub);
+  assert.ok(Math.abs(money(o.taxSub, "全年预计") - o.allTax) <= 1);
+  assert.ok(Math.abs(money(await p.locator("#monthlyLegend").innerText(), "全年预计") - o.allTax) <= 1);
+  assert.equal(o.ring, `${Math.round(o.year / o.cash * 100)}%`);
+  // 同一天里已经发了的不随时间涨：早上和晚上一样；预计累计会涨
   await close(p);
   p = await open({ now: "2026-12-19T09:40:00", profiles: PF });
-  assert.equal((await read(p)).tile, t1);
+  const am = await read(p);
+  assert.equal(am.tax, o.tax); assert.equal(am.year, o.year);
   await close(p);
   // 12 月 5 日：11 月的工资还没发，11 月那份税也还没扣
   p = await open({ now: "2026-12-05T15:00:00", profiles: PF });
   o = await read(p);
-  assert.ok(Math.abs(o.tile - o.months.slice(0, 10).reduce((a, v) => a + v, 0)) <= 1, "只有 1–10 月的");
-  assert.ok(Math.abs(o.tile - o.solid) <= 1);
-  assert.match(o.sub, /12 月 10 日再扣/);
+  assert.ok(Math.abs(o.tax - o.months.slice(0, 10).reduce((a, v) => a + v, 0)) <= 1, "只有 1–10 月的");
+  assert.ok(Math.abs(o.tax - o.solidTax) <= 1 && Math.abs(o.year - o.solidNet) <= 1);
   noErrors(p); await close(p);
 });
 
