@@ -221,16 +221,15 @@ h2 { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; margin:
 .brand-clock { font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .top-actions { display: flex; align-items: center; gap: 6px; }
 
-.segmented {
-  display: inline-flex;
-  background: var(--fill);
-  border-radius: 9px;
-  padding: 2px;
-  gap: 2px;
+/* 分段按钮条（顶上的收入 / 市场 / 存款、到手 / 税前 / 全包、各处的切换）统一一个尺寸：32px 高、9px 圆角，里面的按钮 28px 高、7px 圆角 */
+.segmented, .tabs-top {
+  display: inline-flex; align-items: center; box-sizing: border-box;
+  height: 32px; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px;
 }
+.segmented button, .tabs-top button { box-sizing: border-box; height: 28px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; }
 .segmented button {
   border: 0; background: transparent; cursor: pointer;
-  padding: 4px 12px; border-radius: 7px; font-size: var(--fs-md); font-weight: 500;
+  padding: 0 12px; font-size: var(--fs-md); font-weight: 500;
   color: var(--text); white-space: nowrap;
   transition: background 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
@@ -674,7 +673,7 @@ details > summary:hover .chev-btn { background: var(--fill); color: var(--text);
 .row-ctl input::-webkit-outer-spin-button, .row-ctl input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .row-ctl input[type="number"] { -moz-appearance: textfield; }
 .row-ctl .suffix { font-size: var(--fs-md); color: var(--text-3); }
-.row .segmented button { padding: 5px 11px; }
+.row .segmented button { padding: 0 11px; }
 
 .switch { position: relative; width: 51px; height: 31px; flex: none; }
 .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
@@ -1050,7 +1049,7 @@ body.compact .top-actions .segmented { display: inline-flex; }
   .card { padding: 18px; }
   .chart { height: 290px; }
   .brand-clock { font-size: var(--fs-xs); }
-  .segmented button { padding: 4px 9px; }
+  .segmented button { padding: 0 9px; }
   #compactBtn { display: none; }
 }
 @media (max-width: 420px) {
@@ -1079,6 +1078,8 @@ body.compact .top-actions .segmented { display: inline-flex; }
   padding: 5px 14px; border-radius: 8px; font-size: var(--fs-md); font-weight: 500; color: var(--text-2); white-space: nowrap;
   transition: background 0.2s var(--ease), color 0.2s var(--ease);
 }
+.tabs-top { border-radius: 9px; }                        /* 和 .segmented 一样大 */
+.tabs-top button { padding: 0 14px; border-radius: 7px; }
 .tabs button .ic { width: 16px; height: 16px; }
 .tabs button[aria-current="page"] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04); }
 :root[data-theme="dark"] .tabs-top button[aria-current="page"] { background: #636366; }
@@ -1095,7 +1096,7 @@ body[data-view="market"] #modeSeg, body[data-view="market"] #privacyBtn, body[da
 /* 存款页：口径切换和企业档案用不上；隐私模式（金额模糊）留着 */
 body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { display: none; }
 /* 三个入口在顶栏放不下图标时只留字 */
-@media (max-width: 1000px) { .tabs-top button .ic { display: none; } .tabs-top button { padding: 5px 12px; } }
+@media (max-width: 1000px) { .tabs-top button .ic { display: none; } .tabs-top button { padding: 0 12px; } }
 @media (max-width: 720px) {
   .tabs-top { display: none; }
   .topbar-inner { grid-template-columns: minmax(0, 1fr) auto; }

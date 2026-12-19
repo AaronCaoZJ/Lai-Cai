@@ -2467,11 +2467,14 @@
     h += `<tr class="total"><td>合计</td><td></td><td>${fmt0(tot.s)}</td><td>${opt(tot.l)}</td><td>${opt(tot.v)}</td><td>${fmt0(tot.t)}</td>${stock ? `<td>${opt(tot.st)}</td>` : ""}` +
       `<td>${rateOf(tot.t + tot.st, tot.p)}</td><td>${fmt0(tot.c)}</td><td>${fmt0(tot.h)}</td><td>${fmt0(tot.n)}</td><td>${opt(tot.x)}</td></tr></tbody>`;
     setHTML($("yearsTable"), h);
-    const notes = rows.filter((x) => x.r.inp.lump_note).map((x) => `${x.year} 年的年终一次性 ${fmt0(x.r.lump)}：${x.r.inp.lump_note}。`);
-    const risky = rows.find((x) => !x.in_policy && x.lapse_extra > 0.5);
-    if (risky) {
-      notes.push(`年终奖、股票单独计税政策执行到 ${S.POLICY_END}：${S.POLICY_END_YEAR} 年及以前按设置的计税方式，` +
-        `${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。最后一列是政策万一延续能少交的税，比如 ${risky.year} 年 ${fmt0(risky.lapse_extra)}。`);
+    // 年终一次性的规律（上一年的、次年初发）只说一次；首年按在职月数折算的那笔单独点一下
+    const notes = [], lumps = rows.filter((x) => x.r.inp.lump_note);
+    const nextYear = lumps.some((x) => /年初发/.test(x.r.inp.lump_note));
+    const pr = lumps.find((x) => /折算/.test(x.r.inp.lump_note)), prM = pr && (pr.r.inp.lump_note.match(/在职 (\d+) 个月/) || [])[1];
+    if (nextYear) notes.push(`年终一次性都是上一年的，次年初发${pr ? `；${pr.year} 年那笔按 ${pr.year - 1} 年在职 ${prM} 个月折算` : ""}。`);
+    else if (pr) notes.push(`${pr.year} 年的年终一次性按在职 ${prM} 个月折算。`);
+    if (rows.some((x) => !x.in_policy && x.lapse_extra > 0.5)) {
+      notes.push(`年终奖、股票单独计税的政策到 ${S.POLICY_END_YEAR} 年底，${S.POLICY_END_YEAR + 1} 年起并入综合所得；最后一列是政策万一延续能少交的税。`);
     }
     setHTML($("yearsNotes"), notes.map((n) => `<li>${n}</li>`).join(""));
   }
@@ -2486,7 +2489,7 @@
     }
     const best = r.bonus_options.reduce((a, o) => (o.tax < a.tax ? o : a));
     if (inp.preferential && best.needs_split && !(inp.bonus_split || r.apart) && best.tax < b.tax - 0.5) {
-      out.push(`第 13 薪和绩效分开发的话，按「${best.name}」能再少 ${fmt0(b.tax - best.tax)}，可以问 HR 是不是分开发（是的话在设置里打开「分开发」）。`);
+      out.push(`第 13 薪和绩效如果分开发，按「${best.name}」能再少 ${fmt0(b.tax - best.tax)}；问问 HR，是的话在设置里打开「分开发」。`);
     }
     return out;
   }
@@ -2514,24 +2517,24 @@
     if (r.has_stock) pieces.push(`股票税后 ${wan(r.stock_net)}`);
     notes.push(`${y} 年税前总包 ${wan(r.package)}，全包 ${wan(r.total_net)} = ${pieces.join(" + ")}。`);
     notes.push(`个税 ${wan(r.total_tax)}、五险一金个人部分 ${wan(r.si_personal)}；综合税率（全部个税占税前总包）${r.package ? pct(r.total_tax / r.package) : "—"}，工资边际税率 ${pct(r.marginal)}。`);
-    if (inp.lump_note) notes.push(`今年的年终一次性收入是${inp.lump_note}。`);
+    if (inp.lump_note) notes.push(`年终一次性是 ${inp.lump_note}。`);
     notes.push(...bonusAdvice(r, inp));
     if (r.has_stock) {
       const base = r.sale - r.cost;
-      notes.push(`股票归属 ${wan(r.vest)}，按「${r.stock.name}」交税 ${fmt0(r.stock_tax)}（${base > 0 ? pct(r.stock_tax / base) : "—"}）。归属时按归属日市值计税。`);
+      notes.push(`股票归属 ${wan(r.vest)}，按「${r.stock.name}」交税 ${fmt0(r.stock_tax)}（${base > 0 ? pct(r.stock_tax / base) : "—"}），按归属日市值算。`);
     }
     if (r.settle > 0.5) notes.push(`全年预扣比年度应纳多 ${fmt0(r.settle)}，次年 3–6 月汇算时退回。`);
     if (r.lump || r.has_stock) {
       notes.push(res.row.in_policy
-        ? `年终奖、股票的单独计税政策执行到 ${S.POLICY_END}，${y} 年还在政策期内，年终奖按「${S.BONUS_MODES[inp.bonus_mode]}」${inp.bonus_mode === "auto" && r.bonus ? `（选中：${r.bonus.name}）` : ""}。`
-        : `年终奖、股票的单独计税政策 ${S.POLICY_END} 已到期，${y} 年暂时全部并入综合所得计税` +
-          (res.row.lapse_extra > 0.5 ? `；如果政策延续，今年能少交 ${fmt0(res.row.lapse_extra)}。` : "。"));
+        ? `年终奖按「${S.BONUS_MODES[inp.bonus_mode]}」算${inp.bonus_mode === "auto" && r.bonus ? `（选的是${r.bonus.name}）` : ""}；单独计税的政策到 ${S.POLICY_END_YEAR} 年底。`
+        : `单独计税的政策 ${S.POLICY_END_YEAR} 年底到期，${y} 年年终奖、股票并入综合所得` +
+          (res.row.lapse_extra > 0.5 ? `；政策延续的话能少交 ${fmt0(res.row.lapse_extra)}。` : "。"));
     }
     const hi = r.monthly.reduce((a, x) => (x.net > a.net ? x : a)), lo = r.monthly.reduce((a, x) => (x.net < a.net ? x : a));
-    if (hi.net - lo.net > 1) notes.push(`到手最多是 ${hi.month} 月 ${fmt0(hi.net)}，最少是 ${lo.month} 月 ${fmt0(lo.net)}，差 ${fmt0(hi.net - lo.net)}：累计预扣法下，税率随年内累计收入一级级上台阶。`);
+    if (hi.net - lo.net > 1) notes.push(`到手最多 ${hi.month} 月 ${fmt0(hi.net)}、最少 ${lo.month} 月 ${fmt0(lo.net)}：累计预扣，税率随累计收入逐级上调。`);
     const lvMonths = res.lv ? r.monthly.filter((x) => x.ded > 0) : [];
-    if (lvMonths.length) notes.push(`请假扣工资：${lvMonths.map((x) => `${x.month} 月${res.lv.months[x.month].names} ${res.lv.months[x.month].days} 天扣 ${fmt0(x.ded)}`).join("，")}。按日薪（月薪 ÷ ${state.day_basis === "21.75" ? "21.75 天" : "当月本该上班的天数"}）从当月工资里扣，个税跟着少扣；扣哪几种请假在设置里改。`);
-    if (inp.start_month > 1) notes.push(`${inp.start_month} 月入职：累计减除费用按 5,000 × 当年月份数算（国家税务总局公告 2020 年第 19 号），头几个月扣税很少。`);
+    if (lvMonths.length) notes.push(`请假扣工资：${lvMonths.map((x) => `${x.month} 月${res.lv.months[x.month].names} ${res.lv.months[x.month].days} 天扣 ${fmt0(x.ded)}`).join("，")}。按日薪（月薪 ÷ ${state.day_basis === "21.75" ? "21.75 天" : "当月该上班的天数"}）扣，个税跟着少；扣哪几种在设置里改。`);
+    if (inp.start_month > 1) notes.push(`${inp.start_month} 月入职，减除费用按 5,000 × 当年月份数累计（税务总局 2020 年第 19 号公告），头几个月扣税少。`);
 
     // 逐月表（也是柱状图的表格视图）
     const hasLump = r.monthly.some((x) => x.lump);
