@@ -9,14 +9,7 @@
   <img src="docs/income-light.webp" alt="收入页">
 </picture>
 
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/mobile-dark.webp">
-  <img src="docs/mobile-light.webp" width="640" alt="手机上的收入、存款、市场">
-</picture>
-</p>
-
-<sub>截图是示例数据，市场页是真实行情。</sub>
+<sub>截图是示例数据。</sub>
 
 ## 功能
 
