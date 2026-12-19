@@ -1600,7 +1600,8 @@
   const ymLabel = (k) => { const [y, m] = k.split("-").map(Number); return `${y !== now().getFullYear() ? y + " 年 " : ""}${m} 月`; };
   // 日期标签：「12 月 19 日」（不是今年的加上年份）；只有月份的（旧版的合计）显示成「12 月」
   const dLabel = (k) => { if (k.length < 10) return ymLabel(k); const [y, m, d] = k.split("-").map(Number); return `${y !== now().getFullYear() ? y + " 年 " : ""}${m} 月 ${d} 日`; };
-  const dTime = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d || 1).getTime(); };
+  // 走势的横轴：一个月以内按真实的天数间隔放；跨月时每个月一样长（第几个月 + 这一天在这个月里过了几成），2 月不会比 3 月窄
+  const dPos = (k) => { const [y, m, d] = k.split("-").map(Number); return y * 12 + (m - 1) + ((d || 1) - 1) / new Date(y, m, 0).getDate(); };
   const monthsBetween = (a, b) => { const [y1, m1] = a.split("-").map(Number), [y2, m2] = b.split("-").map(Number); return (y2 - y1) * 12 + (m2 - m1); };
   // 账户在某月（含）月底以前最近一次的余额；那时还没开始记就是 null
   function accountAt(a, k) {
@@ -1970,12 +1971,12 @@
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="资产组成：${esc(nodes.map((x) => `${x.name} ${money(x.v, B)} ${pctOf(x.v, A)}`).join("，"))}">${links}${rects}${labels}${hits}</svg>`;
   }
 
-  // 账户一行右边的小走势：最近 6 次记录，横着按记录的日期放，分类颜色；记录不到 2 次就空着（占位，各行对齐）
+  // 账户一行右边的小走势：最近 6 次记录，横着按记录的日期放（规则同 dPos），分类颜色；记录不到 2 次就空着（占位，各行对齐）
   function accTrend(a) {
     const ks = Object.keys(a.history).sort().slice(-6);
     if (ks.length < 2) return `<span class="sav-trend" aria-hidden="true"></span>`;
     const vs = ks.map((k) => (a.kind === "debt" ? -Math.abs(a.history[k]) : a.history[k])), lo = Math.min(...vs), hi = Math.max(...vs);
-    const ts = ks.map(dTime), t0 = ts[0], t1 = ts[ts.length - 1];
+    const ts = ks.map(dPos), t0 = ts[0], t1 = ts[ts.length - 1];
     const X = (i) => 3 + (t1 > t0 ? (ts[i] - t0) / (t1 - t0) : i / (vs.length - 1)) * 54, Y = (v) => 19 - (hi > lo ? (v - lo) / (hi - lo) : 0.5) * 16;
     const d = vs.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join("");
     return `<svg class="sav-trend" viewBox="0 0 60 22" aria-hidden="true"><path d="${d}"/><circle cx="${X(vs.length - 1).toFixed(1)}" cy="${Y(vs[vs.length - 1]).toFixed(1)}" r="2.2"/></svg>`;
@@ -1990,18 +1991,26 @@
       return `<tr><th scope="row">${dLabel(k)}</th><td class="num money">${money(a.history[k], a.cur)}</td><td class="num money">${d == null ? "" : signCur(d, a.cur)}</td>` +
         `<td>${hs.length > 1 ? `<button type="button" class="sav-hdel" data-acc-hdel="${k}" aria-label="删除${dLabel(k)}的记录" title="删除这条记录"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>` : ""}</td></tr>`;
     }).join("");
-    // 走势：横轴按日期，每次记录一个点（零长度的线段 + 圆头，拉伸也还是圆的）
+    // 走势：横轴一个月内按真实天数、跨月每个月一样长（dPos），每次记录一个点（零长度的线段 + 圆头，拉伸也还是圆的）；
+    // 每个月开头一条淡线，下面写几月；都在一个月里时两头写第一次和最后一次的日期
     let spark = "";
     if (hs.length >= 2) {
-      const vs = hs.map((k) => a.history[k]), ts = hs.map(dTime), t0 = ts[0], t1 = ts[ts.length - 1];
+      const vs = hs.map((k) => a.history[k]), ts = hs.map(dPos), t0 = ts[0], t1 = ts[ts.length - 1];
       const lo = Math.min(...vs), hi = Math.max(...vs), W = 240, H = 56;
       const X = (t) => 6 + (t1 > t0 ? (t - t0) / (t1 - t0) : 0.5) * (W - 12), Y = (v) => H - 8 - (hi > lo ? (v - lo) / (hi - lo) : 0.5) * (H - 18);
       const pts = hs.map((k, i) => [X(ts[i]), Y(vs[i])]);
       const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
       const dots = pts.map(([x, y], i) => `<path class="dot${i === pts.length - 1 ? " last" : ""}" d="M${x.toFixed(1)},${y.toFixed(1)}h0"><title>${dLabel(hs[i])}：${money(vs[i], a.cur)}</title></path>`).join("");
+      const months = [];
+      for (let b = Math.floor(t0) + 1; b <= t1; b++) months.push(b);
+      const every = Math.ceil(months.length / 6), at = (b) => (X(b) / W) * 100;
+      const grid = months.map((b) => `<line class="mg" x1="${X(b).toFixed(1)}" x2="${X(b).toFixed(1)}" y1="0" y2="${H}"/>`).join("");
+      const mName = (b) => { const y = Math.floor(b / 12), m = (b % 12) + 1; return `${m === 1 && y !== now().getFullYear() ? y + " 年 " : ""}${m} 月`; };
+      const mLabels = months.filter((b, i) => i % every === 0 && at(b) > 4 && at(b) < 96)
+        .map((b) => `<span class="am" style="left:${at(b).toFixed(2)}%">${mName(b)}</span>`).join("");
       spark = `<div class="sav-spark-box"><svg class="sav-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(a.name)}的走势，${hs.length} 次记录">` +
-        `<path class="ar" d="${line}L${pts[pts.length - 1][0].toFixed(1)},${H}L${pts[0][0].toFixed(1)},${H}Z"/><path class="ln" d="${line}"/>${dots}</svg>` +
-        `<div class="sav-spark-ax"><span>${dLabel(hs[0])}</span><span>${dLabel(hs[hs.length - 1])}</span></div></div>`;
+        `${grid}<path class="ar" d="${line}L${pts[pts.length - 1][0].toFixed(1)},${H}L${pts[0][0].toFixed(1)},${H}Z"/><path class="ln" d="${line}"/>${dots}</svg>` +
+        `<div class="sav-spark-ax">${mLabels || `<span class="a0">${dLabel(hs[0])}</span><span class="a1">${dLabel(hs[hs.length - 1])}</span>`}</div></div>`;
     }
     const opts = (list, v) => Object.entries(list).map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${n}</option>`).join("");
     const v = savSetDraft && savSetDraft.id === a.id ? savSetDraft : { name: a.name, kind: a.kind, cur: a.cur };

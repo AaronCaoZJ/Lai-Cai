@@ -1657,7 +1657,12 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-spark { width: 100%; height: 56px; }
 .sav-spark .dot { fill: none; stroke: var(--gc, var(--s-hf)); stroke-width: 6px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .sav-spark .dot.last { stroke-width: 9px; }
-.sav-spark-ax { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.sav-spark .mg { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }   /* 每个月开头 */
+.sav-spark-ax { position: relative; height: 1.5em; font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sav-spark-ax > span { position: absolute; top: 0; }
+.sav-spark-ax .a0 { left: 0; }
+.sav-spark-ax .a1 { right: 0; }
+.sav-spark-ax .am { transform: translateX(-50%); }
 .sav-spark .ln { fill: none; stroke: var(--gc, var(--s-hf)); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .sav-spark .ar { fill: color-mix(in srgb, var(--gc, var(--s-hf)) 12%, transparent); }
 .sav-d-k { flex-basis: 100%; font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; }

@@ -770,7 +770,7 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   assert.equal(await dbs2.locator(".sav-spark .dot").count(), 3, "走势上每次记录一个点");
   const xs = await dbs2.locator(".sav-spark .dot").evaluateAll((ds) => ds.map((d) => Number(d.getAttribute("d").match(/^M([\d.]+)/)[1])));
   assert.ok(xs[2] - xs[1] < (xs[1] - xs[0]) / 3, `点没按日期放：${xs}`);   // 11 月 5 日、12 月 3 日、12 月 10 日
-  assert.match(await dbs2.locator(".sav-spark-ax").innerText(), /11 月 5 日\s+12 月 10 日/);
+  assert.equal((await dbs2.locator(".sav-spark-ax").innerText()).trim(), "12 月", "跨月时横轴下面写月份");
   assert.match(await dbs2.locator(".sav-acc-row").innerText(), /较上次 \+S\$500/);
   await p.click("#savMv [data-mv=list]");                // 每月合计在「每月变化」卡里切到列表看
   assert.match(await text(p, "savHistory"), /12 月 ¥110,500 \+¥16,000 11 月 ¥94,500/);
@@ -1048,6 +1048,20 @@ test("存款：以前按月记的余额换成日期——上次更新那个月�
   assert.equal(await text(p, "savTotal"), "¥52,000");
   assert.deepEqual((await p.locator(".sav-detail .sav-hist tbody th").allInnerTexts()).slice(0, 2), ["12 月 19 日", "12 月 3 日"]);
   assert.match(await p.locator(".sav-rec-last").innerText(), /今天已记 · ¥52,000/);
+  noErrors(p); await close(p);
+});
+
+test("存款：账户走势的横轴——一个月以内按真实天数间隔，跨月每个月一样长（2 月不比 3 月窄）", async () => {
+  const p = await open({ now: "2026-12-19T15:00:00", hash: "#savings", savings: { base: "CNY", accounts: [
+    { id: "a", name: "招行卡", kind: "current", cur: "CNY", history: { "2026-02-01": 10000, "2026-03-01": 11000, "2026-04-01": 12000, "2026-04-08": 12500, "2026-04-16": 13000 } },
+  ] } });
+  await p.locator(".sav-acc-row").click();
+  const xs = await p.locator(".sav-spark .dot").evaluateAll((ds) => ds.map((d) => Number(d.getAttribute("d").match(/^M([\d.]+)/)[1])));
+  const month = xs[1] - xs[0];
+  assert.ok(Math.abs(xs[2] - xs[1] - month) < 0.01, `2 月和 3 月一样长：${xs}`);
+  assert.ok(Math.abs((xs[3] - xs[2]) / month - 7 / 30) < 0.01, `4 月里 1 日到 8 日是这个月的 7/30：${xs}`);
+  assert.ok(Math.abs((xs[4] - xs[3]) / (xs[3] - xs[2]) - 8 / 7) < 0.01, `同一个月里按真实天数：${xs}`);
+  assert.equal(await p.locator(".sav-spark .mg").count(), 2, "3 月、4 月开头各一条线");
   noErrors(p); await close(p);
 });
 
