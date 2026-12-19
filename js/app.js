@@ -1703,8 +1703,6 @@
     $("savEditCard").hidden = !savEdit;
     $("savEmpty").hidden = !!savEdit || !empty;
     $("savView").hidden = !!savEdit || empty;
-    $("savCta").hidden = empty && !savEdit;
-    setText($("savCtaBtn"), savEdit ? "保存" : "更新余额");
     if (savEdit || empty) return;
 
     const br = savBreak(), curs = new Set(S.accounts.map((a) => a.cur));
@@ -3593,7 +3591,6 @@
   });
   $("savStart").addEventListener("click", () => openSavEdit());
   // 手机上底部常驻的大按钮：平时是「更新余额」，正在改的时候是「保存」
-  $("savCtaBtn").addEventListener("click", () => (savEdit ? $("savEditForm").requestSubmit() : openSavEdit()));
   // 每月变化：点图上的月份 / 列表的一行 / 左右箭头，换选中的月份；走势和列表切换
   const savPick = (k) => { if (!k) return; const sr = savSeries(); savSel = k === sr[sr.length - 1][0] ? null : k; renderSavMonth(sr, store.savings.base, monthOf(now())); };
   const savStep = (dir) => { const sr = savSeries(), i = sr.findIndex((x) => x[0] === (savSel || sr[sr.length - 1][0])); if (sr[i + dir]) savPick(sr[i + dir][0]); };

@@ -826,7 +826,7 @@ test("存款：旧版只记合计的数据自动迁移，以前的合计留着�
   noErrors(p); await close(p);
 });
 
-test("存款：分类、负债和应收；每月变化只写存下多少；资产组成桑基图右边写每类金额；手机上底部常驻「更新余额」", async () => {
+test("存款：分类、负债和应收；每月变化只写存下多少；资产组成桑基图右边写每类金额；手机上「更新余额」和电脑一样在右上角", async () => {
   const savings = { base: "CNY", accounts: [
     { id: "a", name: "招行卡", kind: "current", cur: "CNY", history: { "2026-11": 48000, "2026-12": 55000 } },
     { id: "b", name: "定期", kind: "fixed", cur: "CNY", history: { "2026-11": 150000, "2026-12": 150000 } },
@@ -870,23 +870,21 @@ test("存款：分类、负债和应收；每月变化只写存下多少；资�
   assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#savg-fixed .sav-av"), "::before").content), '"定"', "认不出的用首字");
   const rowH = await p.evaluate(() => [...document.querySelectorAll(".sav-acc-row")].map((r) => Math.round(r.getBoundingClientRect().height)));
   assert.equal(new Set(rowH).size, 1, `账户每一行一样高：${rowH}`);
-  // 手机上「更新余额」常驻在底部；改的时候变成「保存」。信用卡的欠款显示成正数
-  assert.equal(await p.locator("#savEditBtn").isVisible(), false);
-  assert.equal(await p.locator("#savCta").isVisible(), true);
-  await p.click("#savCtaBtn");
+  // 手机上「更新余额」和电脑一样在存款合计卡片右上角，没有底部大按钮。信用卡的欠款显示成正数
+  assert.equal(await p.locator("#savCta").count(), 0);
+  assert.equal(await p.locator("#savEditBtn").isVisible(), true);
+  await p.click("#savEditBtn");
   assert.equal(await p.locator("#savEditCard").isVisible(), true);
-  assert.equal(await text(p, "savCtaBtn"), "保存");
   const card = p.locator(".sav-row", { hasText: "信用卡" });
   assert.equal(await card.locator("[data-f=amount]").inputValue(), "6300");
   await card.locator("[data-f=amount]").fill("5000");
-  await p.click("#savCtaBtn");
+  await p.click("#savSave");
   assert.equal(await p.locator("#savEditCard").isVisible(), false);
   assert.equal(await text(p, "savTotal"), "¥315,050");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
   noErrors(p); await close(p);
 
   p = await open({ now: "2026-12-10T15:00:00", savings, hash: "#savings" });
-  assert.equal(await p.locator("#savCta").isVisible(), false, "桌面上不要底部大按钮");
   const desk = await p.evaluate(() => [...document.querySelectorAll("#savAccounts .sav-grp")].map((b) => Math.round(b.getBoundingClientRect().left)));
   assert.equal(new Set(desk).size, 2, "桌面上账户分左右两列");
   assert.equal(await p.locator("#savEditBtn").isVisible(), true);

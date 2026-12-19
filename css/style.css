@@ -1582,7 +1582,6 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sav-grp .sav-acc + .sav-acc::before { content: ""; display: block; height: 1px; margin-left: 46px; background: var(--line); }
 .sav-grp .sav-acc.open::before, .sav-grp .sav-acc.open + .sav-acc::before { background: transparent; }
 body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-grp-sum { filter: blur(8px); }
-.sav-cta { display: none; }
 .sav-sub { font-size: var(--fs-md); color: var(--text-2); margin: -2px 0 8px; }
 .sav-sub b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .sav-fx { font-size: var(--fs-sm); color: var(--text-3); }
@@ -1786,10 +1785,6 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 
 @media (max-width: 720px) {
   .sav-view { gap: 14px; }
-  #savEditBtn { display: none; }
-  .sav-cta:not([hidden]) { display: block; position: fixed; left: 16px; right: 16px; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 24; }
-  .sav-cta .pill-btn { width: 100%; padding: 13px 0; font-size: var(--fs-lg); box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--accent) 60%, transparent); }
-  body[data-view="savings"] .page.savings { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
   .sav-stat:first-child > b { font-size: var(--fs-num-s); }
   .sav-stat > b { font-size: var(--fs-xl); }
   .sav-hist th, .sav-hist td { padding: 8px 6px; }
