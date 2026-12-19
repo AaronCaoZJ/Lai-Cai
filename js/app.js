@@ -1559,6 +1559,15 @@
     if (a.icon && ACC.get(a.icon)) return a.icon;
     return ACC.guess(a.name) || { reimb: "reimb", lent: "lend" }[a.kind] || null;
   }
+  // 选图标的格子：按银行、支付、证券……分组，cur 是现在用的那个（显示成按下）。账户设置和添加账户共用
+  function icoPicker(a, cur) {
+    return `<div class="sav-ico-pick" role="group" aria-label="选一个图标">` + ACC.groups.map(([name, keys]) =>
+      `<div class="sav-ico-sec"><h4>${name}</h4><div class="sav-ico-grid">${keys.map((k) => {
+        const x = ACC.get(k), full = x ? x.n : "用名字的第一个字";
+        return `<button type="button" class="sav-ico-opt" data-pick="${k}" aria-pressed="${k === cur}" aria-label="${esc(full)}" title="${esc(full)}">` +
+          `${accAvatar(a, k === "letter" ? null : k)}<small>${x ? x.s : "首字"}</small></button>`;
+      }).join("")}</div></div>`).join("") + `</div>`;
+  }
   function accAvatar(a, key) {
     const k = key === undefined ? accIconKey(a) : key, x = k ? ACC.get(k) : null;
     const style = x && x.c ? ` style="--av:${x.c}${x.d ? `;--av-dk:${x.d}` : ""}"` : "";
@@ -1978,12 +1987,7 @@
     const opts = (list, v) => Object.entries(list).map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${n}</option>`).join("");
     const v = savSetDraft && savSetDraft.id === a.id ? savSetDraft : { name: a.name, kind: a.kind, cur: a.cur };
     const cur = accIconKey(a) || "letter", icoOpen = savIcoOpen === a.id;
-    const pick = !icoOpen ? "" : `<div class="sav-ico-pick" role="group" aria-label="选一个图标">` + ACC.groups.map(([name, keys]) =>
-      `<div class="sav-ico-sec"><h4>${name}</h4><div class="sav-ico-grid">${keys.map((k) => {
-        const x = ACC.get(k), full = x ? x.n : "用名字的第一个字";
-        return `<button type="button" class="sav-ico-opt" data-pick="${k}" aria-pressed="${k === cur}" aria-label="${esc(full)}" title="${esc(full)}">` +
-          `${accAvatar(a, k === "letter" ? null : k)}<small>${x ? x.s : "首字"}</small></button>`;
-      }).join("")}</div></div>`).join("") + `</div>`;
+    const pick = !icoOpen ? "" : icoPicker(a, cur);
     return `<div class="sav-detail">` +
       `<div class="sav-d-now"><span>${last === cm ? `${ymLabel(cm)}已记 · <b class="money">${money(debt ? Math.abs(a.amount) : a.amount, a.cur)}</b>` : `${ymLabel(cm)}还没记 · 上次 ${last ? ymLabel(last) : "—"}`}</span>` +
       `<button type="button" class="pill-btn sm" data-acc-update>更新余额</button></div>` + spark +
@@ -2154,7 +2158,11 @@
     const f = $("savNewForm"), B = store.savings.base, cm = monthOf(now());
     const opts = (list, v) => Object.entries(list).map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${n}</option>`).join("");
     f.innerHTML =
-      `<div class="sav-new-head">${accAvatar({ name: "" })}<div><b>新账户</b><small>记下 ${ymLabel(cm)}的余额，以后在「更新余额」里每月更新</small></div></div>` +
+      `<div class="sav-new-head"><button type="button" class="sav-new-ico" data-n="ico" aria-expanded="false" aria-label="选图标" title="选图标">` +
+      `${accAvatar({ name: "", kind: "current" })}<span class="sav-new-badge" aria-hidden="true">${ICON("pencil")}</span></button>` +
+      `<div><b>新账户</b><small>记下 ${ymLabel(cm)}的余额，以后在「更新余额」里每月更新</small></div>` +
+      `<button type="button" class="link-btn" data-n="ico" aria-expanded="false">换图标</button></div>` +
+      `<div data-n="pick"></div>` +
       `<div class="sav-set-body">` +
       `<label class="wide"><span>名字</span><input type="text" data-n="name" maxlength="30" placeholder="比如招行储蓄卡、Trust Bank" autocomplete="off"></label>` +
       `<label><span>类型</span><select data-n="kind">${opts(SAV_KINDS, "current")}</select></label>` +
@@ -2163,9 +2171,26 @@
       `<input type="number" inputmode="decimal" step="any" data-n="amount" placeholder="余额"></span></label>` +
       `<p class="sav-new-err" data-n="err" role="alert" hidden></p>` +
       `<div class="sav-set-actions"><button type="button" class="link-btn" data-n="cancel">取消</button><button type="submit" class="pill-btn sm">添加</button></div></div>`;
+    delete f.dataset.icon;                       // 没选图标就按名字、类型猜
+    f.style.setProperty("--gc", savGroup("current").color);
     f.hidden = false;
     $("savAddBtn").setAttribute("aria-expanded", "true");
     f.querySelector("[data-n=name]").focus();
+  }
+  // 添加账户的小圆标：选过的图标优先，没选过按名字、类型猜；通用图标用所选类型的颜色
+  const savNewDraft = () => { const f = $("savNewForm"), q = (k) => f.querySelector(`[data-n=${k}]`); return { name: q("name").value, kind: q("kind").value, icon: f.dataset.icon || undefined }; };
+  function savNewAvatar() {
+    const f = $("savNewForm"), a = savNewDraft(), av = f.querySelector(".sav-new-ico .sav-av");
+    if (av) av.outerHTML = accAvatar(a);
+    f.style.setProperty("--gc", savGroup(a.kind).color);
+    const pick = f.querySelector("[data-n=pick]");
+    if (pick.innerHTML) pick.innerHTML = icoPicker(a, accIconKey(a) || "letter");
+  }
+  function savNewPicker(open) {
+    const f = $("savNewForm"), a = savNewDraft();
+    f.querySelector("[data-n=pick]").innerHTML = open ? icoPicker(a, accIconKey(a) || "letter") : "";
+    f.querySelectorAll("[data-n=ico]").forEach((b) => b.setAttribute("aria-expanded", String(open)));
+    f.querySelector(".sav-new-head .link-btn").textContent = open ? "收起" : "换图标";
   }
   function closeSavNew() {
     const f = $("savNewForm");
@@ -2178,9 +2203,9 @@
     const err = (msg, el) => { q("err").textContent = msg; q("err").hidden = false; el.focus(); };
     if (!name) return err("填一个账户名字", q("name"));
     if (raw === "" || !isFinite(Number(raw))) return err(kind === "debt" ? "填现在欠多少" : SAV_RECV.includes(kind) ? "填还有多少没收回" : "填这个月的余额", q("amount"));
-    const id = newId(), cm = monthOf(now()), v = Number(raw);
+    const id = newId(), cm = monthOf(now()), v = Number(raw), icon = f.dataset.icon;
     closeSavNew();
-    savUpdate((S) => { S.accounts.push({ id, name, kind, cur, amount: v, history: { [cm]: v } }); });
+    savUpdate((S) => { S.accounts.push({ id, name, kind, cur, amount: v, history: { [cm]: v }, ...(icon ? { icon } : {}) }); });
     const li = $("savAccounts").querySelector(`.sav-acc[data-id="${CSS.escape(id)}"]`);   // 新账户闪一下
     if (li) { li.scrollIntoView({ block: "nearest" }); li.classList.add("flash"); }
   }
@@ -3490,11 +3515,20 @@
   $("savEditBtn").addEventListener("click", () => openSavEdit());
   $("savAddBtn").addEventListener("click", () => ($("savNewForm").hidden ? openSavNew() : closeSavNew()));
   $("savNewForm").addEventListener("submit", (e) => { e.preventDefault(); saveSavNew(); });
-  $("savNewForm").addEventListener("click", (e) => { if (e.target.closest("[data-n=cancel]")) { closeSavNew(); $("savAddBtn").focus(); } });
+  $("savNewForm").addEventListener("click", (e) => {
+    const f = $("savNewForm"), pickBtn = e.target.closest("[data-pick]");
+    if (e.target.closest("[data-n=cancel]")) { closeSavNew(); $("savAddBtn").focus(); return; }
+    if (e.target.closest("[data-n=ico]")) { savNewPicker(!f.querySelector("[data-n=pick]").innerHTML); return; }
+    if (pickBtn) {   // 选了就收起；之后改名字也不会被按名字猜的盖掉
+      f.dataset.icon = pickBtn.dataset.pick;
+      savNewPicker(false); savNewAvatar();
+      f.querySelector(".sav-new-ico").focus();
+    }
+  });
   $("savNewForm").addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSavNew(); $("savAddBtn").focus(); } });
   $("savNewForm").addEventListener("input", (e) => {   // 边打名字边换图标；改了就把提示收起来
     const f = $("savNewForm");
-    if (e.target.dataset.n === "name") { const av = f.querySelector(".sav-new-head .sav-av"); if (av) av.outerHTML = accAvatar({ name: e.target.value, kind: f.querySelector("[data-n=kind]").value }); }
+    if (e.target.dataset.n === "name") savNewAvatar();
     f.querySelector("[data-n=err]").hidden = true;
   });
   $("savNewForm").addEventListener("change", (e) => {   // 换货币换符号；选欠款写「欠多少」，选待报销、待还款写「待收回」，图标跟着类型换
@@ -3504,8 +3538,7 @@
       const v = e.target.value, debt = v === "debt", recv = SAV_RECV.includes(v);
       q("amtk").textContent = debt ? "现在欠多少" : v === "reimb" ? "还没报销的金额" : v === "lent" ? "别人还欠你多少" : `${ymLabel(monthOf(now()))}的余额`;
       q("amount").placeholder = debt ? "欠款" : recv ? "待收回" : "余额";
-      const av = f.querySelector(".sav-new-head .sav-av");
-      if (av) av.outerHTML = accAvatar({ name: q("name").value, kind: v });
+      savNewAvatar();
     }
   });
   $("savStart").addEventListener("click", () => openSavEdit());

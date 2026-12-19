@@ -968,6 +968,15 @@ test("存款：账户卡片上直接「添加账户」，不用进更新余额�
   assert.match(await p.locator("#savNewForm [data-n=err]").innerText(), /名字/);
   await p.fill("#savNewForm [data-n=name]", "Trust Bank");
   assert.equal(await p.locator("#savNewForm .sav-av").getAttribute("data-icon"), "trust");
+  // 也可以自己选图标：点图标展开格子（和账户设置里一样），选了就收起；之后改名字不会被按名字猜的盖掉
+  await p.locator("#savNewForm .sav-new-ico").click();
+  assert.equal(await p.locator('#savNewForm .sav-ico-opt[aria-pressed="true"]').getAttribute("data-pick"), "trust");
+  assert.equal(await p.locator("#savNewForm .sav-ico-sec").count(), 6);
+  await p.locator('#savNewForm [data-pick="sc"]').click();
+  assert.equal(await p.locator("#savNewForm .sav-ico-pick").count(), 0, "选完收起");
+  assert.equal(await p.locator("#savNewForm .sav-new-ico .sav-av").getAttribute("data-icon"), "sc");
+  await p.fill("#savNewForm [data-n=name]", "Trust Bank 储蓄");
+  assert.equal(await p.locator("#savNewForm .sav-new-ico .sav-av").getAttribute("data-icon"), "sc", "改名字不盖掉自己选的");
   await p.selectOption("#savNewForm [data-n=cur]", "SGD");
   assert.equal(await p.locator("#savNewForm [data-n=sign]").innerText(), "S$");
   await p.click("#savNewForm button[type=submit]");
@@ -978,8 +987,8 @@ test("存款：账户卡片上直接「添加账户」，不用进更新余额�
   await p.keyboard.press("Enter");
   assert.equal(await p.locator("#savNewForm").isVisible(), false);
   assert.equal(await text(p, "savTotal"), "¥66,000");   // 55,000 + 2,000 × 5.5
-  assert.equal(await p.locator(".sav-acc", { hasText: "Trust Bank" }).locator(".sav-acc-row .sav-av").getAttribute("data-icon"), "trust");
-  assert.match(await text(p, "savChange"), /开始记：Trust Bank，不算存进来的钱/);
+  assert.equal(await p.locator(".sav-acc", { hasText: "Trust Bank" }).locator(".sav-acc-row .sav-av").getAttribute("data-icon"), "sc", "存下自己选的图标");
+  assert.match(await text(p, "savChange"), /开始记：Trust Bank 储蓄，不算存进来的钱/);
   // 欠款写「欠多少」；Esc 收起
   await p.click("#savAddBtn");
   await p.selectOption("#savNewForm [data-n=kind]", "debt");
