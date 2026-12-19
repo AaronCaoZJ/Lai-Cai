@@ -66,9 +66,10 @@
   --s-lump: #b1597a;
 
   /* 圆环 */
-  --ring-1: #d9a7a0;
-  --ring-2: #aec3a6;
-  --ring-3: #a8b9d1;
+  /* 圆环：浅色模式在灰调的天色上要深一些才看得出（validate_palette.js 在六种天色上都过：色弱区分度 7.3，旁边有图例文字）；深色模式用浅的，见「天色」 */
+  --ring-1: #c25a5a;
+  --ring-2: #1f9688;
+  --ring-3: #5267b8;
 
   /* 进度条、倒计时卡片图标 */
   --tl-a: #cfa99b;
@@ -123,6 +124,7 @@
     --hero-text: #f5f5f7; --hero-text-2: rgba(245, 245, 247, 0.72); --hero-text-3: rgba(245, 245, 247, 0.55);
     --hero-fill: rgba(255, 255, 255, 0.12); --hero-fill-2: rgba(255, 255, 255, 0.2); --hero-tile: rgba(255, 255, 255, 0.07); --hero-line: rgba(255, 255, 255, 0.1);
     --hero-good: #8fd3a8; --hero-good-bar: #6fb894;
+    --ring-1: #d9a7a0; --ring-2: #aec3a6; --ring-3: #a8b9d1;
   }
   :root:not([data-theme="light"])[data-sky="dawn"] { --sky-1: #212b4c; --sky-2: #423f72; --sky-3: #5c3a4a; --sky-glow: rgba(255, 176, 140, 0.12); }
   :root:not([data-theme="light"])[data-sky="day"] { --sky-1: #133a63; --sky-2: #174573; --sky-3: #1a476b; --sky-glow: rgba(255, 255, 255, 0.08); }
@@ -133,6 +135,7 @@
   --hero-text: #f5f5f7; --hero-text-2: rgba(245, 245, 247, 0.72); --hero-text-3: rgba(245, 245, 247, 0.55);
   --hero-fill: rgba(255, 255, 255, 0.12); --hero-fill-2: rgba(255, 255, 255, 0.2); --hero-tile: rgba(255, 255, 255, 0.07); --hero-line: rgba(255, 255, 255, 0.1);
   --hero-good: #8fd3a8; --hero-good-bar: #6fb894;
+  --ring-1: #d9a7a0; --ring-2: #aec3a6; --ring-3: #a8b9d1;
 }
 :root[data-theme="dark"][data-sky="dawn"] { --sky-1: #212b4c; --sky-2: #423f72; --sky-3: #5c3a4a; --sky-glow: rgba(255, 176, 140, 0.12); }
 :root[data-theme="dark"][data-sky="day"] { --sky-1: #133a63; --sky-2: #174573; --sky-3: #1a476b; --sky-glow: rgba(255, 255, 255, 0.08); }

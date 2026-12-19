@@ -1359,7 +1359,7 @@ test("排版：收入、存款、市场三个页面切换时顶栏一样高，�
   }
 });
 
-test("总览卡片是天色：清晨、白天、傍晚、夜里四种，三个页面一样；跨过时段自动换；卡片上的小字对比度不低于 4.5", async () => {
+test("总览卡片是天色：清晨、白天、傍晚、夜里四种，三个页面一样；跨过时段自动换；卡片上的小字对比度不低于 4.5、圆环看得出", async () => {
   const lum = (c) => { const v = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   const over = (fg, a, bg) => fg.map((f, i) => a * f + (1 - a) * bg[i]);
@@ -1370,7 +1370,8 @@ test("总览卡片是天色：清晨、白天、傍晚、夜里四种，三个�
     const r = await p.evaluate(() => {
       const cs = getComputedStyle(document.documentElement), v = (k) => cs.getPropertyValue(k).trim();
       return { sky: document.documentElement.dataset.sky, bg: ["#hero", ".sav-hero", ".mk-hero"].map((s) => getComputedStyle(document.querySelector(s)).backgroundImage),
-        stops: [v("--sky-1"), v("--sky-2"), v("--sky-3")], glow: v("--sky-glow"), t2: getComputedStyle(document.querySelector("#heroLabel")).color, glowDivs: document.querySelectorAll(".hero-glow").length };
+        stops: [v("--sky-1"), v("--sky-2"), v("--sky-3")], glow: v("--sky-glow"), t2: getComputedStyle(document.querySelector("#heroLabel")).color, glowDivs: document.querySelectorAll(".hero-glow").length,
+        rings: [".ring.r1", ".ring.r2", ".ring.r3"].map((q) => getComputedStyle(document.querySelector(q)).stroke) };
     });
     assert.equal(r.sky, sky, now);
     assert.equal(new Set(r.bg).size, 1, "三个页面的总览卡片是同一片天");
@@ -1382,6 +1383,11 @@ test("总览卡片是天色：清晨、白天、傍晚、夜里四种，三个�
       for (const bg of [rgba(st).c, over(glow.c, glow.a, rgba(st).c)]) {
         const c = ratio(over(t2.c, t2.a, bg), bg);
         assert.ok(c >= 4.5, `${sky} ${st} 上的小字对比度 ${c.toFixed(2)}`);
+      }
+      // 圆环在天色上要看得出（旁边有图例文字，图形对比度不低于 2）
+      for (const ring of r.rings) {
+        const c = ratio(rgba(ring).c, rgba(st).c);
+        assert.ok(c >= 2, `${sky} ${st} 上的圆环 ${ring} 对比度 ${c.toFixed(2)}`);
       }
     }
     noErrors(p); await close(p);
