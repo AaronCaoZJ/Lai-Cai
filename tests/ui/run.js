@@ -951,7 +951,11 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   // 资产组成：按货币分，图右边写人民币、新元各多少、占几成
   await p.click("#savDim [data-dim=cur]");
   assert.equal(await flowLabels(p), "新元 52% ¥55,000 人民币 48% ¥50,000");   // 大的在前
-  assert.match(await p.evaluate(() => [...document.querySelectorAll("#savFlow title")].map((t) => t.textContent).join("\n")), /新元：¥55,000（占总资产 52%，原币 S\$10,000）/);
+  // 鼠标停上去：浮框写完整内容（原币、折合、占比、有哪些账户）
+  await p.hover('#savFlow .sf-hit[data-ni="0"]');
+  assert.match((await p.locator("#tooltip").innerText()).replace(/\s+/g, " "), /^新元 原币 S\$10,000 折合 ¥55,000 占总资产 52% 账户 1 个 DBS S\$10,000（≈ ¥55,000）$/);
+  await p.mouse.move(5, 5);
+  assert.equal(await p.locator("#tooltip").isVisible(), false);
   await p.click("#savDim [data-dim=group]");
   const rows = async () => (await p.locator("#savAccounts .sav-acc-row").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
   assert.deepEqual(await rows(), ["DBS S$10,000 ≈ ¥55,000", "银行卡 ¥50,000"]);
@@ -1052,7 +1056,7 @@ test("存款：分类、负债和应收；每月变化只写存下多少；资�
   assert.equal(await flowLabels(p), "定期 47% ¥150,000 活钱 31% ¥99,550 基金 19% ¥60,500 应收 3.1% ¥10,000");
   await p.click("#savDim [data-dim=acc]");
   assert.equal(await p.locator("#savFlow rect:not(.sf-hit)").count(), 2 + 1 + 5);
-  assert.equal(await p.locator("#savFlow .sf-hit").count(), 0, "按账户分时不跳转");
+  assert.equal(await p.locator("#savFlow [data-g]").count(), 0, "按账户分时不跳转");
   assert.equal(await p.locator("#savFlow .sf-v").count(), 5);
   await p.click("#savDim [data-dim=group]");
   await p.click('#savFlow .sf-hit[data-g="recv"]');      // 点图右边的一类：跳到账户列表里这一组
@@ -1274,6 +1278,37 @@ test("存款：以前按月记的余额换成日期——上次更新那个月�
   assert.deepEqual((await p.locator(".sav-detail .sav-hist tbody th").allInnerTexts()).slice(0, 2), ["12 月 19 日", "12 月 3 日"]);
   assert.match(await p.locator(".sav-rec-last").innerText(), /今天已记 · ¥52,000/);
   noErrors(p); await close(p);
+});
+
+test("存款：资产组成事无巨细——账户再多也每个一条、不合并；长名字换行写全、不截断；每一条鼠标停上去（手机上点一下）看完整内容", async () => {
+  const names = ["招商银行一卡通储蓄账户（工资卡）", "工商银行", "建设银行", "支付宝余额宝", "微信零钱", "DBS", "富途证券美股账户", "天天基金", "公积金以外的住房备用金"];
+  const savings = { base: "CNY", kv: 3, updated: "2026-12-10T10:00:00", accounts: names.map((name, i) => ({ id: `a${i}`, name, kind: i === 6 ? "stock" : i === 7 ? "fund" : "current", cur: name === "DBS" ? "SGD" : "CNY",
+    amount: name === "DBS" ? 2000 : 20000 - i * 1500, history: { "2026-12-10": name === "DBS" ? 2000 : 20000 - i * 1500 } })) };
+  for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    const p = await open({ now: "2026-12-19T15:00:00", savings, hash: "#savings", vp, touch: vp.width < 500 });
+    await p.click("#savDim [data-dim=acc]");
+    const got = await p.evaluate(() => [...document.querySelectorAll("#savFlow .sf-r")].map((t) => [...t.querySelectorAll("tspan:not(.sf-p)")].map((x) => x.textContent).join("")));
+    assert.equal(got.length, 9, `${vp.width} 每个账户一条`);
+    assert.doesNotMatch(await p.locator("#savFlow svg").textContent(), /其他 \d+ 个|…/, "不合并、不截断");
+    assert.ok(got.includes("招商银行一卡通储蓄账户（工资卡）"), `${vp.width} 长名字写全：${got.join(" | ")}`);
+    // 字都在卡片里，不伸出去
+    const out = await p.evaluate(() => { const c = document.getElementById("savMixCard").getBoundingClientRect(); return [...document.querySelectorAll("#savFlow .sf-r, #savFlow .sf-v")].filter((t) => t.getBoundingClientRect().right > c.right - 4).map((t) => t.textContent); });
+    assert.deepEqual(out, [], `${vp.width} 伸出卡片的字`);
+    // 每条的字不重叠：从上往下排，下一条在上一条下面
+    const boxes = await p.evaluate(() => [...document.querySelectorAll("#savFlow .sf-r")].map((t, i) => { const a = t.getBBox(), b = document.querySelectorAll("#savFlow .sf-v")[i].getBBox(); return [a.y, b.y + b.height]; }));
+    for (let i = 1; i < boxes.length; i++) assert.ok(boxes[i][0] >= boxes[i - 1][1] - 0.5, `${vp.width} 第 ${i + 1} 条和上一条的字重叠了`);
+    // DBS 那一条：浮框写全
+    const i = await p.evaluate(() => [...document.querySelectorAll("#savFlow .sf-r")].findIndex((t) => t.textContent.startsWith("DBS")));
+    const hit = p.locator(`#savFlow .sf-hit[data-ni="${i}"]`);
+    if (vp.width < 500) await hit.tap(); else await hit.hover();
+    assert.match((await p.locator("#tooltip").innerText()).replace(/\s+/g, " "), /^DBS 是谁的 我 类别 活钱 余额 S\$2,000 折合 ¥11,000 占总资产 [\d.]+% 上次记 12 月 10 日$/);
+    if (vp.width < 500) {
+      assert.equal(await p.locator("#tooltip.pinned").count(), 1, "手机上点开的浮框固定住");
+      await hit.tap();
+      assert.equal(await p.locator("#tooltip").isVisible(), false, "再点同一条收起");
+    }
+    noErrors(p); await close(p);
+  }
 });
 
 test("存款：账户走势的横轴——一个月以内按真实天数间隔，跨月每个月一样长（2 月不比 3 月窄）", async () => {

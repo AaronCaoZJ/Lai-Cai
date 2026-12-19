@@ -1994,59 +1994,95 @@
     // 开着家庭共享时，家人的账户也画进来：同一类里自己的是实色，家人的接在下面，同色加斜条纹（vf = 家人那部分）
     const fam = famSavs().map(({ user, S: T }) => ({ user, accs: T.accounts.map((a) => ({ a, b: toCur(a.amount, a.cur, B), who: user })) }));
     const facc = fam.flatMap((f) => f.accs), fpos = facc.filter((x) => x.b > 0);
+    const all = br.accs.map((x) => ({ a: x.a, b: x.b, who: null })).concat(facc), pos = all.filter((x) => x.b > 0).sort((a, b) => b.b - a.b);
+    const fAssets = fpos.reduce((t, x) => t + x.b, 0), fDebt = facc.filter((x) => x.b < 0).reduce((t, x) => t - x.b, 0), A = br.assets + fAssets;
     const allCurs = new Set([...curs, ...facc.map((x) => x.a.cur)]);
     const dims = [["group", "分类"], ["acc", "账户"]].concat(allCurs.size > 1 ? [["cur", "货币"]] : []);
     const dim = dims.some((d) => d[0] === savDim) ? savDim : "group";
     setHTML($("savDim"), dims.map(([k, n]) => `<button type="button" role="radio" data-dim="${k}" aria-checked="${k === dim}">${n}</button>`).join(""));
-    const famTip = (list) => { const v = list.reduce((t, x) => t + x.b, 0); return v > 0 ? `其中家人的 ${money(v, B)}` : ""; };
+    // 每一条鼠标停上去（手机上点一下）的浮框：一行一项。账户写全名、是谁的、原币，外币的再写折合多少
+    const accName = (x) => `${x.who ? x.who + " · " : ""}${x.a.name}`;
+    const accVal = (x) => `${money(x.a.amount, x.a.cur)}${x.a.cur !== B ? `（≈ ${money(x.b, B)}）` : ""}`;
+    const list = (xs) => xs.map((x, i) => ({ k: accName(x), v: accVal(x), sep: i === 0 }));
+    const share = (v) => ({ k: "占总资产", v: pctOf(v, A) || "0%" });
     let nodes;
     if (dim === "group") {
       nodes = SAV_GROUPS.map((g) => {
-        const mine = br.accs.filter((x) => x.b >= 0 && savGroup(x.a.kind) === g), theirs = fpos.filter((x) => x.a.kind !== "debt" && savGroup(x.a.kind) === g);
-        const vf = theirs.reduce((t, x) => t + x.b, 0);
-        return { key: g.key, name: g.name, v: (br.groups[g.key] || 0) + vf, vf, color: g.color, g: g.key, tip: [`${mine.length + theirs.length} 个账户`, famTip(theirs)].filter(Boolean).join("，") };
+        const xs = pos.filter((x) => x.a.kind !== "debt" && savGroup(x.a.kind) === g), v = xs.reduce((t, x) => t + x.b, 0), vf = xs.filter((x) => x.who).reduce((t, x) => t + x.b, 0);
+        return { key: g.key, name: g.name, v, vf, color: g.color, g: g.key,
+          detail: { title: g.name, rows: [{ k: "合计", v: money(v, B) }, share(v), { k: "账户", v: `${xs.length} 个` }].concat(vf ? [{ k: "其中家人的", v: money(vf, B) }] : [], list(xs)) } };
       }).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
     } else if (dim === "cur") {
       nodes = ["CNY", "SGD"].map((c) => {
-        const theirs = fpos.filter((x) => x.a.cur === c), vf = theirs.reduce((t, x) => t + x.b, 0);
-        const raw = br.accs.filter((x) => x.b >= 0 && x.a.cur === c).concat(theirs).reduce((t, x) => t + x.a.amount, 0);
-        return { key: c, name: CUR[c].name, v: br.curs[c] + vf, vf, color: c === "CNY" ? "var(--s-net)" : "var(--s-tax)", tip: [c !== B ? `原币 ${money(raw, c)}` : "", famTip(theirs)].filter(Boolean).join("，") };
+        const xs = pos.filter((x) => x.a.cur === c), v = xs.reduce((t, x) => t + x.b, 0), vf = xs.filter((x) => x.who).reduce((t, x) => t + x.b, 0), raw = xs.reduce((t, x) => t + x.a.amount, 0);
+        return { key: c, name: CUR[c].name, v, vf, color: c === "CNY" ? "var(--s-net)" : "var(--s-tax)",
+          detail: { title: CUR[c].name, rows: (c !== B ? [{ k: "原币", v: money(raw, c) }, { k: "折合", v: money(v, B) }] : [{ k: "合计", v: money(v, B) }])
+            .concat([share(v), { k: "账户", v: `${xs.length} 个` }], vf ? [{ k: "其中家人的", v: money(vf, B) }] : [], list(xs)) } };
       }).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
     } else {
-      const pos = br.accs.filter((x) => x.b > 0).concat(fpos).sort((a, b) => b.b - a.b), top = pos.length > 7 ? pos.slice(0, 6) : pos, rest = pos.slice(top.length);
-      // 家人的账户只写账户名（条纹和图下面的说明已经写了是谁的），是谁的写在鼠标停上去的说明里
-      nodes = top.map((x) => ({ key: (x.who || "") + x.a.id, name: x.a.name, v: x.b, vf: x.who ? x.b : 0, color: savGroup(x.a.kind).color, tip: x.who ? `${x.who} 的账户` : "" }));
-      if (rest.length) nodes.push({ key: "rest", name: `其他 ${rest.length} 个`, v: rest.reduce((t, x) => t + x.b, 0), vf: rest.filter((x) => x.who).reduce((t, x) => t + x.b, 0), color: "var(--sav-other)" });
+      // 每个账户一条，不合并；家人的账户只写账户名（条纹和图下面的说明写了是谁的），浮框里写全
+      nodes = pos.map((x) => {
+        const last = Object.keys(x.a.history).sort().pop();
+        return { key: (x.who || "") + x.a.id, name: x.a.name, v: x.b, vf: x.who ? x.b : 0, color: savGroup(x.a.kind).color,
+          detail: { title: x.a.name, rows: [{ k: "是谁的", v: x.who || "我" }, { k: "类别", v: savGroup(x.a.kind).name }, { k: "余额", v: money(x.a.amount, x.a.cur) }]
+            .concat(x.a.cur !== B ? [{ k: "折合", v: money(x.b, B) }] : [], [share(x.b)], last ? [{ k: "上次记", v: dLabel(last) }] : []) } };
+      });
     }
-    const fAssets = fpos.reduce((t, x) => t + x.b, 0), fDebt = facc.filter((x) => x.b < 0).reduce((t, x) => t - x.b, 0);
-    br = Object.assign({}, br, { assets: br.assets + fAssets, debt: br.debt + fDebt, fam: fam.length ? fam.map((f) => f.user) : null });
+    const people = [{ who: "我", assets: br.assets, debt: br.debt }].concat(fam.map((f) => ({ who: f.user, assets: f.accs.filter((x) => x.b > 0).reduce((t, x) => t + x.b, 0), debt: f.accs.filter((x) => x.b < 0).reduce((t, x) => t - x.b, 0) })));
+    const debts = all.filter((x) => x.b < 0).map((x) => ({ a: x.a, b: -x.b, who: x.who }));
+    br = Object.assign({}, br, { assets: A, debt: br.debt + fDebt, fam: fam.length ? fam.map((f) => f.user) : null });
     const note = $("savFlowFam");
     note.hidden = !br.fam;
     if (br.fam) setText(note, `条纹是 ${br.fam.join("、")} 共享的账户，总资产、净资产和负债都含家人的`);
-    savFlowData = { nodes, br, B };
+    savFlowData = { nodes, br, B, people, debts };
     drawSavFlow();
     const fx = $("savFx");
     fx.hidden = !mixed;
     if (mixed) setHTML(fx, parts(`1 新元 = ¥${savFx().toFixed(4)} · ${esc(fxSource({}))} · 以前的月份也按这个汇率折`));
   }
 
-  // 桑基图：左边净资产、负债，中间总资产，右边按选的维度分开。宽度跟着卡片走
+  // 桑基图：左边净资产、负债，中间总资产，右边按选的维度分开。宽度跟着卡片走。
+  // 右边每一条都写全：名字按字宽换行，不截断、不合并；每条要多高就留多高，图跟着长高。
+  // 每一条（块、连线、文字）鼠标停上去在浮框里写完整内容，手机上点一下（再点或点别处收起）
   function drawSavFlow() {
     const box = $("savFlow"), f = savFlowData;
     if (!f || !f.nodes.length || !(f.br.assets > 0)) { box.innerHTML = ""; box.hidden = true; return; }
     box.hidden = false;
-    const { nodes, br, B } = f, A = br.assets;
+    const { nodes, br, B, people, debts } = f, A = br.assets;
     const W = Math.max(280, box.clientWidth || 320), narrow = W < 520;
-    const LH = 38, top = 28, bot = 6, nw = 10, gap = 8;   // 右边每块两行字（名字 占比 / 金额），一块至少留 LH 高
-    const need = top + bot + nodes.length * LH + 8, base = narrow ? 220 : 250;
-    box.style.minHeight = need > base ? need + "px" : "";   // 账户多的时候图跟着长高，字不挤
+    const top = 28, bot = 6, nw = 10, gap = 8, lw = narrow ? 50 : 64, rw = narrow ? 112 : 150;
+    // 右边的字：量真实字宽换行；占比跟在名字最后一行后面，放不下就单独一行；下面一行金额
+    const cs = getComputedStyle(box), fs = parseFloat(cs.getPropertyValue("--t-small")) || 12;
+    const ctx = drawSavFlow.ctx || (drawSavFlow.ctx = document.createElement("canvas").getContext("2d"));
+    ctx.font = `${fs}px ${cs.fontFamily}`;
+    const tw = (t) => ctx.measureText(t).width * 1.04, maxW = rw - nw - 7 - 4;   // 字从色块右边 7px 开始，右边留 4px；量出来的宽度多算一点余量
+    const wrap = (t) => {
+      const out = [];
+      let line = "";
+      for (const ch of [...String(t)]) {
+        if (line && tw(line + ch) > maxW) { out.push(line.trimEnd()); line = ch === " " ? "" : ch; } else line += ch;
+      }
+      out.push(line);
+      return out;
+    };
+    const LN = 15, VAL = 17, BG = 6;   // 名字每行 15，金额一行 17，两条之间至少 6
+    const blocks = nodes.map((x) => {
+      const pctT = pctOf(x.v, A), lines = wrap(x.name);
+      if (tw(lines[lines.length - 1]) + 5 + tw(pctT) > maxW) lines.push("");
+      return { lines, pctT, h: lines.length * LN + VAL };
+    });
+    const need = top + bot + blocks.reduce((t, b) => t + b.h, 0) + BG * (blocks.length - 1) + 8, base = narrow ? 220 : 250;
+    box.style.minHeight = need > base ? need + "px" : "";   // 账户多、名字长的时候图跟着长高，字不挤
     const H = Math.max(base, need, Math.round(box.clientHeight) || 0);   // 电脑上和左边的「每月变化」一样高
-    const lw = narrow ? 50 : 64, rw = narrow ? 112 : 150;
     const xL = lw, xR = W - rw, xM = Math.round(xL + (xR - xL) * 0.46);
     const left = [];
-    const netV = A - br.debt;
-    if (netV > 0) left.push({ name: "净资产", v: netV, color: "var(--sav-net)" });
-    if (br.debt > 0) left.push({ name: "负债", v: Math.min(br.debt, A), color: "var(--sav-debt)" });
+    const netV = A - br.debt, row = (k, v, sep) => ({ k, v, sep });
+    const per = people.length > 1;
+    if (netV > 0) left.push({ name: "净资产", v: netV, color: "var(--sav-net)",
+      detail: { title: "净资产", rows: [row("合计", money(netV, B)), row("占总资产", pctOf(netV, A))].concat(per ? people.map((p, i) => row(p.who, money(p.assets - p.debt, B), i === 0)) : []) } });
+    if (br.debt > 0) left.push({ name: "负债", v: Math.min(br.debt, A), color: "var(--sav-debt)",
+      detail: { title: "负债", rows: [row("合计", money(br.debt, B)), row("负债率", pctOf(br.debt, A))].concat(debts.map((x, i) => row(`${x.who ? x.who + " · " : ""}${x.a.name}`, money(x.b, B), i === 0))) } });
+    const mid = { title: per ? "总资产（含家人）" : "总资产", rows: [row("合计", money(A, B))].concat(per ? people.map((p, i) => row(p.who, money(p.assets, B), i === 0)) : []) };
     const n = Math.max(nodes.length, left.length), k = (H - top - bot - gap * (n - 1)) / A;
     const lay = (list) => {
       let y = 0;
@@ -2058,33 +2094,31 @@
     Lf.out.forEach((x) => { x.y += top + (span - Lf.h) / 2; });
     const mH = A * k, mY = top + (span - mH) / 2;
     const band = (x0, a0, b0, x1, a1, b1) => { const c = (x0 + x1) / 2; return `M${x0},${a0.toFixed(1)}C${c},${a0.toFixed(1)} ${c},${a1.toFixed(1)} ${x1},${a1.toFixed(1)}L${x1},${b1.toFixed(1)}C${c},${b1.toFixed(1)} ${c},${b0.toFixed(1)} ${x0},${b0.toFixed(1)}Z`; };
-    const tip = (name, v, more) => `${name}：${money(v, B)}（占总资产 ${pctOf(v, A)}${more ? "，" + more : ""}）`;
-    let links = "", rects = "", labels = "", my = mY;
-    for (const x of Lf.out) {
-      const h = x.v * k;
-      links += `<path class="sf-link" style="fill:${x.color}" d="${band(xL + nw, x.y, x.y + x.h, xM, my, my + h)}"><title>${tip(x.name, x.v)}</title></path>`;
-      my += h;
-    }
     // 家人的那一截：同色斜条纹（每种颜色一个条纹图案）。连线是条纹，右边的色块是条纹加一圈同色细边
     const hatchIds = new Map(), hatch = (color) => { if (!hatchIds.has(color)) hatchIds.set(color, `sfH${hatchIds.size}`); return `url(#${hatchIds.get(color)})`; };
-    my = mY;
-    for (const x of R.out) {
-      const h = x.v * k, fr = x.vf ? Math.min(1, x.vf / x.v) : 0, hm = h * (1 - fr), rm = x.h * (1 - fr);
-      const t = `<title>${esc(tip(x.name, x.v, x.tip))}</title>`;
-      if (fr < 1) links += `<path class="sf-link" style="fill:${x.color}" d="${band(xM + nw, my, my + hm, xR, x.y, x.y + rm)}">${t}</path>`;
-      if (fr > 0) links += `<path class="sf-link sf-fam" style="fill:${hatch(x.color)}" d="${band(xM + nw, my + hm, my + h, xR, x.y + rm, x.y + x.h)}">${t}</path>`;
+    let links = "", rects = "", labels = "", hits = "", my = mY;
+    Lf.out.forEach((x, i) => {
+      const h = x.v * k;
+      links += `<path class="sf-link" data-li="${i}" style="fill:${x.color}" d="${band(xL + nw, x.y, x.y + x.h, xM, my, my + h)}"/>`;
       my += h;
-    }
-    const rect = (x, y, h, color, t, fam) => `<rect x="${x}" y="${y.toFixed(1)}" width="${nw}" height="${h.toFixed(1)}" rx="2" ${fam ? `class="sf-fam-r" style="fill:${hatch(color)};stroke:${color}"` : `style="fill:${color}"`}><title>${esc(t)}</title></rect>`;
-    Lf.out.forEach((x) => { rects += rect(xL, x.y, x.h, x.color, tip(x.name, x.v)); });
-    rects += rect(xM, mY, mH, "var(--sav-total)", `总资产：${money(A, B)}`);
-    R.out.forEach((x) => {
+    });
+    my = mY;
+    R.out.forEach((x, i) => {
+      const h = x.v * k, fr = x.vf ? Math.min(1, x.vf / x.v) : 0, hm = h * (1 - fr), rm = x.h * (1 - fr);
+      if (fr < 1) links += `<path class="sf-link" data-ni="${i}" style="fill:${x.color}" d="${band(xM + nw, my, my + hm, xR, x.y, x.y + rm)}"/>`;
+      if (fr > 0) links += `<path class="sf-link sf-fam" data-ni="${i}" style="fill:${hatch(x.color)}" d="${band(xM + nw, my + hm, my + h, xR, x.y + rm, x.y + x.h)}"/>`;
+      my += h;
+    });
+    const rect = (x, y, h, color, attr, fam) => `<rect ${attr} x="${x}" y="${y.toFixed(1)}" width="${nw}" height="${h.toFixed(1)}" rx="2" ${fam ? `class="sf-fam-r" style="fill:${hatch(color)};stroke:${color}"` : `style="fill:${color}"`}/>`;
+    Lf.out.forEach((x, i) => { rects += rect(xL, x.y, x.h, x.color, `data-li="${i}"`); });
+    rects += rect(xM, mY, mH, "var(--sav-total)", `data-mi="0"`);
+    R.out.forEach((x, i) => {
       const fr = x.vf ? Math.min(1, x.vf / x.v) : 0, rm = x.h * (1 - fr);
-      if (fr < 1) rects += rect(xR, x.y, rm, x.color, tip(x.name, x.v, x.tip));
-      if (fr > 0) rects += rect(xR, x.y + rm, x.h - rm, x.color, tip(x.name, x.v, x.tip), true);
+      if (fr < 1) rects += rect(xR, x.y, rm, x.color, `data-ni="${i}"`);
+      if (fr > 0) rects += rect(xR, x.y + rm, x.h - rm, x.color, `data-ni="${i}"`, true);
     });
     const defs = hatchIds.size ? `<defs>${[...hatchIds].map(([c, id]) => `<pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.4" height="5" style="fill:${c}"/></pattern>`).join("")}</defs>` : "";
-    // 文字：按位置从上往下排，挤在一起就往下推，出了底再整体往上收
+    // 左边的字：挤在一起就往下推，出了底再整体往上收
     const spread = (list, minGap, lo, hi) => {
       const ys = list.map((x) => x.y + x.h / 2);
       ys[0] = Math.max(ys[0], lo);
@@ -2093,24 +2127,71 @@
       for (let i = ys.length - 2; i >= 0; i--) ys[i] = Math.min(ys[i], ys[i + 1] - minGap);
       return ys;
     };
-    const cut = (t, m) => {   // 按字宽截：汉字算 1，字母数字算半个多一点
-      let w = 0, i = 0;
-      const cw = (ch) => (/[\u2E80-\uFFFF]/.test(ch) ? 1 : 0.58);
-      if ([...t].reduce((s, ch) => s + cw(ch), 0) <= m) return t;
-      const cs = [...t];
-      for (; i < cs.length && w + cw(cs[i]) <= m - 1; i++) w += cw(cs[i]);
-      return cs.slice(0, i).join("").trimEnd() + "…";
-    };
-    spread(Lf.out, 16, 0, H - 6).forEach((y, i) => { labels += `<text class="sf-l" x="${xL - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end">${Lf.out[i].name}</text>`; });
-    let hits = "";
-    spread(R.out, LH, 16, H - 16).forEach((y, i) => {
-      const x = R.out[i], tx = xR + nw + 7;
-      labels += `<text class="sf-r" x="${tx}" y="${(y - 3).toFixed(1)}">${esc(cut(x.name, narrow ? 5 : 8))}<tspan class="sf-p" dx="5">${pctOf(x.v, A)}</tspan></text>` +
-        `<text class="sf-v money" x="${tx}" y="${(y + 13).toFixed(1)}">${money(x.v, B)}</text>`;
-      if (x.g) hits += `<rect class="sf-hit" data-g="${x.g}" x="${xR - 4}" y="${(Math.min(x.y, y - 16) - 2).toFixed(1)}" width="${rw + 4}" height="${(Math.max(x.y + x.h, y + 18) - Math.min(x.y, y - 16) + 4).toFixed(1)}"><title>${esc(tip(x.name, x.v, x.tip))} · 点一下看这一类的账户</title></rect>`;
+    if (Lf.out.length) spread(Lf.out, 16, 0, H - 6).forEach((y, i) => { labels += `<text class="sf-l" data-li="${i}" x="${xL - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end">${Lf.out[i].name}</text>`; });
+    // 右边的字：每条按自己的高度从上往下排，尽量和自己的色块居中
+    const tops = blocks.map((b, i) => R.out[i].y + R.out[i].h / 2 - b.h / 2);
+    tops[0] = Math.max(tops[0], 2);
+    for (let i = 1; i < tops.length; i++) tops[i] = Math.max(tops[i], tops[i - 1] + blocks[i - 1].h + BG);
+    const last = tops.length - 1;
+    if (tops[last] + blocks[last].h > H - 2) {
+      tops[last] = H - 2 - blocks[last].h;
+      for (let i = last - 1; i >= 0; i--) tops[i] = Math.min(tops[i], tops[i + 1] - blocks[i].h - BG);
+    }
+    const tx = xR + nw + 7;
+    R.out.forEach((x, i) => {
+      const b = blocks[i], t0 = tops[i];
+      // 占比跟在最后一行名字后面；放不下时单独一行（空的 tspan 不会换行，所以占比自己带 x 和 dy）
+      labels += `<text class="sf-r" data-ni="${i}" x="${tx}" y="${(t0 + 11).toFixed(1)}">` + b.lines.map((ln, j) => {
+        const lastLine = j === b.lines.length - 1;
+        if (lastLine && !ln) return `<tspan class="sf-p" x="${tx}" dy="${LN}">${b.pctT}</tspan>`;
+        return `<tspan x="${tx}" dy="${j ? LN : 0}">${esc(ln)}</tspan>` + (lastLine ? `<tspan class="sf-p" dx="5">${b.pctT}</tspan>` : "");
+      }).join("") + `</text>` +
+        `<text class="sf-v money" data-ni="${i}" x="${tx}" y="${(t0 + b.lines.length * LN + 13).toFixed(1)}">${money(x.v, B)}</text>`;
+      const y0 = t0 - 3, y1 = t0 + b.h + 3;   // 感应区只罩这一条的字（色块、连线自己也能触发），不会伸到下一条
+      hits += `<rect class="sf-hit" data-ni="${i}"${x.g ? ` data-g="${x.g}"` : ""} x="${xR - 4}" y="${y0.toFixed(1)}" width="${rw + 4}" height="${(y1 - y0).toFixed(1)}"/>`;
     });
-    labels += `<text class="sf-m" x="${xM + nw / 2}" y="${(Math.min(mY, R.out[0].y, Lf.out.length ? Lf.out[0].y : mY) - 10).toFixed(1)}" text-anchor="middle">${br.fam ? "总资产（含家人）" : "总资产"} <tspan class="money">${money(A, B)}</tspan></text>`;
+    labels += `<text class="sf-m" data-mi="0" x="${xM + nw / 2}" y="${(Math.min(mY, R.out[0].y, Lf.out.length ? Lf.out[0].y : mY) - 10).toFixed(1)}" text-anchor="middle">${br.fam ? "总资产（含家人）" : "总资产"} <tspan class="money">${money(A, B)}</tspan></text>`;
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="资产组成${br.fam ? "（含家人）" : ""}：${esc(nodes.map((x) => `${x.name} ${money(x.v, B)} ${pctOf(x.v, A)}`).join("，"))}">${defs}${links}${rects}${labels}${hits}</svg>`;
+    // 浮框：电脑上跟着鼠标，手机上点一下固定（再点同一条、点别处或滚动就收起）。和逐月到手共用一个浮框
+    const svg = box.querySelector("svg"), tipEl = $("tooltip");
+    const detailOf = (el) => {
+      const t = el && el.closest && el.closest("[data-ni], [data-li], [data-mi]");
+      if (!t) return null;
+      if (t.dataset.ni != null) return { key: "n" + t.dataset.ni, d: R.out[Number(t.dataset.ni)].detail, i: Number(t.dataset.ni) };
+      if (t.dataset.li != null) return { key: "l" + t.dataset.li, d: Lf.out[Number(t.dataset.li)].detail };
+      return { key: "m", d: mid };
+    };
+    const dim = (i) => svg.querySelectorAll("[data-ni]").forEach((el) => el.classList.toggle("dim", i != null && Number(el.dataset.ni) !== i));
+    const show = (e, hit) => {
+      tipEl.innerHTML = `<h4>${esc(hit.d.title)}</h4>` + hit.d.rows.map((r) => `<div class="tr${r.sep ? " sum" : ""}"><span>${esc(r.k)}</span><b class="money">${esc(r.v)}</b></div>`).join("");
+      tipEl.hidden = false;
+      const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+      let lx = e.clientX + 14, ly = e.clientY - h - 12;
+      if (lx + w > innerWidth - 8) lx = e.clientX - w - 14;
+      if (ly < 8) ly = e.clientY + 16;
+      tipEl.style.left = Math.max(8, lx) + "px";
+      tipEl.style.top = Math.max(8, ly) + "px";
+      dim(hit.i);
+    };
+    const hide = () => { tipEl.hidden = true; tipEl.classList.remove("pinned"); if (chartTip && chartTip.sav) chartTip = null; dim(null); };
+    let ptype = "mouse";
+    svg.addEventListener("pointerdown", (e) => { ptype = e.pointerType; });
+    svg.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse" || chartTip) return;
+      const hit = detailOf(e.target);
+      if (hit) show(e, hit); else hide();
+    });
+    svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && !chartTip) hide(); });
+    svg.addEventListener("click", (e) => {
+      if (ptype === "mouse") return;            // 电脑上点一类：照旧跳到下面账户列表里那一组
+      const hit = detailOf(e.target);
+      if (!hit) return;
+      e.stopPropagation();                       // 手机上点一下只看浮框，不跳
+      if (chartTip && chartTip.key === hit.key) return hide();
+      show(e, hit);
+      tipEl.classList.add("pinned");
+      chartTip = { key: hit.key, hide, sav: true };
+    });
   }
 
   // 账户一行右边的小走势：最近 6 次记录，横着按记录的日期放（规则同 dPos），分类颜色；记录不到 2 次就空着（占位，各行对齐）
@@ -2514,7 +2595,7 @@
   // 逐月到手的小窗：电脑上鼠标移上去就显示、移开就收；手机上点一下柱子显示（手指抬起来也不收），
   // 再点同一根、点小窗或点别处、滚动页面才收起，点另一根就换成那个月
   let chartTip = null;   // 手机上点开的 { m, hide }
-  document.addEventListener("pointerdown", (e) => { if (chartTip && !e.target.closest("#monthlyChart .hit, #tooltip")) chartTip.hide(); }, true);
+  document.addEventListener("pointerdown", (e) => { if (chartTip && !e.target.closest("#monthlyChart .hit, #tooltip, #savFlow svg")) chartTip.hide(); }, true);
   $("tooltip").addEventListener("click", () => { if (chartTip) chartTip.hide(); });   // 点小窗本身收起（等点击结束再收，免得点穿到下面的柱子）
   addEventListener("scroll", () => { if (chartTip) chartTip.hide(); }, { passive: true });
   // 逐月到手画哪 12 个月：到本月为止的最近 12 个月，跨年就接着画（到了 1 月，去年 12 月还在图上，下个月能填上个月的实到）；

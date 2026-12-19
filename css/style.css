@@ -1393,8 +1393,12 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .sf-p { fill: var(--text-3); }
 .sf-r { fill: var(--text-2); }
 .sf-v { font-family: var(--font-num); font-size: var(--t-body); font-weight: 600; fill: var(--text); }
-.sf-hit { fill: transparent; cursor: pointer; }
+.sf-hit { fill: transparent; }
+.sf-hit[data-g] { cursor: pointer; }   /* 按分类时点一类跳到下面账户列表里那一组 */
 @media (hover: hover) { .sf-hit:hover { fill: color-mix(in srgb, var(--text) 5%, transparent); } }
+/* 鼠标停在一条上（手机上点开）：别的条淡下去，浮框里写这一条的完整内容 */
+#savFlow .sf-link.dim { opacity: 0.08; }
+#savFlow rect.dim, #savFlow text.dim { opacity: 0.35; }
 .sf-m { fill: var(--text-2); }
 .sf-m tspan { fill: var(--text); font-weight: 600; }
 .sav-mix-card .sav-fx { margin: 10px 0 0; }
