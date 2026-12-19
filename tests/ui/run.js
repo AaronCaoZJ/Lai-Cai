@@ -288,7 +288,7 @@ test("口径说明：三行数字、点一行切换、弹窗留着、点外面�
     assert.equal(rows.length, 3);
     assert.match(rows[0], /税前\s*¥30,000/);
     assert.match(rows[1], /到手\s*¥20,800/);
-    assert.match(rows[2], /全包\s*¥33,178/);
+    assert.match(rows[2], /总包\s*¥33,178/);
     assert.ok(await p.evaluate(() => { const e = document.getElementById("modePop"); return e.scrollHeight <= e.clientHeight + 1; }), "弹窗被截断");
     await p.click("#modePop [data-mode=all]");
     assert.equal(await p.evaluate(() => document.querySelector("#modeSeg [aria-checked=true]").dataset.mode), "all");
@@ -448,7 +448,7 @@ test("折叠：收起和展开时标题、小字、箭头留在原地（卡片�
   noErrors(p); await close(p);
 });
 
-test("顶栏：收入 / 存款 / 市场是导航（没有灰底轨道，当前页用主题色），和右边「到手 / 税前 / 全包」这种分段选项一眼分开", async () => {
+test("顶栏：收入 / 存款 / 市场是导航（没有灰底轨道，当前页用主题色），和右边「到手 / 税前 / 总包」这种分段选项一眼分开", async () => {
   for (const scheme of ["light", "dark"]) {
     const p = await open({ scheme });
     const st = await p.evaluate(() => {
@@ -902,17 +902,17 @@ test("逐月到手的小窗：电脑上鼠标移上去显示、移开收起；�
   noErrors(p); await close(p);
 });
 
-test("用词统一：「到手」是打到卡上的钱（不含公积金、股票），含公积金和股票的都叫「全包」，数也对得上", async () => {
+test("用词统一：「到手」是打到卡上的钱（不含公积金、股票），含公积金和股票的都叫「总包」，数也对得上", async () => {
   const p = await open({ now: "2026-12-19T15:00:00", prefs: { modules: { flow: true, years: true, details: true } },
     profiles: [{ id: "a", name: "x", entry: "2025-07", months: 13, perf: 2, stock: 120000 }] });
   const all = await p.evaluate(() => document.getElementById("page").textContent);
   assert.doesNotMatch(all, /合计到手|现金到手|到手现金/, "还有旧的说法");
   const r = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return { cash: Math.round(x.cash_net), total: Math.round(x.total_net) }; });
   const flow = await p.locator("#flowExtra").innerText();
-  assert.match(flow, new RegExp(`全包（到手 \\+ 公积金 \\+ 股票）\\s*¥${r.total.toLocaleString("en-US")}`));
+  assert.match(flow, new RegExp(`总包（到手 \\+ 公积金 \\+ 股票）\\s*¥${r.total.toLocaleString("en-US")}`));
   assert.match(await p.locator("#flowList").innerText(), new RegExp(`到手\\s+${r.cash.toLocaleString("en-US")}`));
   const head = await p.locator("#yearsTable thead").innerText();
-  assert.match(head, /个税\s+股票个税\s+综合税率\s+到手\s+公积金账户\s+全包/);
+  assert.match(head, /个税\s+股票个税\s+综合税率\s+到手\s+公积金账户\s+总包/);
   // 综合税率：到手以外扣掉的全部（个税含股票 + 五险一金个人部分）÷ 税前总包；个税卡片右上角、逐年推算、明细要点是同一个数
   const rate = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return ((x.total_tax + x.si_personal) / x.package * 100).toFixed(1) + "%"; });
   const taxOnly = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return (x.total_tax / x.package * 100).toFixed(1) + "%"; });

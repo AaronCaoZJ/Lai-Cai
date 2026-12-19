@@ -301,7 +301,7 @@ b, strong { font-weight: 600; }
 .brand-clock { font-size: var(--t-small); color: var(--text-2); white-space: nowrap; }
 .top-actions { display: flex; align-items: center; gap: 6px; }
 
-/* 分段按钮条（到手 / 税前 / 全包和各处的切换）统一一个尺寸：32px 高、9px 圆角，里面的按钮 28px 高、7px 圆角。
+/* 分段按钮条（到手 / 税前 / 总包和各处的切换）统一一个尺寸：32px 高、9px 圆角，里面的按钮 28px 高、7px 圆角。
    顶栏中间的收入 / 市场 / 存款是导航，同样 32px 高，但样子不同（见 .tabs-top） */
 .segmented, .tabs-top {
   display: inline-flex; align-items: center; box-sizing: border-box;
@@ -876,7 +876,7 @@ body.compact .top-actions .segmented { display: inline-flex; }
   padding: 5px 14px; border-radius: 8px; font-size: var(--t-body); font-weight: 500; color: var(--text-2); white-space: nowrap;
   transition: background 0.2s var(--ease), color 0.2s var(--ease);
 }
-/* 顶栏的三个入口是一级导航：不要灰底轨道和白色滑块（那是页面里「到手 / 税前 / 全包」这种选项的样子），
+/* 顶栏的三个入口是一级导航：不要灰底轨道和白色滑块（那是页面里「到手 / 税前 / 总包」这种选项的样子），
    当前页是主题色的浅底和主题色的字，别的页灰字，鼠标放上去才有底色 */
 .tabs-top { background: transparent; padding: 0; gap: 4px; }
 .tabs-top button { height: 32px; padding: 0 14px; border-radius: 9px; }

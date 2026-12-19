@@ -4,11 +4,11 @@
  *
  * 两个词全站一个意思：
  *   到手       打到卡上的钱：工资、第 13 薪、年终奖，扣掉个税和五险一金的个人部分。不含公积金账户、不含股票。
- *   全包       到手 + 公积金账户（个人 + 公司缴的）+ 股票税后。以前写「合计到手」的地方都叫全包。
+ *   总包       到手 + 公积金账户（个人 + 公司缴的）+ 股票税后。以前写「合计到手」的地方都叫总包。
  * 几个口径：
  *   今日已赚   当月月薪 ÷ 当月工作日数（或 21.75）÷ 每天有效工时 × 今天已工作的秒数；午休不计。
  *              「到手」用当月实际到手工资（累计预扣法，税率逐月上台阶，所以年底的每秒比年初少）；
- *              「全包」= 全年（到手 + 公积金账户 + 股票税后）÷ 在职月数，再按天摊。
+ *              「总包」= 全年（到手 + 公积金账户 + 股票税后）÷ 在职月数，再按天摊。
  *   今年已到手、今年已缴个税、公积金：按标准记法，钱到账、税扣掉那天才记（工资按发薪日，一次性收入按各自到账日），
  *              和逐月到手里深色的部分一致；下面小字的「预计累计」= 过去的月份 + 本月按天累计，没发的也算上。
  *   发薪日     当月的工资（和当月发的一次性收入）在发薪日到账。
@@ -716,7 +716,7 @@
   const partName = (r, p) => (p.part === "perf" ? "年终奖" : Math.abs(r.extra_months - 1) < 1e-9 ? "第 13 薪" : "第 13 薪起的固定部分");
 
   // ─── 某一刻的快照 ──────────────────────────────────────────────────────────
-  const MODE_LABEL = { net: "到手", gross: "税前", all: "全包" };
+  const MODE_LABEL = { net: "到手", gross: "税前", all: "总包" };
 
   function snapshot(M, t) {
     const sch = M.sch;
@@ -1017,7 +1017,7 @@
       rows = [
         ["gross", "税前", `${v} / 月`, `实习月薪 S$${fmt0(model.sg.sgd)}，按今天的汇率折成人民币。${lvNote}`],
         ["net", "到手", `${v} / 月`, "实习不算个税、不交 CPF，所以和税前一样。"],
-        ["all", "全包", `${v} / 月`, "没有年终奖、公积金和股票，也一样。"],
+        ["all", "总包", `${v} / 月`, "没有年终奖、公积金和股票，也一样。"],
       ];
     } else {
       title = `${res.year} 年 ${m} 月`;
@@ -1025,7 +1025,7 @@
         ["gross", "税前", `${yuan(pt.gross)} / 月`, (pt.ded ? `合同月薪 <b>${yuan(r.inp.gross)}</b>，${lvNote}` : "合同上的月薪：") + "还没扣五险一金和个税，也不含第 13 薪和年终奖。"],
         ["net", "到手", `${yuan(pt.salNet)}`, `这个月实际打到卡上的工资：税前减去五险一金 <b>${yuan(pt.si)}</b>、个税 <b>${yuan(pt.salTax)}</b>。` +
           "个税按累计预扣，越到年底扣得越多，所以每个月不一样。"],
-        ["all", "全包", `${yuan(r.total_net / r.n)} / 月`, `全年实际得到的全部摊到每个月：到手 <b>${yuan(r.cash_net)}</b>（含年终奖税后）` +
+        ["all", "总包", `${yuan(r.total_net / r.n)} / 月`, `全年实际得到的全部摊到每个月：到手 <b>${yuan(r.cash_net)}</b>（含年终奖税后）` +
           ` + 公积金账户 <b>${yuan(r.hf_account)}</b>（含公司缴的 ${yuan(r.si.housing_er * r.n)}）` +
           (r.has_stock ? ` + 股票税后 <b>${yuan(r.stock_net)}</b>` : "") + `，÷ ${r.n} 个月。比较两份工作的总待遇看它。`],
       ];
@@ -1034,7 +1034,7 @@
       `<button type="button" role="menuitemradio" aria-checked="${state.mode === k}" data-mode="${k}">` +
       `<span class="mn">${n}</span><span class="mv">${v}</span><span class="md">${d}</span></button>`).join("") +
       `<p class="pop-note">主卡片上滚动的数字 = 所选口径的每月金额 ÷ 当月工作日 ÷ 每天的有效工时，按秒累加。点上面任意一行切换口径。</p>` +
-      `<p class="pop-note">整页的「到手」都指打到卡上的钱，不含公积金账户和股票；把公积金、股票也算上的叫「全包」。</p>`);
+      `<p class="pop-note">整页的「到手」都指打到卡上的钱，不含公积金账户和股票；把公积金、股票也算上的叫「总包」。</p>`);
   }
   function placeModePop() {
     const pop = $("modePop");
@@ -1069,7 +1069,7 @@
       },
       flow: () => t("flowHero").replace(/\s*¥[\d,]+(\s*\/\s*月)?$/, "").trim(),
       calendar: () => t("calWeekText"),
-      years: () => (model.rows ? `${model.rows[0].year}–${model.rows[model.rows.length - 1].year} 年全包 ${yuan(model.rows.reduce((a, x) => a + x.r.total_net, 0))}` : ""),
+      years: () => (model.rows ? `${model.rows[0].year}–${model.rows[model.rows.length - 1].year} 年总包 ${yuan(model.rows.reduce((a, x) => a + x.r.total_net, 0))}` : ""),
     };
     for (const k of folded) if (sums[k] && $("sum-" + k)) setText($("sum-" + k), sums[k]());
   }
@@ -2956,7 +2956,7 @@
     if (r.has_stock) {
       extra += `<div class="xrow"><span>股票归属 ${fmt0(r.vest)}，${r.stock.name}${r.stock_tax > 0.5 ? `，个税 ${fmt0(r.stock_tax)}` : ""}</span><b>税后 ${fmt0(r.stock_net)}</b></div>`;
     }
-    extra += `<div class="xrow"><span>全包（到手 + 公积金${r.has_stock ? " + 股票" : ""}）</span><b>${yuan(r.total_net)}</b></div>`;
+    extra += `<div class="xrow"><span>总包（到手 + 公积金${r.has_stock ? " + 股票" : ""}）</span><b>${yuan(r.total_net)}</b></div>`;
     setHTML($("flowExtra"), extra);
   }
 
@@ -2970,7 +2970,7 @@
     const stock = rows.some((x) => x.r.has_stock || x.r.stock_tax > 0.5);
     // 综合税率：这一年个税（含股票）加五险一金个人部分，占税前总包（工资 + 年终 + 股票归属）几成（deductRate）
     let h = `<thead><tr><th>年份</th><th>在职</th><th>工资</th><th>年终一次性</th><th>股票归属</th><th>个税</th>${stock ? "<th>股票个税</th>" : ""}` +
-      `<th title="${deductHint(stock)}">综合税率</th><th>到手</th><th>公积金账户</th><th>全包</th><th>若政策延续可省</th></tr></thead><tbody>`;
+      `<th title="${deductHint(stock)}">综合税率</th><th>到手</th><th>公积金账户</th><th>总包</th><th>若政策延续可省</th></tr></thead><tbody>`;
     const tot = { s: 0, l: 0, v: 0, t: 0, st: 0, si: 0, c: 0, h: 0, n: 0, x: 0, p: 0 };
     const rateOf = (tax, si, pkg) => { const v = deductRate(tax, si, pkg); return v == null ? "—" : pct(v); };
     for (const x of rows) {
@@ -3035,7 +3035,7 @@
     const notes = [];
     const pieces = [`到手 ${wan(r.cash_net)}（月均 ${fmt0(r.cash_net / n)}）`, `公积金账户 ${wan(r.hf_account)}`];
     if (r.has_stock) pieces.push(`股票税后 ${wan(r.stock_net)}`);
-    notes.push(`${y} 年税前总包 ${wan(r.package)}，全包 ${wan(r.total_net)} = ${pieces.join(" + ")}。`);
+    notes.push(`${y} 年税前总包 ${wan(r.package)}，总包 ${wan(r.total_net)} = ${pieces.join(" + ")}。`);
     notes.push(`个税 ${wan(r.total_tax)}、五险一金个人部分 ${wan(r.si_personal)}；综合税率（个税加五险一金个人部分，占税前总包）${r.package ? pct(deductRate(r.total_tax, r.si_personal, r.package)) : "—"}，工资边际税率 ${pct(r.marginal)}。`);
     if (inp.lump_note) notes.push(`年终一次性是 ${inp.lump_note}。`);
     notes.push(...bonusAdvice(r, inp));
