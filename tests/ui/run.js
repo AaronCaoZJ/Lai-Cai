@@ -923,8 +923,9 @@ test("存款：账户图标——按名字认出银行、支付、证券、现�
   const open_ = p.locator(".sav-acc.open");
   assert.deepEqual(await open_.locator(".sav-ico-sec h4").allInnerTexts(), ["中国的银行", "新加坡", "美国", "支付", "证券和现金", "其他"]);
   assert.equal(await open_.locator('.sav-ico-opt[aria-pressed="true"]').getAttribute("data-pick"), "letter");
-  for (const k of ["icbc", "ccb", "abc", "boc", "cmb", "dbs", "ocbc", "uob", "hsbc", "chase", "bofa", "wells", "citi", "wechat", "alipay", "sec-cn", "sec-intl", "cash"])
+  for (const k of ["icbc", "ccb", "abc", "boc", "cmb", "bocom", "psbc", "citic", "spdb", "cib", "cmbc", "cgb", "dbs", "ocbc", "uob", "sc", "hsbc", "chase", "bofa", "wells", "citi", "amex", "wechat", "alipay", "sec-cn", "sec-intl", "cash"])
     assert.equal(await open_.locator(`[data-pick="${k}"]`).count(), 1, k);
+  assert.ok(await open_.locator(".sav-ico-opt svg").evaluateAll((xs) => xs.length > 30 && xs.every((s) => getComputedStyle(s).fill !== "none" && getComputedStyle(s).stroke === "none")), "全部是实心图标，没有线稿");
   await open_.locator('[data-pick="icbc"]').click();
   assert.equal(await icon("我的卡"), "icbc", "选了就生效");
   assert.equal(await p.locator(".sav-acc.open [data-set=name]").inputValue(), "我的储蓄卡", "没保存的名字还在");

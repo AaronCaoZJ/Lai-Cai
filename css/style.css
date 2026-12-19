@@ -1603,15 +1603,13 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 }
 .sav-av::before { content: attr(data-ch); }   /* 首字只是图标，不算进文字 */
 .sav-av:not([data-ch])::before { content: none; }
-.sav-av[data-long]::before { font-size: 0.74em; font-weight: 700; letter-spacing: -0.02em; }   /* 字标：UOB、OCBC */
-.sav-av[data-long="4"]::before { font-size: 0.6em; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sav-av.brand { --avc: var(--av-dk, color-mix(in oklab, var(--av) 72%, white)); } }
 :root[data-theme="dark"] .sav-av.brand { --avc: var(--av-dk, color-mix(in oklab, var(--av) 72%, white)); }
-/* 标志：实心的、线稿的、描边的各自按留白调大小，看起来一样大 */
+/* 标志都是实心的；各个图标库留白不同，各自调大小，看起来一样大 */
 .acc-ic { display: block; width: 20px; height: 20px; }
 .acc-ic-f, .acc-ic-c { fill: currentColor; width: 19px; height: 19px; }
-.acc-ic-l { fill: none; stroke: currentColor; stroke-width: 3.3; stroke-linecap: round; stroke-linejoin: round; width: 24px; height: 24px; }
-.acc-ic-s { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.acc-ic-b { fill: currentColor; width: 24px; height: 24px; }   /* 银行标志：viewBox 按图形裁过，圆形标志正好填满 */
+.acc-ic-m { fill: currentColor; width: 21px; height: 21px; }
 .sav-an { grid-area: n; font-size: var(--fs-lg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sav-amt { grid-area: a; justify-self: end; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sav-l2 { display: contents; font-size: var(--fs-sm); line-height: 1.35; color: var(--text-3); }

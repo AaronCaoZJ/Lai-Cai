@@ -1542,9 +1542,9 @@
     const k = key === undefined ? accIconKey(a) : key, x = k ? ACC.get(k) : null;
     const style = x && x.c ? ` style="--av:${x.c}${x.d ? `;--av-dk:${x.d}` : ""}"` : "";
     const cls = `sav-av${x && x.c ? " brand" : ""}`;
-    if (x && x.k !== "t") return `<span class="${cls}" data-icon="${k}"${style} aria-hidden="true">${ACC.svg(k)}</span>`;
-    const ch0 = x ? x.b : Array.from(String(a.name || "").trim())[0] || "新", ch = /^[a-z]$/i.test(ch0) ? ch0.toUpperCase() : ch0;
-    return `<span class="${cls}" data-icon="${x ? k : "letter"}" data-ch="${esc(ch)}"${ch.length > 1 ? ` data-long="${Math.min(ch.length, 4)}"` : ""}${style} aria-hidden="true"></span>`;
+    if (x) return `<span class="${cls}" data-icon="${k}"${style} aria-hidden="true">${ACC.svg(k)}</span>`;
+    const ch0 = Array.from(String(a.name || "").trim())[0] || "新", ch = /^[a-z]$/i.test(ch0) ? ch0.toUpperCase() : ch0;
+    return `<span class="sav-av" data-icon="letter" data-ch="${esc(ch)}" aria-hidden="true"></span>`;
   }
   const CUR = { CNY: { sign: "¥", name: "人民币" }, SGD: { sign: "S$", name: "新元" } };
   const savFx = () => fxRate({});  // 1 新元 = ? 元（每日汇率，和档案里手填的无关）
