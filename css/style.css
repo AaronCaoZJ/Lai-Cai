@@ -1275,8 +1275,6 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .pill-btn.on-dark:hover { background: var(--hero-fill-2); }
 .sav-view > .card { min-width: 0; }
 
-.sav-fam-card .card-sub { margin: 2px 0 10px; }
-.sav-fam-card .card-sub b { color: var(--text); font-weight: 600; }
 /* 家庭存款：家人那一行能点开，按类别列出对方的每个账户（只读）。类别头和下面账户卡片里的一样：小圆点、类名、小计 */
 .fam-people li.fam-sav { display: block; padding: 0; }
 .fam-sav-row {

@@ -268,7 +268,10 @@ LAICAI_USERS = "Aaron, friend"
     let rows = await famSav(A);
     assert.match(rows[0], /^A aaron（我） .*¥88,888$/);
     assert.match(rows[1], /^F friend 对方还没记存款 —$/);
-    assert.match(await A.locator("#savFamSub").innerText(), /2 人存款合计 ¥88,888/);
+    // 和收入页的家庭合计一样：几个人的合计是大数字；下面一行一起存下多少（还没有两个月的记录，先不写）
+    const famHead = (p) => p.evaluate(() => ["savFamLabel", "savFamTotal", "savFamSub"].map((id) => document.getElementById(id).innerText.replace(/\s+/g, " ").trim()));
+    assert.deepEqual(await famHead(A), ["2 人存款合计", "¥88,888", ""]);
+    assert.equal(await A.locator("#savFamCard").evaluate((c) => c.classList.contains("family-card")), true, "和收入页的家庭合计同一种卡片");
     await reload(C); await C.click(".tabs-top [data-view=savings]");
     assert.equal(await C.locator("#savEmpty").isVisible(), true, "朋友自己还没记存款");
     rows = await famSav(C);
@@ -299,7 +302,7 @@ LAICAI_USERS = "Aaron, friend"
     await A.click("#savBigClose");
     // 目标：自己的（还没设）下面接着朋友的
     assert.match((await A.locator("#savGoal").innerText()).replace(/\s+/g, " "), /还没设目标.*friend 的目标 ¥50,000 · 2027 年 12 月前 2% 还差 ¥49,000/);
-    assert.match(await A.locator("#savFamSub").innerText(), /2 人存款合计 ¥89,888/);
+    assert.deepEqual((await famHead(A)).slice(0, 2), ["2 人存款合计", "¥89,888"]);
     // 每月变化：A 补记一笔 10 月的余额，凑够两个月；走势上多一条家庭合计的虚线，上面写家庭合计和比上次存下多少
     await A.locator(".sav-acc", { hasText: "银行卡" }).locator(".sav-acc-row").click(); await A.waitForTimeout(700);
     await A.fill(".sav-acc.open [data-acc-date]", "2026-10-15"); await A.fill(".sav-acc.open [data-acc-amt]", "80000");
@@ -307,6 +310,7 @@ LAICAI_USERS = "Aaron, friend"
     assert.equal(await A.locator("#savChart .sav-fam-line").count(), 1, "家庭合计的虚线");
     assert.match(await A.locator("#savChartFam").innerText(), /实线是你的，虚线是加上 friend 的家庭合计/);
     assert.match((await A.locator("#savChange").innerText()).replace(/\s+/g, " "), /存下 \+¥8,888 .*合计 ¥88,888 家庭合计 ¥89,888 比上次 \+¥8,888/);
+    assert.deepEqual(await famHead(A), ["2 人存款合计", "¥89,888", "本月存下合计 +¥8,888"], "家庭存款下面写这个月一起存下多少");
     // 服务器上的共享记录里看不到余额
     for (const row of sql("SELECT data FROM laicai_share")) assert.ok(!/88888|"amount"/.test(Buffer.from(row.data, "base64").toString("utf8")), "共享记录里有明文");
     // A 的另一台设备 B 也看得到

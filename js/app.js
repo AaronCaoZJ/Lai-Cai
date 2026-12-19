@@ -2607,7 +2607,16 @@
     const rows = [row(session.user, true, S, "还没记存款")].concat(family.map((f) =>
       f.error ? { user: f.user, net: null, meta: [f.error] } : row(f.user, false, f.savings, f.savings ? "对方还没记存款" : "对方的页面还是旧版本，等对方打开一次就好")));
     const total = rows.reduce((t, r) => t + (r.net ? r.net.net : 0), 0);
-    setHTML($("savFamSub"), `${rows.length > 1 ? `${rows.length} 人` : "家庭"}存款合计 <b class="money">${money(total, B)}</b>`);
+    // 和收入页的「家庭合计」一样：左边几个人的合计（大数字），下面一行这个月、今年一起存下多少；右边每个人
+    setText($("savFamLabel"), `${rows.length > 1 ? `${rows.length} 人` : "家庭"}存款合计`);
+    setText($("savFamTotal"), money(total, B));
+    const d = now(), y = d.getFullYear(), m = d.getMonth() + 1, k1 = ymKey(y, m);
+    const saved = (a) => {   // 从月份 a 到这个月，自己和家人一共存下多少：只算两次都有记录的账户（和「每月变化」一样）
+      const xs = [savHas(S) ? savChange(a, k1) : null].concat(famSavs().map((f) => famChange(f.S, a, k1, B))).filter((x) => x != null);
+      return xs.length ? xs.reduce((t, x) => t + x, 0) : null;
+    };
+    const mo = saved(m > 1 ? ymKey(y, m - 1) : ymKey(y - 1, 12)), yr = saved(ymKey(y - 1, 12));
+    setHTML($("savFamSub"), parts([mo != null ? `本月存下合计 <b class="money">${signCur(mo, B)}</b>` : "", yr != null ? `今年存下合计 <b class="money">${signCur(yr, B)}</b>` : ""].filter(Boolean).join(" · ")));
     for (const u of savFamOpen) if (!rows.some((r) => !r.me && r.T && r.user === u)) savFamOpen.delete(u);
     setHTML($("savFamPeople"), rows.map((r) => {
       const inner = `<span class="fam-avatar" aria-hidden="true">${esc((r.user || "?").slice(0, 1).toUpperCase())}</span>` +
