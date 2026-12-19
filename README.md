@@ -4,8 +4,6 @@
 
 在线地址：**[caozhijun.top/Lai-Cai](https://caozhijun.top/Lai-Cai/)**
 
-[![测试](https://github.com/AaronCaoZJ/Lai-Cai/actions/workflows/test.yml/badge.svg)](https://github.com/AaronCaoZJ/Lai-Cai/actions/workflows/test.yml)
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/income-dark.webp">
   <img src="docs/income-light.webp" alt="收入页">
@@ -61,7 +59,7 @@
 
 - 原生 HTML、CSS、JavaScript，没有框架和打包；GitHub Pages 托管，主站的 Cloudflare Worker 把 caozhijun.top/Lai-Cai/ 转到这里。
 - 计税引擎 `js/salary.js` 是从 `salary_calculator.py` 逐个函数移植的，靠对拍测试保持两边结果一致。
-- 字号、颜色、排版、动效的规范见 [docs/design.md](docs/design.md)，浏览器测试会检查字号和字重。
+- 字号、颜色、排版、动效的规范见 [docs/design.md](docs/design.md)。
 
 ```
 index.html            页面
@@ -76,38 +74,6 @@ salary_calculator.py  同一套算法的命令行 / Gradio 计算器（-h 看用
 lai_cai.py            启动器：独立窗口，--widget 是置顶小组件（需要 pywebview）
 tests/                对拍、浏览器测试、市场真实接口检查、登录同步测试
 ```
-
-## 本地运行和测试
-
-直接打开 `index.html` 就能用（本地打开没有登录同步和离线缓存），或者：
-
-```bash
-python lai_cai.py
-```
-
-测试需要 Node、Python 和 Playwright 的 Chromium：
-
-```bash
-npm install
-```
-
-```bash
-npx playwright install chromium
-```
-
-```bash
-npm test
-```
-
-| 测试 | 内容 |
-| --- | --- |
-| `npm test` | 对拍（`tests/parity.py`，几百组随机输入同时跑 Python 和 JS）+ 浏览器测试（`tests/ui/run.js`，时间、汇率、行情都用固定数据）；推到 GitHub 时自动跑。只跑一项：`node tests/ui/run.js 节假日` |
-| `npm run test:market-live` | 用真实接口检查市场页的取数（要联网） |
-| `LAICAI_WORKER_DIR=../AaronCaoZJ.github.io/worker npm run test:sync` | 登录同步和家庭共享，本地起 Worker 和 D1 |
-
-## 发布
-
-推到 `main` 一两分钟后上线。改了 `css/`、`js/` 后要把 `index.html` 里所有 `?v=` 一起改掉，浏览器缓存和离线缓存才会更新。
 
 ## 致谢
 
