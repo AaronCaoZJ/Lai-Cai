@@ -2191,15 +2191,22 @@
     };
     let M = fit(H0);
     const own = Math.ceil(Math.max(H0, M.ext));   // 这一张图自己要多高
-    if (view.measure) return own;
-    // 卡片里的图：「分类」「货币」两种分法一样高（取高的那个），来回切换卡片不跳
+    // 放到高度 h 里：多出来的高度让色块按比例放大铺满；放大了反而放不下就按原来的排
+    const fitTo = (h) => { if (h > own) { M = fit(h); if (M.ext > h) M = fit(H0); } };
+    // 量别的分法用（见下面）：measure "h" 要多高，measure "k" 放到 view.H 里时的比例
+    if (view.measure === "h") return own;
+    if (view.measure === "k") { fitTo(view.H); return k; }
+    // 卡片里的图：「分类」「货币」两种分法一样高（取高的那个），来回切换卡片不跳；
+    // 比例也一样（取小的那个）：总金额一样，总资产、净资产、负债的块就一样粗
+    const sibs = box.id === "savFlow" ? savFlowSibs.filter((x) => x !== f) : [];
     let H = own;
-    if (box.id === "savFlow") for (const x of savFlowSibs) if (x !== f) H = Math.max(H, drawSavFlow(box, x, { measure: true }) || 0);
-    let oy = 0;
-    if (H > own) {
-      M = fit(H);                                   // 多出来的高度：色块按比例放大铺满
-      if (M.ext > H) { M = fit(H0); oy = (H - own) / 2; }   // 放大了反而放不下：按原来的排，上下居中
-    }
+    for (const x of sibs) H = Math.max(H, drawSavFlow(box, x, { measure: "h" }) || 0);
+    fitTo(H);
+    let kk = k;
+    for (const x of sibs) { const kx = drawSavFlow(box, x, { measure: "k", H }); if (kx > 0) kk = Math.min(kk, kx); }
+    if (kk < k) { k = kk; M = measure(); }
+    if (M.ext > H) H = Math.ceil(M.ext);
+    const oy = (H - M.ext) / 2;   // 比例收小了、图没占满：上下居中
     const { R, Lf, G, span } = M, y0 = top + oy;
     R.out.forEach((x) => { x.y += y0 + (span - R.h) / 2; });
     Lf.out.forEach((x) => { x.y += y0 + (span - Lf.h) / 2; });
