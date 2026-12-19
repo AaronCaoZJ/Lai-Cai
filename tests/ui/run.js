@@ -1284,6 +1284,27 @@ test("存款：以前按月记的余额换成日期——上次更新那个月�
   noErrors(p); await close(p);
 });
 
+test("存款：资产组成在「分类」「货币」之间来回切，卡片和图都不变高矮（「展开看每个账户」只在分类下显示，位置一直留着）", async () => {
+  const savings = { base: "CNY", kv: 3, updated: "2026-12-10T10:00:00", accounts: [
+    { id: "a", name: "招商", kind: "current", cur: "CNY", amount: 5000, history: { "2026-12-10": 5000 } },
+    { id: "b", name: "DBS", kind: "current", cur: "SGD", amount: 300, history: { "2026-12-10": 300 } },
+    { id: "c", name: "基金", kind: "fund", cur: "CNY", amount: 200, history: { "2026-12-10": 200 } },
+    { id: "d", name: "借给朋友", kind: "lent", cur: "CNY", amount: 80, history: { "2026-12-10": 80 } },
+    { id: "e", name: "定期", kind: "fixed", cur: "CNY", amount: 60, history: { "2026-12-10": 60 } },
+  ] };
+  for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    const p = await open({ now: "2026-12-19T15:00:00", savings, hash: "#savings", vp });
+    const size = () => p.evaluate(() => ["savMixCard", "savFlow", "savMonthCard"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().height)));
+    const first = await size();
+    for (const d of ["cur", "group", "cur", "group"]) {
+      await p.click(`#savDim [data-dim=${d}]`);
+      assert.deepEqual(await size(), first, `${vp.width} 切到${d === "cur" ? "货币" : "分类"}后高矮变了`);
+      assert.equal(await p.locator("#savBigBtn").isVisible(), d === "group", `${vp.width} 展开按钮只在分类下看得见`);
+    }
+    await close(p);
+  }
+});
+
 test("存款：资产组成的大图事无巨细——在「分类」下点「展开」弹出，账户再多也每个一条、不合并；长名字写全；每个账户和名字对得上（细的拉引线）；悬停看完整内容；手机上自动横过来", async () => {
   const names = ["招商银行一卡通储蓄账户（工资卡）", "工商银行", "建设银行", "支付宝余额宝", "微信零钱", "DBS", "富途证券美股账户", "天天基金", "公积金以外的住房备用金", "零钱通", "积存金"];
   const amt = (i, name) => (name === "DBS" ? 2000 : i === 9 ? 120 : i === 10 ? 300 : 20000 - i * 1500);

@@ -1801,7 +1801,7 @@
   let savDim = (() => { try { return localStorage.getItem("laicai.savDim") || "group"; } catch (e) { return "group"; } })();
   let savMv = (() => { try { return localStorage.getItem("laicai.savMv") === "list" ? "list" : "chart"; } catch (e) { return "chart"; } })();
   let savSel = null;   // 「每月变化」里选中的月份；null = 最近一次记录
-  let savFlowData = null;
+  let savFlowData = null, savFlowSibs = [];   // savFlowSibs：卡片上能切的几种分法的数据（量高度用）
 
   function renderSavings() {
     const S = store.savings, B = S.base, other = B === "CNY" ? "SGD" : "CNY", cm = monthOf(now()), total = savTotal(), series = savSeries();
@@ -2044,7 +2044,8 @@
     const dim = dims.some((d) => d[0] === savDim) ? savDim : "group";
     setHTML($("savDim"), dims.map(([k, n]) => `<button type="button" role="radio" data-dim="${k}" aria-checked="${k === dim}">${n}</button>`).join(""));
     savFlowData = dim === "group" ? g : savMixData(dim, br, B);
-    $("savBigBtn").hidden = dim !== "group";
+    savFlowSibs = dims.map(([k]) => (k === dim ? savFlowData : k === "group" ? g : savMixData(k, br, B)));   // 两种分法都量一下，图取高的那个
+    $("savBigBtn").style.visibility = dim === "group" ? "" : "hidden";   // 「货币」下没有这个按钮，但位置留着，切换时卡片不跳
     setText($("savFlowFam"), famNote(savFlowData.br));
     $("savFlowFam").hidden = !savFlowData.br.fam;
     drawSavFlow();
@@ -2153,8 +2154,8 @@
     if (br.debt > 0) left.push({ name: "负债", v: Math.min(br.debt, A), color: "var(--sav-debt)",
       detail: { title: "负债", rows: [row("合计", money(br.debt, B)), row("负债率", pctOf(br.debt, A))].concat(debts.map((x, i) => row(`${x.who ? x.who + " · " : ""}${x.a.name}`, money(x.b, B), i === 0))) } });
     const mid = { title: per ? "总资产（含家人）" : "总资产", rows: [row("合计", money(A, B))].concat(per ? people.map((p, i) => row(p.who, money(p.assets, B), i === 0)) : []) };
-    const n = Math.max(nodes.length, left.length, groups ? groups.length : 0), k0 = (H0 - top - bot - gap * (n - 1)) / A;
-    let k = k0;
+    const n = Math.max(nodes.length, left.length, groups ? groups.length : 0);
+    let k = 0;
     // 从上往下排色块。lh 给了每条字的高度时：每条字的第一行对准自己色块的中间，色块之间按字要的高度拉开
     // （细的、挨得近的往下让，不让字去挪位置），所以每个名字都正对着自己那一条
     const lay = (list, lh) => {
@@ -2173,26 +2174,37 @@
       const lr = R.out[R.out.length - 1];
       return { R, Lf, G, span, ext: Math.max(top + span + bot, top + (span - R.h) / 2 + lr.y + lr.h / 2 - 7 + blocks[blocks.length - 1].h + 2) };
     };
-    let M = measure();
-    if (M.ext > H0) {
-      // 字要的地方比色块多、图比盒子高：先把色块按比例收一些（最多收到一半）争取一屏放下；还放不下才长高（大图里滚着看）
+    // 按高度 h0 定比例排一遍（k 跟着定下来）。字要的地方比色块多、图比 h0 高：先把色块按比例收一些（最多收到一半）
+    // 争取放下；还放不下才长高（大图里滚着看）
+    const fit = (h0) => {
+      const k0 = (h0 - top - bot - gap * (n - 1)) / A;
+      k = k0;
+      const M = measure();
+      if (M.ext <= h0) return M;
       let lo = k0 * 0.5, hi = k0;
       k = lo;
       const low = measure();
-      if (low.ext > H0) M = low;
-      else {
-        for (let it = 0; it < 18; it++) { k = (lo + hi) / 2; if (measure().ext <= H0) lo = k; else hi = k; }
-        k = lo;
-        M = measure();
-      }
+      if (low.ext > h0) return low;
+      for (let it = 0; it < 18; it++) { k = (lo + hi) / 2; if (measure().ext <= h0) lo = k; else hi = k; }
+      k = lo;
+      return measure();
+    };
+    let M = fit(H0);
+    const own = Math.ceil(Math.max(H0, M.ext));   // 这一张图自己要多高
+    if (view.measure) return own;
+    // 卡片里的图：「分类」「货币」两种分法一样高（取高的那个），来回切换卡片不跳
+    let H = own;
+    if (box.id === "savFlow") for (const x of savFlowSibs) if (x !== f) H = Math.max(H, drawSavFlow(box, x, { measure: true }) || 0);
+    let oy = 0;
+    if (H > own) {
+      M = fit(H);                                   // 多出来的高度：色块按比例放大铺满
+      if (M.ext > H) { M = fit(H0); oy = (H - own) / 2; }   // 放大了反而放不下：按原来的排，上下居中
     }
-    const { R, Lf, G, span } = M;
-    R.out.forEach((x) => { x.y += top + (span - R.h) / 2; });
-    Lf.out.forEach((x) => { x.y += top + (span - Lf.h) / 2; });
-    G.out.forEach((x) => { x.y += top + (span - G.h) / 2; });
-    const mH = A * k, mY = top + (span - mH) / 2;
-    // 图的高度：色块排下来多高、最下面那条字到哪儿，取大的
-    const lastR = R.out[R.out.length - 1], H = Math.ceil(Math.max(H0, top + span + bot, lastR.y + lastR.h / 2 - 7 + blocks[blocks.length - 1].h + 2));
+    const { R, Lf, G, span } = M, y0 = top + oy;
+    R.out.forEach((x) => { x.y += y0 + (span - R.h) / 2; });
+    Lf.out.forEach((x) => { x.y += y0 + (span - Lf.h) / 2; });
+    G.out.forEach((x) => { x.y += y0 + (span - G.h) / 2; });
+    const mH = A * k, mY = y0 + (span - mH) / 2;
     box.style.minHeight = H > H0 ? H + "px" : "";   // 账户多、名字长的时候图跟着长高，字不挤
     const band = (x0, a0, b0, x1, a1, b1) => { const c = (x0 + x1) / 2; return `M${x0},${a0.toFixed(1)}C${c},${a0.toFixed(1)} ${c},${a1.toFixed(1)} ${x1},${a1.toFixed(1)}L${x1},${b1.toFixed(1)}C${c},${b1.toFixed(1)} ${c},${b0.toFixed(1)} ${x0},${b0.toFixed(1)}Z`; };
     // 家人的那一截：同色斜条纹（每种颜色一个条纹图案）。连线是条纹，右边的色块是条纹加一圈同色细边
