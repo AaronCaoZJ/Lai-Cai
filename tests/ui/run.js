@@ -1144,6 +1144,20 @@ test("存款：旧的分类读进来时挪一次（股票和基金、理财按�
 });
 
 // ─── 排版规则：字号只用 :root 里的几档；短文字一行写完 ─────────────────────────
+test("排版：收入、市场、存款三个页面切换时顶栏一样高，时间不跳（收入页多一个档案按钮也一样）", async () => {
+  for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const p = await open({ now: "2026-12-19T15:00:00", vp, profiles: [{ id: "a", name: "Mikomiko" }] });
+    await p.evaluate(() => document.getElementById("profileBtn").classList.add("synced"));
+    const seen = new Set();
+    for (const v of ["income", "market", "savings"]) {
+      await p.click(`${vp.width > 720 ? ".tabs-top" : ".tabs-bottom"} [data-view=${v}]`);
+      seen.add(await p.evaluate(() => `${document.querySelector(".topbar").getBoundingClientRect().height.toFixed(2)} ${document.getElementById("clock").getBoundingClientRect().top.toFixed(2)}`));
+    }
+    assert.equal(seen.size, 1, `${vp.width}：${[...seen].join(" / ")}`);
+    await close(p);
+  }
+});
+
 test("排版：样式表里没有写死的字号，都用 --fs-* 这几档", async () => {
   const css = fs.readFileSync(path.join(ROOT, "css/style.css"), "utf8");
   const root = css.slice(0, css.indexOf("}", css.indexOf(":root")));
