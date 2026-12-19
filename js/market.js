@@ -125,14 +125,15 @@
     if (last !== null && pts.length) {
       if (qDate && qDate > pts[pts.length - 1][0]) pts.push([qDate, last]); else pts[pts.length - 1] = [pts[pts.length - 1][0], last];
     }
-    if (pts.length > 130) {
-      const step = Math.ceil(pts.length / 130), keep = new Set([0, pts.length - 1]);
-      let hi = 0, lo = 0;
-      pts.forEach((p, i) => { if (p[1] > pts[hi][1]) hi = i; if (p[1] < pts[lo][1]) lo = i; });
-      keep.add(hi); keep.add(lo);
-      pts = pts.filter((p, i) => i % step === 0 || keep.has(i));
-    }
-    return pts;
+    return thin(pts, 130);
+  }
+  function thin(pts, max) {
+    if (pts.length <= max) return pts;
+    const step = Math.ceil(pts.length / max), keep = new Set([0, pts.length - 1]);
+    let hi = 0, lo = 0;
+    pts.forEach((p, i) => { if (p[1] > pts[hi][1]) hi = i; if (p[1] < pts[lo][1]) lo = i; });
+    keep.add(hi); keep.add(lo);
+    return pts.filter((p, i) => i % step === 0 || keep.has(i));
   }
   // 日线 → 今年涨跌（相对去年最后一个交易日）、52 周高低
   function stats(rows, last) {
@@ -168,7 +169,7 @@
         const oil = qq.hf_OIL || [];
         return {
           idx,
-          fx: { last: fxLast, chg: num(fx[13]), date: fx[21] || (fxRows ? fxRows[fxRows.length - 1][0] : ""), ...(fxRows ? stats(fxRows, fxLast) : {}) },
+          fx: { last: fxLast, chg: num(fx[13]), date: fx[21] || (fxRows ? fxRows[fxRows.length - 1][0] : ""), rows: fxRows, ...(fxRows ? stats(fxRows, fxLast) : {}) },
           oil: { last: num(oil[0]), chg: num(oil[1]), hi: num(oil[4]), lo: num(oil[5]), prev: num(oil[7]), date: oil[12] || "", time: oil[6] || "" },
           stale: !q || !!q.stale, loading: ks.some((k) => k === undefined),
         };
@@ -253,7 +254,9 @@
     v.append(h("b", null, o.value));
     if (o.unit) v.append(h("small", null, o.unit));
     const slot = h("div", "mk-gslot");
-    if (o.gauge && o.gauge.pct !== null && o.gauge.pct !== undefined) slot.append(gauge(o.gauge));
+    const hc = o.hist && o.hist.series && o.hist.series.length > 2 ? histChart(o) : null;
+    if (hc) slot.append(hc);
+    else if (o.gauge && o.gauge.pct !== null && o.gauge.pct !== undefined) slot.append(gauge(o.gauge));
     const now = h("p", "mk-now");
     if (o.now) now.append(h("b", null, "现在："), o.now);
     let how = h("div", "mk-how");
@@ -266,6 +269,29 @@
     c.append(head, h("p", "mk-plain", o.plain || ""), v, h("div", "mk-date", [o.date, o.note].filter(Boolean).join(" · ")),
       slot, now, how, h("div", "mk-src", o.src ? "来源：" + o.src : ""));
     return c;
+  }
+  // o.hist：{ series: 新→旧的 [日期, 数], fmt, unit, monthly, years（默认 10）, ref, label（下面中间那句，默认用 gauge 的） }
+  function histChart(o) {
+    const H = o.hist, s = H.series, from = yearsAgo(s[0][0], H.years || 10);
+    const pts = thin(s.filter((r) => r[0] >= from && r[1] !== null).map((r) => [r[0], r[1]]).reverse(), 240);
+    if (pts.length < 3) return null;
+    const vals = pts.map((p) => p[1]), fv = (v) => H.fmt(v) + (H.unit || ""), g = H.label ? null : o.gauge;
+    const span = (Date.parse(pts[pts.length - 1][0]) - Date.parse(pts[0][0])) / (365.25 * 86400e3);
+    const midTxt = H.label || (g && g.pct != null ? g.label || `近 10 年 ${Math.round(g.pct)}% 的时间比现在低` : span >= 9.5 ? "近 10 年" : `${pts[0][0].slice(0, 4)} 年以来`);
+    const lab = h("div", "mk-glab"), l = h("span", null, g && g.loTxt ? g.loTxt : `最低 ${fv(Math.min(...vals))}`),
+      m = h("span", "mk-gpct", midTxt), r = h("span", null, g && g.hiTxt ? g.hiTxt : `最高 ${fv(Math.max(...vals))}`);
+    lab.append(l, m, r);
+    const w = h("div", "mk-gauge mk-hist");
+    w.append(trendChart(pts, {
+      cls: "trend", ref: H.ref,
+      aria: `${o.title}${span >= 9.5 ? "近 10 年" : `${pts[0][0].slice(0, 4)} 年以来`}的走势：最低 ${fv(Math.min(...vals))}，最高 ${fv(Math.max(...vals))}，现在 ${fv(vals[vals.length - 1])}`,
+      onPick: (p) => {
+        l.hidden = r.hidden = !!p; lab.classList.toggle("on", !!p);
+        // 月度数据写「2019 年 12 月」；每天的数据今年的写「12 月 10 日」，往年的带上年份
+        m.textContent = p ? `${H.monthly ? ym(p[0]) : (p[0].slice(0, 4) === pts[pts.length - 1][0].slice(0, 4) ? "" : p[0].slice(0, 4) + " 年 ") + md(p[0])} · ${fv(p[1])}` : midTxt;
+      },
+    }), lab);
+    return w;
   }
   function gauge(g) {
     const w = h("div", "mk-gauge");
@@ -331,18 +357,25 @@
   document.addEventListener("pointerdown", (e) => { if (sparkPinned && !sparkPinned.box.contains(e.target)) sparkPinned.off(); }, true);
   addEventListener("scroll", () => { if (sparkPinned) sparkPinned.off(); }, { passive: true });
   function sparkline(x, onPick) {
-    const pts = x.spark, n = pts.length, vals = pts.map((p) => p[1]);
+    const pts = x.spark, vals = pts.map((p) => p[1]);
+    return trendChart(pts, { onPick,
+      aria: `${x.name}近一年走势：${md(pts[0][0])} ${f(pts[0][1])}，现在 ${f(pts[pts.length - 1][1])}；最高 ${f(Math.max(...vals))}，最低 ${f(Math.min(...vals))}` });
+  }
+  // pts：旧→新的 [日期, 数]；o.ref：画一条虚线的参考值（只在走势的高低之间时画）；o.cls：加在外框上的类名
+  function trendChart(pts, o) {
+    const n = pts.length, vals = pts.map((p) => p[1]), onPick = o.onPick;
     const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo) * 0.08 || 1;
     const X = (i) => (i / (n - 1)) * 100, Y = (v) => 30 - ((v - lo + pad) / (hi - lo + 2 * pad)) * 28;
     const line = pts.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(2)},${Y(p[1]).toFixed(2)}`).join("");
-    const box = h("div", "mk-spark");
+    const box = h("div", "mk-spark" + (o.cls ? " " + o.cls : ""));
+    const ref = o.ref != null && o.ref > lo && o.ref < hi ? `<i class="mk-spark-ref" style="top:${((Y(o.ref) / 32) * 100).toFixed(2)}%"></i>` : "";
     box.innerHTML = `<svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">` +
-      `<path class="mk-spark-area" d="${line}L100,32L0,32Z"/><path class="mk-spark-line" d="${line}" vector-effect="non-scaling-stroke"/></svg>` +
+      `<path class="mk-spark-area" d="${line}L100,32L0,32Z"/><path class="mk-spark-line" d="${line}" vector-effect="non-scaling-stroke"/></svg>` + ref +
       `<i class="mk-spark-guide" hidden></i><i class="mk-spark-dot end"></i><i class="mk-spark-dot pick" hidden></i>`;
     box.setAttribute("role", "img");
-    box.setAttribute("aria-label", `${x.name}近一年走势：${md(pts[0][0])} ${f(pts[0][1])}，现在 ${f(pts[n - 1][1])}；最高 ${f(hi)}，最低 ${f(lo)}`);
+    box.setAttribute("aria-label", o.aria);
     const at = (el, i) => { el.style.left = X(i) + "%"; el.style.top = (Y(pts[i][1]) / 32) * 100 + "%"; };
-    const [guide, end, pick] = box.querySelectorAll("i");
+    const [guide, end, pick] = box.querySelectorAll("i.mk-spark-guide, i.mk-spark-dot");
     at(end, n - 1);
     const show = (e) => {
       const r = box.getBoundingClientRect(), i = Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (n - 1));
@@ -375,7 +408,7 @@
       cards.push(card({
         title: "中国 10 年国债利率",
         plain: "借钱给国家 10 年，每年拿多少利息。它是全社会「最安全的回报」，存款、贷款利率都跟着它走。",
-        value: f(v, 2), unit: "%", date: md(d), gauge: g, level: band(g.pct), word: g.pct < 20 ? "很低" : g.pct > 80 ? "偏高" : "中等",
+        value: f(v, 2), unit: "%", date: md(d), gauge: g, hist: { series: B.cn, fmt: (x) => f(x, 2), unit: "%" }, level: band(g.pct), word: g.pct < 20 ? "很低" : g.pct > 80 ? "偏高" : "中等",
         now: `${histWord(g.pct)}。${g.pct < 20 ? "钱很便宜：存款和债券的利息低，资金更愿意找股票这类回报更高的地方；但利率这么低，往往也说明经济偏弱。" : g.pct > 80 ? "钱比较贵：存款和债券更有吸引力，股票的估值容易被压。" : ""}`,
         high: "钱贵。存款、债券更有吸引力，企业借钱成本高，股票的估值容易被压。",
         low: "钱便宜。存款利息低，资金更愿意去找回报更高的地方；但常常也说明经济偏弱、大家不愿借钱。",
@@ -389,7 +422,7 @@
         title: "贷款市场报价利率（1 年期 LPR）",
         plain: "银行给最好的客户贷款的利率，企业贷款、消费贷都参照它（房贷看 5 年期）。每月 20 日公布。",
         value: f(v, 2), unit: "%", date: `${md(d)}公布 · 5 年期 ${f(C.lpr5[0] ? C.lpr5[0][1] : null, 2)}%`,
-        gauge: seriesGauge(C.lpr, v, (x) => f(x, 2), "%"),
+        gauge: seriesGauge(C.lpr, v, (x) => f(x, 2), "%"), hist: { series: C.lpr, fmt: (x) => f(x, 2), unit: "%", monthly: true },
         level: "mid", word: ch && ch.to < ch.from ? "上次是下调" : ch ? "上次是上调" : "",
         now: ch ? `自 ${ym(ch.date)}${ch.to < ch.from ? "下调" : "上调"}到 ${f(ch.to, 2)}% 以来没有变过。${ch.to < ch.from ? "降息让贷款更便宜，是在鼓励借钱消费和投资。" : ""}` : "近几年没有变化。",
         high: "贷款贵，企业和个人借钱的意愿会下降。",
@@ -405,7 +438,7 @@
       cards.push(card({
         title: "活钱增长（M1 同比）",
         plain: "企业和个人手里「随时能花的钱」（现金加活期存款）比去年多了多少。",
-        value: f(v, 1), unit: "%", date: `${ym(d)} · 所有存款加现金（M2）${f(m2, 1)}%`, gauge: g, level: band(g.pct), word: gap !== null && gap < 0 ? "活钱偏少" : "活钱较多",
+        value: f(v, 1), unit: "%", date: `${ym(d)} · 所有存款加现金（M2）${f(m2, 1)}%`, gauge: g, hist: { series: C.m1, fmt: (x) => f(x, 1), unit: "%", monthly: true, ref: 0 }, level: band(g.pct), word: gap !== null && gap < 0 ? "活钱偏少" : "活钱较多",
         now: gap === null ? histWord(g.pct) : `活钱增长比总的钱（M2）${gap < 0 ? "慢" : "快"} ${f(Math.abs(gap), 1)} 个百分点：${gap < 0 ? "钱更多地趴在定期存款里，企业和个人不太愿意花、不太愿意投资。" : "钱在从定期变成活期，说明企业和个人更愿意花钱、投资，经济在变热；这常被当作股市的领先信号。"}`,
         high: "钱在流动：企业愿意花钱扩张，居民愿意消费和投资，经济在变热。",
         low: "钱趴着不动：大家更愿意存定期，经济活力不足。",
@@ -418,7 +451,7 @@
       cards.push(card({
         title: "美国 10 年国债利率",
         plain: "全世界资产定价的「锚」。它高了，全球股票（尤其是科技成长股、港股）的估值都会承压，美元也往往更强。",
-        value: f(v, 2), unit: "%", date: md(d) + "（美国时间）", gauge: g, level: band(g.pct), word: g.pct < 20 ? "很低" : g.pct > 80 ? "偏高" : "中等",
+        value: f(v, 2), unit: "%", date: md(d) + "（美国时间）", gauge: g, hist: { series: B.us, fmt: (x) => f(x, 2), unit: "%" }, level: band(g.pct), word: g.pct < 20 ? "很低" : g.pct > 80 ? "偏高" : "中等",
         now: `${histWord(g.pct)}。${g.pct > 80 ? "钱在全球都比较贵，对高估值的成长股和港股不利。" : g.pct < 20 ? "全球的钱很便宜，对成长股有利。" : ""}`,
         high: "钱在全球都贵：美股估值、港股和新兴市场承压，美元偏强。",
         low: "全球的钱便宜：成长股和新兴市场通常更受益。",
@@ -431,7 +464,7 @@
       cards.push(card({
         title: "美联储利率（上限）",
         plain: "美国的基准利率。美联储加息是给经济「踩刹车」（压通胀），降息是「踩油门」（救经济）。",
-        value: f(v, 2), unit: "%", date: ym(d), gauge: seriesGauge(U.fed, v, (x) => f(x, 2), "%"),
+        value: f(v, 2), unit: "%", date: ym(d), gauge: seriesGauge(U.fed, v, (x) => f(x, 2), "%"), hist: { series: U.fed, fmt: (x) => f(x, 2), unit: "%", monthly: true },
         level: ch && ch.to > ch.from ? "high" : ch && ch.to < ch.from ? "low" : "mid",
         word: ch && ch.to > ch.from ? "在收紧" : ch && ch.to < ch.from ? "在放松" : "",
         now: ch ? `${ym(ch.date)}${ch.to > ch.from ? "加息" : "降息"}到 ${f(ch.to, 2)}%（之前 ${f(ch.from, 2)}%）。${ch.to > ch.from ? "加息让全球的钱变贵，美元走强，对股市估值不利。" : "降息让钱变便宜，通常对股市有利，但如果是因为经济变差而降息，就要另当别论。"}` : "",
@@ -453,6 +486,7 @@
         plain: "工厂采购经理给生意打的分。以 50 为界：高于 50 说明在扩张，低于 50 在收缩。每月最后一天公布，是最早出来的经济数据。",
         value: f(v, 1), date: ym(d),
         gauge: { pct: Math.max(0, Math.min(100, (v - 45) * 10)), loTxt: "45 收缩", hiTxt: "55 扩张", label: "以 50 为界" },
+        hist: { series: C.pmi, fmt: (x) => f(x, 1), monthly: true, ref: 50, label: "虚线是 50：上面扩张，下面收缩" },
         level: v < 50 ? "low" : "high", word: v >= 51 ? "扩张" : v >= 50 ? "小幅扩张" : v >= 49 ? "小幅收缩" : "收缩",
         now: `${v >= 50 ? "高于" : "低于"} 50，已经连续 ${n} 个月${v >= 50 ? "扩张" : "收缩"}。${v < 50 ? "工厂订单偏少，经济偏冷。" : "工厂在扩张，经济在变好。"}`,
         high: "工厂订单多、在招人扩产，经济在变热。",
@@ -466,7 +500,7 @@
       cn.push(card({
         title: "居民物价（CPI 同比）",
         plain: "老百姓买东西的价格比去年同月涨了多少。大约 2% 最健康。",
-        value: f(v, 1), unit: "%", date: ym(d), gauge: g,
+        value: f(v, 1), unit: "%", date: ym(d), gauge: g, hist: { series: C.cpi, fmt: (x) => f(x, 1), unit: "%", monthly: true, ref: 0 },
         level: v < 1 ? "low" : v > 3 ? "high" : "mid", word: v < 1 ? "偏低" : v > 3 ? "偏高" : "温和",
         now: v < 1 ? "物价几乎不涨：说明大家花钱不积极，商家只能降价促销，需求偏弱。" : v > 3 ? "物价涨得偏快，生活成本上升，央行会倾向于收紧。" : "物价温和上涨，比较健康。",
         high: "物价涨太快，钱不值钱，央行会加息或收紧来降温。",
@@ -481,7 +515,7 @@
       cn.push(card({
         title: "工厂出厂价（PPI 同比）",
         plain: "工厂卖出去的东西比去年同月涨了多少。看企业能不能卖上价、利润好不好。",
-        value: f(v, 1), unit: "%", date: ym(d), gauge: g,
+        value: f(v, 1), unit: "%", date: ym(d), gauge: g, hist: { series: C.ppi, fmt: (x) => f(x, 1), unit: "%", monthly: true, ref: 0 },
         level: v < 0 ? "low" : v > 3 ? "high" : "mid", word: v < 0 ? "通缩" : v > 3 ? "涨得快" : "温和上涨",
         now: v < 0 ? "出厂价在下跌（通缩）：企业越卖越便宜，利润被压缩，也就是常说的「内卷」。"
           : v > 3 ? `出厂价涨得快，要看是谁推的：需求旺带动是好事；如果主要是油价、原材料推高的（成本型），上游（石油、煤炭、有色）赚钱，用原材料的中下游企业成本变高。${cpi !== null && v - cpi > 3 ? `它比居民物价（${f(cpi, 1)}%）高出 ${f(v - cpi, 1)} 个百分点，说明上游涨价还没传到老百姓那里，中下游企业的利润可能被夹在中间。` : ""}`
@@ -497,6 +531,7 @@
         title: "美国制造业 PMI（ISM）",
         plain: "和中国的 PMI 一样，以 50 为界。",
         value: f(v, 1), date: ym(d), gauge: { pct: Math.max(0, Math.min(100, (v - 45) * 10)), loTxt: "45 收缩", hiTxt: "55 扩张", label: "以 50 为界" },
+        hist: { series: U.pmi, fmt: (x) => f(x, 1), monthly: true, ref: 50, label: "虚线是 50：上面扩张，下面收缩" },
         level: v < 50 ? "low" : "high", word: v >= 50 ? "扩张" : "收缩",
         now: v >= 50 ? "美国工厂在扩张。" : "美国工厂在收缩。",
         high: "美国经济在变热。", low: "美国经济在走弱。", src: "东方财富（ISM）",
@@ -508,6 +543,7 @@
         title: "美国物价（CPI 同比）",
         plain: "美联储的目标是物价每年涨 2% 左右。离目标越远，美联储越可能继续加息。",
         value: f(v, 1), unit: "%", date: ym(d) + (U.cpi[0][2] ? `（${md(U.cpi[0][2])}公布）` : ""),
+        hist: { series: U.cpi, fmt: (x) => f(x, 1), unit: "%", monthly: true, ref: 2, label: "虚线是美联储 2% 的目标" },
         level: v > 4 ? "high" : v > 2.5 ? "high" : "mid", word: v > 4 ? "很高" : v > 2.5 ? "偏高" : "接近目标",
         now: v > 2.5 ? `比 2% 的目标高 ${f(v - 2, 1)} 个百分点，美联储还不太可能降息。` : "接近 2% 的目标，美联储有降息的空间。",
         high: "通胀高：美联储会维持高利率甚至加息，全球的钱都贵。", low: "通胀回到目标附近：美联储有空间降息。",
@@ -522,6 +558,7 @@
         title: "美国失业率",
         plain: "找工作但没找到的人占劳动力的比例。4% 左右算就业很充分。",
         value: f(v, 1), unit: "%", date: ym(d) + (nfp ? ` · 当月新增就业 ${f(nfp[1] / 10, 1)} 万人` : ""),
+        hist: { series: U.unemp, fmt: (x) => f(x, 1), unit: "%", monthly: true },
         level: v < 4 ? "high" : v > 5 ? "low" : "mid", word: v < 4 ? "就业很紧" : v > 5 ? "偏高" : "正常",
         now: `${six !== null ? `半年前是 ${f(six, 1)}%，${v > six ? "在上升，就业在变弱" : v < six ? "在下降，就业在变好" : "基本没变"}。` : ""}${nfp ? `新增就业 ${f(nfp[1] / 10, 1)} 万人${nfp[1] >= 100 ? "，算健康" : nfp[1] < 0 ? "，在减少" : "，偏少"}（每月 10 万以上通常算健康）。` : ""}`,
         high: "失业多，经济在走弱，美联储可能降息救经济。", low: "就业很紧，工资涨得快，通胀压力大，美联储不急着降息。",
@@ -542,6 +579,7 @@
         plain: "1 美元能换多少人民币。数字变小就是人民币升值。",
         value: f(x.last, 4), date: `${md(x.date)} · 今年 ${pctTxt(x.ytd, 1)}`,
         gauge: x.hi > x.lo ? { pct: ((x.last - x.lo) / (x.hi - x.lo)) * 100, loTxt: `52 周最低 ${f(x.lo, 4)}`, hiTxt: `最高 ${f(x.hi, 4)}`, label: "52 周区间里的位置" } : null,
+        hist: x.rows ? { series: x.rows.slice().reverse(), fmt: (v) => f(v, 4), years: 1 } : null,
         level: x.ytd !== null && x.ytd < 0 ? "low" : "mid", word: x.ytd !== null ? (x.ytd < 0 ? "人民币升值" : "人民币贬值") : "",
         now: cny === null ? "" : `今年以来人民币对美元${cny > 0 ? "升值" : "贬值"}约 ${f(Math.abs(cny), 1)}%。${x.ytd < 0 ? "买美股、出国更便宜，外资更愿意来；但持有的美元资产换回人民币会缩水，出口企业的利润也会被压。" : "持有的美元资产换回人民币更值钱，出口企业受益；但外资可能流出。"}`,
         high: "人民币贬值：美元资产换回来更值钱，出口企业受益。",
@@ -569,7 +607,7 @@
       out.push(card({
         title: "借钱买 A 股的规模（融资余额）",
         plain: "投资者向券商借钱买股票的总额，以及它占 A 股流通市值的比例。看市场情绪和杠杆。",
-        value: f(amt / 1e12, 2), unit: "万亿元", date: `${md(d)} · 占流通市值 ${f(ratio, 2)}%`, gauge: g, level: band(g.pct), word: g.pct < 20 ? "情绪冷" : g.pct > 80 ? "情绪热" : "中等",
+        value: f(amt / 1e12, 2), unit: "万亿元", date: `${md(d)} · 占流通市值 ${f(ratio, 2)}%`, gauge: g, hist: { series: M.rows.map((r) => [r[0], r[2]]), fmt: (x) => f(x, 2), unit: "%" }, level: band(g.pct), word: g.pct < 20 ? "情绪冷" : g.pct > 80 ? "情绪热" : "中等",
         now: `占比${histWord(g.pct)}。${g.pct > 80 ? "借钱炒股的人多，情绪热；一旦下跌，被迫卖出会放大跌幅。" : g.pct < 20 ? "借钱炒股的人少，情绪冷。" : ""}`,
         high: "情绪热、杠杆多。下跌时借钱的人被迫卖出，容易越跌越快。",
         low: "情绪冷，借钱买股票的人少。",

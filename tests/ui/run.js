@@ -1249,6 +1249,32 @@ test("市场：指数卡是近一年的走势线，移上去（手机上点一�
   noErrors(p); await close(p);
 });
 
+test("市场：指标卡带近 10 年的历史走势（汇率近一年），下面写最低、位置、最高；移上去看那个月的数；PMI 画 50 的虚线", async () => {
+  const p = await open({ hash: "#market" });
+  await marketReady(p);
+  const hist = (title) => p.locator("#marketPage .mk-card", { has: p.locator(`h3:text-is("${title}")`) }).locator(".mk-hist");
+  for (const t of ["中国 10 年国债利率", "贷款市场报价利率（1 年期 LPR）", "活钱增长（M1 同比）", "美国 10 年国债利率", "美联储利率（上限）", "制造业 PMI",
+    "居民物价（CPI 同比）", "工厂出厂价（PPI 同比）", "美国制造业 PMI（ISM）", "美国物价（CPI 同比）", "美国失业率", "美元兑人民币", "借钱买 A 股的规模（融资余额）"]) {
+    assert.equal(await hist(t).locator(".mk-spark svg").count(), 1, `${t} 没有走势线`);
+  }
+  assert.equal(await p.locator("#marketPage .mk-card", { has: p.locator('h3:text-is("布伦特原油")') }).locator(".mk-hist").count(), 0, "油价没有历史数据，还是今天的区间");
+  const bond = hist("中国 10 年国债利率");
+  assert.match(await bond.locator(".mk-glab").innerText(), /最低 1\.50%[\s\S]*近 10 年 0% 的时间比现在低[\s\S]*最高/);
+  assert.equal(await hist("制造业 PMI").locator(".mk-spark-ref").count(), 1, "PMI 有 50 的虚线");
+  assert.match(await hist("制造业 PMI").locator(".mk-glab").innerText(), /虚线是 50/);
+  await bond.scrollIntoViewIfNeeded();
+  const bb = await bond.locator(".mk-spark").boundingBox();
+  await p.mouse.move(bb.x + 3, bb.y + bb.height / 2);   // 最左边：10 年前
+  assert.match(await bond.locator(".mk-glab").innerText(), /^20\d\d 年 \d+ 月 \d+ 日 · [\d.]+%$/);
+  await hist("制造业 PMI").scrollIntoViewIfNeeded();
+  const pmi = await hist("制造业 PMI").locator(".mk-spark").boundingBox();
+  await p.mouse.move(pmi.x + pmi.width - 0.5, pmi.y + pmi.height / 2);   // 最右边：最新一个月
+  assert.match(await hist("制造业 PMI").locator(".mk-glab").innerText(), /^2026 年 11 月 · 49\.4$/);
+  await p.mouse.move(5, 5);
+  assert.match(await bond.locator(".mk-glab").innerText(), /近 10 年/);
+  noErrors(p); await close(p);
+});
+
 test("市场：断网时用上次存下的数字，并说明不是最新的", async () => {
   const p = await open({ hash: "#market" });
   await marketReady(p);

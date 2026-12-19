@@ -1124,6 +1124,10 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 @media (prefers-reduced-motion: reduce) { .mk-spark.wait { animation: none; } }
 .mk-spark-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--s-net); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
 .mk-spark-dot[hidden], .mk-spark-guide[hidden] { display: none; }
+.mk-spark.trend { height: 64px; margin: 12px 0 0; }   /* 指标卡里的历史走势，比指数卡高一点 */
+.mk-spark-ref { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--text-3); opacity: 0.7; pointer-events: none; }
+.mk-glab.on { color: var(--text); }
+.mk-glab.on .mk-gpct { color: var(--text); flex: 1; }
 .mk-spark-guide { position: absolute; top: -2px; bottom: -2px; width: 1px; margin-left: -0.5px; background: var(--text-3); pointer-events: none; }
 .mk-range-lab { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-xs); color: var(--text-3); margin-top: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mk-range-lab.on { color: var(--text); }
