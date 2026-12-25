@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
   <!-- 改了 css/、js/ 里的文件，要把这一页所有 ?v= 一起改掉，浏览器缓存和离线缓存才会换成新版 -->
-  <link rel="stylesheet" href="css/style.css?v=20261225g">
+  <link rel="stylesheet" href="css/style.css?v=20261226a">
 </head>
 <body>
   <header class="topbar">
@@ -44,7 +44,7 @@
         <div class="segmented" id="modeSeg" role="radiogroup" aria-label="计算口径">
           <button type="button" data-mode="net" role="radio" title="扣掉五险一金和个税，实际打到卡里的工资（快捷键 1）">到手</button>
           <button type="button" data-mode="gross" role="radio" title="税前月薪（快捷键 2）">税前</button>
-          <button type="button" data-mode="all" role="radio" title="到手（含年终奖）+ 公积金账户（含公司缴的）+ 股票税后，摊到每个月（快捷键 3）">总包</button>
+          <button type="button" data-mode="all" role="radio" title="税前总包：月薪 + 奖金（第 13 薪、年终奖）+ 股票归属，摊到每个月；公积金另算（快捷键 3）">总包</button>
         </div>
         <button type="button" class="icon-btn" id="privacyBtn" aria-pressed="false" title="隐藏金额（H）">
           <svg class="ic eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg><svg class="ic eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
@@ -446,11 +446,11 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261225g"></script>
-  <script src="js/icons.js?v=20261225g"></script>
-  <script src="js/accicons.js?v=20261225g"></script>
-  <script src="js/sync.js?v=20261225g"></script>
-  <script src="js/market.js?v=20261225g"></script>
-  <script src="js/app.js?v=20261225g"></script>
+  <script src="js/salary.js?v=20261226a"></script>
+  <script src="js/icons.js?v=20261226a"></script>
+  <script src="js/accicons.js?v=20261226a"></script>
+  <script src="js/sync.js?v=20261226a"></script>
+  <script src="js/market.js?v=20261226a"></script>
+  <script src="js/app.js?v=20261226a"></script>
 </body>
 </html>

@@ -485,6 +485,8 @@ body.private .fam-amount, body.private .fam-sub b, body.private .fam-v { filter:
 }
 .mode-info:hover, .mode-info[aria-expanded="true"] { color: var(--hero-text); background: var(--hero-fill); }
 .mode-info .ic { width: 17px; height: 17px; }
+/* 主卡片是一个单独的层（isolation），弹窗放在里面，开着的时候把整张主卡片提到下面的卡片之上，弹窗才不会被「累计」压住 */
+.hero:has(#modePop:not([hidden])) { z-index: 5; }
 .mode-pop {
   /* fixed：主卡片 overflow: hidden，弹窗要跳出它；位置由 js 按 ⓘ 按钮算 */
   position: fixed; z-index: 30; width: min(440px, calc(100vw - 32px)); overflow-y: auto; overscroll-behavior: contain;
@@ -1328,6 +1330,7 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .fam-pay-tbl tr.fam-pay-main .fam-pay-k { font-weight: 600; }
 .fam-pay-tbl tr.fam-pay-main td b { font-size: var(--t-title); }
 .fam-pay-tbl tr.fam-pay-main + tr td { border-top-color: var(--text-3); }
+.fam-pay-tbl tbody tr:first-child td { border-top-color: var(--line); }   /* 第一行上面是表头，不用深线 */
 .fam-pay-foot { margin: 0; font-size: var(--t-small); color: var(--text-2); }
 .sav-hero-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px 36px; align-items: center; margin-top: 14px; }
 /* 目标：放在深色主卡右边 */

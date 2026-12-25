@@ -288,8 +288,12 @@ test("口径说明：三行数字、点一行切换、弹窗留着、点外面�
     assert.equal(rows.length, 3);
     assert.match(rows[0], /税前\s*¥30,000/);
     assert.match(rows[1], /到手\s*¥20,800/);
-    assert.match(rows[2], /总包\s*¥33,178/);
+    // 总包 = 税前总包（月薪 × 12 + 奖金）÷ 12，公积金另算：(30,000 × 12 + 90,000) ÷ 12
+    assert.match(rows[2], /总包\s*¥37,500 \/ 月\s*税前总包摊到每个月：月薪 ¥360,000 \+ 奖金 ¥90,000（第 13 薪、年终奖），÷ 12 个月。还没扣五险一金和个税，公积金另算/);
     assert.ok(await p.evaluate(() => { const e = document.getElementById("modePop"); return e.scrollHeight <= e.clientHeight + 1; }), "弹窗被截断");
+    // 弹窗伸到主卡片下面时，不被「累计」那几张卡片盖住：底部几个点上最上面的都是弹窗自己
+    assert.ok(await p.evaluate(() => { const e = document.getElementById("modePop"), r = e.getBoundingClientRect();
+      return [0.25, 0.5, 0.75].every((f) => e.contains(document.elementFromPoint(r.left + r.width * f, r.bottom - 14))); }), "弹窗被下面的卡片盖住了");
     await p.click("#modePop [data-mode=all]");
     assert.equal(await p.evaluate(() => document.querySelector("#modeSeg [aria-checked=true]").dataset.mode), "all");
     assert.equal(await p.evaluate(() => document.getElementById("modePop").hidden), false);
@@ -902,17 +906,21 @@ test("逐月到手的小窗：电脑上鼠标移上去显示、移开收起；�
   noErrors(p); await close(p);
 });
 
-test("用词统一：「到手」是打到卡上的钱（不含公积金、股票），含公积金和股票的都叫「总包」，数也对得上", async () => {
+test("用词统一：「到手」是打到卡上的钱（不含公积金、股票）；「总包」是现金加奖金（有股票也算上），分税前总包、税后总包，都不含公积金，数也对得上", async () => {
   const p = await open({ now: "2026-12-19T15:00:00", prefs: { modules: { flow: true, years: true, details: true } },
     profiles: [{ id: "a", name: "x", entry: "2025-07", months: 13, perf: 2, stock: 120000 }] });
   const all = await p.evaluate(() => document.getElementById("page").textContent);
   assert.doesNotMatch(all, /合计到手|现金到手|到手现金/, "还有旧的说法");
-  const r = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return { cash: Math.round(x.cash_net), total: Math.round(x.total_net) }; });
+  assert.doesNotMatch(all, /总包（到手 \+ 公积金|把公积金、股票也算上的叫/, "还有「总包含公积金」的说法");
+  const r = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r;
+    return { cash: Math.round(x.cash_net), pkg: Math.round(x.package), after: Math.round(x.cash_net + x.stock_net), hf: Math.round(x.hf_account) }; });
+  const f = (v) => v.toLocaleString("en-US");
   const flow = await p.locator("#flowExtra").innerText();
-  assert.match(flow, new RegExp(`总包（到手 \\+ 公积金 \\+ 股票）\\s*¥${r.total.toLocaleString("en-US")}`));
-  assert.match(await p.locator("#flowList").innerText(), new RegExp(`到手\\s+${r.cash.toLocaleString("en-US")}`));
+  assert.match(flow, new RegExp(`税前总包（月薪 \\+ 奖金 \\+ 股票归属，公积金另算）\\s*¥${f(r.pkg)}`));
+  assert.match(flow, new RegExp(`税后总包（到手 \\+ 股票税后，公积金另算）\\s*¥${f(r.after)}`));
+  assert.match(await p.locator("#flowList").innerText(), new RegExp(`到手\\s+${f(r.cash)}`));
   const head = await p.locator("#yearsTable thead").innerText();
-  assert.match(head, /个税\s+股票个税\s+综合税率\s+到手\s+公积金账户\s+总包/);
+  assert.match(head, /股票归属\s+税前总包\s+个税\s+股票个税\s+综合税率\s+到手\s+税后总包\s+公积金账户/);
   // 综合税率：到手以外扣掉的全部（个税含股票 + 五险一金个人部分）÷ 税前总包；个税卡片右上角、逐年推算、明细要点是同一个数
   const rate = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return ((x.total_tax + x.si_personal) / x.package * 100).toFixed(1) + "%"; });
   const taxOnly = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return (x.total_tax / x.package * 100).toFixed(1) + "%"; });
@@ -925,8 +933,12 @@ test("用词统一：「到手」是打到卡上的钱（不含公积金、股�
   assert.ok((await p.locator("#yearsTable tr.current").innerText()).includes(rate));
   assert.match(await p.locator("#yearsTable tr.total").innerText(), /\d+\.\d%/);
   const row = await p.locator("#yearsTable tr.current").innerText();
-  assert.ok(row.includes(r.cash.toLocaleString("en-US")) && row.includes(r.total.toLocaleString("en-US")), row);
-  assert.match(await p.locator('#modeSeg [data-mode="all"]').getAttribute("title"), /^到手（含年终奖）\+ 公积金账户/);
+  for (const v of [r.cash, r.pkg, r.after, r.hf]) assert.ok(row.includes(f(v)), `${f(v)} 不在 ${row}`);
+  // 计算明细的要点：税前总包、税后总包怎么来的，公积金另算
+  assert.match(all, new RegExp(`公积金账户 [\\d.]+ 万（个人加公司缴的）另算，不进总包`));
+  assert.match(await p.locator('#modeSeg [data-mode="all"]').getAttribute("title"), /^税前总包：月薪 \+ 奖金（第 13 薪、年终奖）\+ 股票归属，摊到每个月；公积金另算/);
+  // 「总包」口径每个月的数 = 税前总包 ÷ 在职月数
+  assert.ok(await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return Math.abs(LaiCai.snapshot().monthAmount("all") - x.package / x.n) < 0.01; }), "总包口径的每月 ≠ 税前总包 ÷ 在职月数");
   await p.locator("#monthlyCard").scrollIntoViewIfNeeded();
   await p.hover('#monthlyChart .hit[data-m="5"]');
   assert.match(await p.locator("#tooltip").innerText(), /当月到手/);
