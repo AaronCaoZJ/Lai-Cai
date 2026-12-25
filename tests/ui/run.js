@@ -985,6 +985,12 @@ test("到手核对：在逐月到手图下面的「实到」一行填，填过�
   assert.match(await text(p, "actStrip"), /3,000 ✓/);
   noErrors(p); await close(p);
 
+  // 收入构成（「钱去哪了」默认不显示，这里打开）：新加坡没有占比那一列，数字靠到最右边，不留一块空
+  p = await open({ now: "2027-03-20T14:00:00", prefs: { modules: { flow: true } }, profiles: [{ id: "a", name: "实习", region: "sg", sg_gross: 3000, entry: "2027-01", end: "2027-06" }] });
+  const gaps = await p.$$eval("#flowList li", (lis) => lis.map((li) => { const a = li.getBoundingClientRect(), b = li.querySelector(".v").getBoundingClientRect(); return a.width > 0 ? Math.round(a.right - b.right) : null; }));
+  assert.ok(gaps.length >= 4 && gaps.every((g) => g !== null && g <= 1), `收入构成的数字没靠右：${gaps}`);
+  noErrors(p); await close(p);
+
   p = await open({ now: "2026-12-10T15:00:00", vp: { width: 390, height: 844 } });
   await p.click('#actStrip .act-cell[data-m="3"]');
   await p.fill('#actPop [data-k="net"]', "22775"); await p.click('#actPop [data-act="save"]');

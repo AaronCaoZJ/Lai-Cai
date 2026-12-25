@@ -249,6 +249,18 @@ LAICAI_USERS = "Aaron, friend"
     assert.equal(n(R["公积金"][1]), n(await C.locator("#tHf").innerText()));
     assert.equal(n(R["税后总包"][1]), yearOwn + n(R["公积金"][1]));
     for (const k of ["税前总包", "税后现金", "五险一金", "综合税率"]) assert.equal(R[k][1], "", `${k} 截至今天空着`);
+    const notes = await pay.evaluate((el) => Object.fromEntries([...el.querySelectorAll("tbody tr")].map((tr) => {
+      const k = tr.querySelector(".fam-pay-k"); return [k.firstChild.textContent.trim(), (k.querySelector("small") || { innerText: "" }).innerText];
+    })));
+    // 带不带奖金写清楚：朋友是 13 薪 + 年终奖，12 月 10 日一起发；今天是 11 月 30 日
+    assert.match((await pay.locator(".fam-pay-head").innerText()).replace(/\s+/g, " "), /奖金：第 13 薪、年终奖/);
+    assert.equal(notes["税前总包"], "月薪 + 奖金，不含公积金");
+    assert.equal(notes["税后现金"], "打到卡上的，含奖金税后");
+    assert.equal(notes["公积金"], "个人加公司缴的，奖金不缴");
+    assert.equal(notes["税后总包"], "税后现金（含奖金） + 公积金");
+    assert.equal(notes["个税"], "含奖金的税；截至今天是已缴的");
+    assert.equal(notes["五险一金"], "个人缴的部分，奖金不缴");
+    assert.equal(await pay.locator(".fam-pay-foot").innerText(), "截至今天不含第 13 薪和年终奖（12 月 10 日才发）。");
     // 每秒都在刷新今天的数字：展开的明细还是同一个元素，没被重画
     await pay.evaluate((el) => { el.dataset.mark = "1"; });
     await A.waitForTimeout(2500);

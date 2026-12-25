@@ -2922,8 +2922,8 @@
       [`${y} 年实习月数`, `${r.n} 个月`], [`${y} 年合计（人民币）`, yuan(r.cash_net)],
     ];
     if (g.totalMonths) rows.push([`整段实习 ${g.totalMonths} 个月`, yuan(g.sgd * g.rate * g.totalMonths)]);
-    setHTML($("flowList"), rows.map(([k, v], i) =>
-      `<li><span class="sw" style="background:${i === 3 ? "var(--s-net)" : "transparent"}"></span><span>${k}</span><span class="v">${v}</span><span class="p"></span></li>`).join(""));
+    setHTML($("flowList"), rows.map(([k, v], i) =>   // 没有占比，不留那一列，数字靠到最右边
+      `<li class="no-p"><span class="sw" style="background:${i === 3 ? "var(--s-net)" : "transparent"}"></span><span>${k}</span><span class="v">${v}</span></li>`).join(""));
     setHTML($("flowExtra"), `<div class="xrow"><span>汇率来源：${esc(g.source)}。实际到账按换汇那天的汇率，会有出入。</span></div>` +
       `<div class="xrow"><span>实习不算个税、不交 CPF，月薪就是到手。</span></div>`);
   }
@@ -3606,18 +3606,26 @@
     const tr = (k, note, year, sofar, cls) => `<tr${cls ? ` class="${cls}"` : ""}><td><span class="fam-pay-k">${k}${note ? `<small>${note}</small>` : ""}</span></td>` +
       `<td>${v(year)}</td>${paid ? `<td>${v(sofar)}</td>` : ""}</tr>`;
     const got = paid ? paid.net + paid.hf : null;
-    return `<div class="fam-pay-head">${y} 年 · ${r.cfg.name_cn} · ${period} · 月薪 <span class="money">${yuan(r.inp.gross)}</span></div>` +
+    // 奖金（第 13 薪、年终奖）：每一行写清楚带不带；截至今天的，再写哪一笔已经到账算进去了、哪一笔还没发
+    const md = (d) => `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+    const lumps = payments(M, res).map((it) => ({ name: partName(r, it.p), date: it.date, got: !!paid && startOfDay(t) >= startOfDay(it.date) }));
+    const bn = [...new Set(lumps.map((l) => l.name))].join("、");
+    const byDay = [];   // 同一天发的几笔写在一起：「不含第 13 薪和年终奖（12 月 10 日才发）」
+    for (const l of lumps) { const k = l.got + "|" + +startOfDay(l.date), g = byDay.find((x) => x.k === k); if (g) { if (!g.names.includes(l.name)) g.names.push(l.name); } else byDay.push({ k, got: l.got, date: l.date, names: [l.name] }); }
+    const lumpNote = paid && byDay.length ? `<p class="fam-pay-foot">截至今天${byDay.map((g) => `${g.got ? "含" : "不含"}${g.names.join("和")}（${md(g.date)}${g.got ? "到账" : "才发"}）`).join("，")}。</p>` : "";
+    // 奖金是哪几笔写在最上面一行，下面每一行只写含不含奖金，手机上也不会挤成好几行
+    return `<div class="fam-pay-head">${parts(`${y} 年 · ${r.cfg.name_cn} · ${period} · 月薪 <span class="money">${yuan(r.inp.gross)}</span> · ${bn ? `奖金：${bn}` : "没有奖金"}`)}</div>` +
       `<div class="segbar fam-pay-bar">${bar.map(([n, x, c]) => `<i title="${n} ${fmt0(x)}" style="flex-grow:${Math.max(0, x)};background:${c}"></i>`).join("")}</div>` +
       `<table class="fam-pay-tbl"><thead><tr><th></th><th>全年预计</th>${paid ? `<th>截至今天</th>` : ""}</tr></thead><tbody>` +
-      tr("税前总包", stock ? "含股票归属，不含公积金" : "不含公积金", yuan(r.package), null) +
-      tr("税后现金", "打到卡上的", yuan(r.cash_net), null) +   // 截至今天的就是上面那一行写的「今年」，不重复
-      tr("公积金", "个人加公司缴的", yuan(r.hf_account), paid && yuan(paid.hf)) +
+      tr("税前总包", [bn ? "月薪 + 奖金" : "只有月薪", stock ? "含股票归属" : "", "不含公积金"].filter(Boolean).join("，"), yuan(r.package), null) +
+      tr("税后现金", bn ? "打到卡上的，含奖金税后" : "打到卡上的", yuan(r.cash_net), null) +   // 截至今天的就是上面那一行写的「今年」，不重复
+      tr("公积金", bn ? "个人加公司缴的，奖金不缴" : "个人加公司缴的", yuan(r.hf_account), paid && yuan(paid.hf)) +
       (r.has_stock ? tr("股票税后", `归属 ${fmt0(r.vest)}`, yuan(r.stock_net), null) : "") +
-      tr("税后总包", `税后现金 + 公积金${r.has_stock ? " + 股票税后；截至今天不含股票" : ""}`, yuan(r.total_net), paid && yuan(got), "fam-pay-main") +
-      tr("个税", [stock ? "全年含股票个税" : "", paid ? "截至今天是已缴的" : ""].filter(Boolean).join("；"), yuan(r.total_tax), paid && yuan(paid.tax)) +
-      tr("五险一金", "个人缴的部分", yuan(r.si_personal), null) +
+      tr("税后总包", `税后现金${bn ? "（含奖金）" : ""} + 公积金${r.has_stock ? " + 股票税后；截至今天不含股票" : ""}`, yuan(r.total_net), paid && yuan(got), "fam-pay-main") +
+      tr("个税", [bn ? "含奖金的税" : "月薪的税", stock ? "全年含股票个税" : "", paid ? "截至今天是已缴的" : ""].filter(Boolean).join("；"), yuan(r.total_tax), paid && yuan(paid.tax)) +
+      tr("五险一金", bn ? "个人缴的部分，奖金不缴" : "个人缴的部分", yuan(r.si_personal), null) +
       (rate == null ? "" : tr("综合税率", "个税加五险一金，占税前总包", pct(rate), null)) +
-      `</tbody></table>`;
+      `</tbody></table>` + lumpNote;
   }
   function renderFamily(full) {
     const on = sharing();
