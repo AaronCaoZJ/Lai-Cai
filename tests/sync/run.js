@@ -218,6 +218,30 @@ LAICAI_USERS = "Aaron, friend"
     assert.match((await people(A))[1], /✓ 已核对/);
     assert.equal(await A.locator("#famNote").isVisible(), false);
   });
+  step("家庭合计：点开家人那一行，看到对方这一年的总包、税前总包、个税等，和对方自己算的一样；每秒刷新不会重画掉展开的明细；再点收起", async () => {
+    await reload(A);
+    assert.equal(await A.locator("#famPeople li:first-child .fam-sav-row").count(), 0, "自己那一行不能点开");
+    const row = A.locator('#famPeople li[data-user="friend"] .fam-sav-row');
+    await row.click(); await A.waitForTimeout(800);
+    const pay = A.locator('#famPeople li[data-user="friend"] .fam-pay');
+    const txt = (await pay.innerText()).replace(/\s+/g, " ");
+    for (const k of ["总包", "税前总包", "到手", "个税", "五险一金（个人）", "公积金账户", "综合税率", "今年已到手", "今年已缴个税"]) assert.ok(txt.includes(k), `明细里没有「${k}」：${txt}`);
+    // 和朋友自己页面上「钱去哪了」的总包、个税一样
+    const fx = (await C.locator("#flowExtra").innerText()).replace(/\s+/g, " ");
+    const own = fx.match(/总包（[^）]*） ?¥([\d,]+)/)[1];
+    assert.match(txt, new RegExp(`总包 到手 \\+ 公积金账户 ¥${own}`));
+    const ownTax = await C.locator("#flowList li", { hasText: "个税" }).locator(".v").innerText();
+    assert.match(txt, new RegExp(`个税 工资和年终 ¥${ownTax}`));
+    // 每秒都在刷新今天的数字：展开的明细还是同一个元素，没被重画
+    await pay.evaluate((el) => { el.dataset.mark = "1"; });
+    await A.waitForTimeout(2500);
+    assert.equal(await A.locator('#famPeople .fam-pay[data-mark="1"]').count(), 1, "展开的明细被重画了");
+    assert.equal(await row.getAttribute("aria-expanded"), "true");
+    await checkTotals(A);
+    await row.click(); await A.waitForTimeout(800);
+    assert.equal(await A.locator("#famPeople .fam-pay").count(), 0, "收起来");
+    assert.equal(await row.getAttribute("aria-expanded"), "false");
+  });
   step("家庭共享：同一个账号的另一台设备什么都不用做，打开就自动开启", async () => {
     assert.equal(await familyOn(B), false);
     await reload(B);

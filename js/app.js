@@ -3583,6 +3583,37 @@
       st: sn.st,
     };
   }
+  // 家人那一行点开：对方这一年的总包、税前总包、到手、个税、五险一金、公积金、股票、综合税率，和今年到现在已经到手、已缴的个税（只读）
+  let famIncOpen = new Set();   // 点开了谁
+  function famPayHTML(M, t) {
+    const y = M.year, res = M.yearRes(y);
+    if (!res) return `<p class="fam-accs-empty">还没有 ${y} 年的数字</p>`;
+    const r = res.r, row = (k, v, note, cls) => `<li${cls ? ` class="${cls}"` : ""}><span class="fam-pay-k">${k}${note ? `<small>${note}</small>` : ""}</span><b class="money">${v}</b></li>`;
+    if (M.sg) {
+      const g = M.sg;
+      return `<div class="fam-pay-head">${y} 年 · 新加坡实习 · ${r.n} 个月 · 不算个税、不交 CPF</div><ul class="fam-pay-list">` +
+        row(`${y} 年合计`, yuan(r.cash_net), `按 1 新元 = ¥${g.rate.toFixed(4)} 折算`, "fam-pay-main") +
+        row("月薪", `S$${fmt0(g.sgd)}`, `≈ ${yuan(g.sgd * g.rate)} / 月`) +
+        (g.totalMonths ? row(`整段实习 ${g.totalMonths} 个月`, yuan(g.sgd * g.rate * g.totalMonths)) : "") + `</ul>`;
+    }
+    const stock = r.has_stock || r.stock_tax > 0.5, rate = deductRate(r.total_tax, r.si_personal, r.package);
+    const period = r.n === 12 ? "全年" : `${r.inp.start_month} 月入职，${r.n} 个月`;
+    const paid = !M.preview && y === t.getFullYear() ? paidToDate(M, res, t) : null;
+    const bar = [["到手", r.cash_net, "var(--s-net)"], ["个税", r.salary_tax + r.bonus_tax, "var(--s-tax)"],
+      ["社保", r.si.social * r.n, "var(--s-social)"], ["公积金（个人）", r.si.housing_ee * r.n, "var(--s-hf)"]];
+    return `<div class="fam-pay-head">${y} 年 · ${r.cfg.name_cn} · ${period} · 月薪 <span class="money">${yuan(r.inp.gross)}</span></div>` +
+      `<div class="segbar fam-pay-bar">${bar.map(([n, v, c]) => `<i title="${n} ${fmt0(v)}" style="flex-grow:${Math.max(0, v)};background:${c}"></i>`).join("")}</div>` +
+      `<ul class="fam-pay-list">` +
+      row("总包", yuan(r.total_net), `到手 + 公积金账户${r.has_stock ? " + 股票税后" : ""}`, "fam-pay-main") +
+      row("税前总包", yuan(r.package), stock ? "工资 + 年终 + 股票归属" : "工资 + 年终") +
+      row("到手", yuan(r.cash_net), "打到卡上的，含年终奖税后") +
+      row("个税", yuan(r.total_tax), stock ? `含股票个税 ${fmt0(r.stock_tax)}` : "工资和年终") +
+      row("五险一金（个人）", yuan(r.si_personal), "社保、医保、公积金个人缴的") +
+      row("公积金账户", yuan(r.hf_account), "个人加公司缴的") +
+      (r.has_stock ? row("股票税后", yuan(r.stock_net), `归属 ${fmt0(r.vest)}`) : "") +
+      (rate == null ? "" : row("综合税率", pct(rate), "个税加五险一金，占税前总包")) +
+      (paid ? row("今年已到手", yuan(paid.net), "已经发了的") + row("今年已缴个税", yuan(paid.tax)) : "") + `</ul>`;
+  }
   function renderFamily(full) {
     const on = sharing();
     $("familyHead").hidden = !on;
@@ -3597,15 +3628,21 @@
     const nums = people.map((p) => (p.M ? personNow(p.M, t) : null));
     const sum = (k) => nums.reduce((a, n) => a + (n ? n[k] : 0), 0);
     const key = people.map((p) => p.user + (p.error || "")).join("|");
+    for (const u of famIncOpen) if (!people.some((p) => !p.me && p.M && p.user === u)) famIncOpen.delete(u);
     if (full || familyKeyStr !== key) {
       familyKeyStr = key;
+      // 每秒都会进来：这里只放不常变的（名字、状态、点开的明细），今天、本月、今年的数字在下面单独填，展开的动画不会被重画打断
       setHTML($("famPeople"), people.map((p, i) => {
         const n = nums[i];
-        return `<li data-i="${i}"><span class="fam-avatar" aria-hidden="true">${esc((p.user || "?").slice(0, 1).toUpperCase())}</span>` +
+        const inner = `<span class="fam-avatar" aria-hidden="true">${esc((p.user || "?").slice(0, 1).toUpperCase())}</span>` +
           `<span class="fam-who"><span class="fam-name">${esc(p.user)}${p.me ? "（我）" : ""}</span>` +
           `<span class="fam-meta">${p.error ? esc(p.error) : `${esc(p.name || "")} · ${esc(n.label)}${p.verified ? ` · <span class="fam-ok" title="对方自己算的全年到手和这边算的一致">✓ 已核对</span>` : ""}`}</span></span>` +
-          `<span class="fam-v"><b class="fam-today">${n ? "¥" + fmt2(n.today) : "—"}</b>` +
-          `<small>${n ? `本月 ${yuan(n.month)} · 今年 ${yuan(n.year)}` : ""}</small></span></li>`;
+          `<span class="fam-v"><b class="fam-today">${n ? "" : "—"}</b><small></small></span>`;
+        if (p.me || !p.M) return `<li data-i="${i}">${inner}</li>`;   // 自己的明细就在这一页下面
+        const open = famIncOpen.has(p.user);
+        return `<li class="fam-sav" data-i="${i}" data-user="${esc(p.user)}"><button type="button" class="fam-sav-row" aria-expanded="${open}">${inner}` +
+          `<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>` +
+          (open ? `<div class="fam-accs fam-pay">${famPayHTML(p.M, t)}</div>` : "") + `</li>`;
       }).join(""));
       setText($("famLabel"), `${people.length > 1 ? `${people.length} 人` : "家庭"}今日合计 · ${MODE_LABEL[state.mode]}`);
       setHTML($("famSub"), `本月到手合计 <b>${yuan(sum("month"))}</b> · 今年到手合计 <b>${yuan(sum("year"))}</b>`);
@@ -3613,14 +3650,30 @@
       $("famNote").hidden = !note;
       setText($("famNote"), note);
       setText($("sum-family"), `今日 ¥${fmt2(sum("today"))} · 本月 ${yuan(sum("month"))} · 今年 ${yuan(sum("year"))}`);
-    } else {
-      $("famPeople").querySelectorAll("li").forEach((li) => {
-        const n = nums[Number(li.dataset.i)];
-        if (n) setText(li.querySelector(".fam-today"), "¥" + fmt2(n.today));
-      });
     }
+    $("famPeople").querySelectorAll("li[data-i]").forEach((li) => {
+      const n = nums[Number(li.dataset.i)];
+      if (!n) return;
+      setText(li.querySelector(".fam-today"), "¥" + fmt2(n.today));
+      setHTML(li.querySelector(".fam-v small"), parts(`本月 ${yuan(n.month)} · 今年 ${yuan(n.year)}`));   // 手机上放不下就分两行，不挤名字
+    });
     setText($("famTotal"), "¥" + fmt2(sum("today")));
   }
+  // 家人那一行：点开看对方这一年的明细，收起先合上再重画（和存款页的家庭存款一样）
+  $("famPeople").addEventListener("click", (e) => {
+    const btn = e.target.closest(".fam-sav-row");
+    if (!btn) return;
+    const li = btn.closest("li"), u = li.dataset.user;
+    if (famIncOpen.has(u)) {
+      btn.setAttribute("aria-expanded", "false");
+      fxShrink(li.querySelector(".fam-pay"), () => { famIncOpen.delete(u); renderFamily(true); });
+    } else {
+      famIncOpen.add(u);
+      renderFamily(true);
+      const li2 = $("famPeople").querySelector(`li[data-user="${CSS.escape(u)}"]`);
+      fxGrow(li2 && li2.querySelector(".fam-pay"));
+    }
+  });
   // 开启：没有钥匙对就生成一对，和开关一起存进账号（自己的其他设备打开时跟上），再上传自己的共享记录
   async function enableShare(silent) {
     const s = session;

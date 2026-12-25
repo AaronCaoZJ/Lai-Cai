@@ -388,6 +388,13 @@ b, strong { font-weight: 600; }
 .fam-v { display: flex; flex-direction: column; align-items: flex-end; }
 .fam-v b { font-family: var(--font-num); font-size: var(--t-title); font-weight: 600; }
 .fam-v small { font-size: var(--t-small); color: var(--text-2); white-space: nowrap; }
+.fam-v .parts { justify-content: flex-end; }
+/* 手机上：本月、今年分两行靠右，不写中间的点，名字不被挤成两行 */
+@media (max-width: 480px) {
+  .fam-v .parts { flex-direction: column; align-items: flex-end; margin-left: 0; clip-path: none; }
+  .fam-v .parts > span::before { display: none; }
+  .fam-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 .fam-ok { color: var(--s-net); }
 .fam-note { grid-column: 1 / -1; margin: 0; font-size: var(--t-body); color: var(--text-2); white-space: pre-line; }
 .family-card.mod-collapsed { display: none; }
@@ -1297,6 +1304,19 @@ body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts 
 .fam-acc-v b { font-size: var(--t-strong); font-weight: 600; }
 .fam-accs-empty { margin: 0; font-size: var(--t-small); color: var(--text-3); }
 @media (max-width: 720px) { .fam-accs { padding: 2px 0 12px 0; } }
+
+/* 家庭合计：家人那一行点开，对方这一年的收入明细（只读）。总包占一整行，其余两列；一条和「钱去哪了」一样的构成条 */
+.fam-pay { gap: 10px; }
+.fam-pay-head { font-size: var(--t-small); color: var(--text-2); }
+.fam-pay-bar { height: 8px; border-radius: 4px; margin: 0; }
+.fam-pay-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+.fam-pay-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 0; }
+.fam-pay-k { display: flex; flex-direction: column; min-width: 0; font-size: var(--t-strong); font-weight: 500; }
+.fam-pay-k small { font-size: var(--t-small); font-weight: 400; color: var(--text-3); }
+.fam-pay-list b { font-family: var(--font-num); font-size: var(--t-strong); font-weight: 600; white-space: nowrap; }
+.fam-pay-list li.fam-pay-main { grid-column: 1 / -1; }
+.fam-pay-list li.fam-pay-main b { font-size: var(--t-title); }
+@media (max-width: 720px) { .fam-pay-list { grid-template-columns: minmax(0, 1fr); } }
 .sav-hero-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px 36px; align-items: center; margin-top: 14px; }
 /* 目标：放在深色主卡右边 */
 .sav-hero .sav-goal { background: var(--hero-tile); border: 1px solid var(--hero-line); border-radius: 20px; padding: 16px 18px; }
