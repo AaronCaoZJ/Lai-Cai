@@ -224,14 +224,31 @@ LAICAI_USERS = "Aaron, friend"
     const row = A.locator('#famPeople li[data-user="friend"] .fam-sav-row');
     await row.click(); await A.waitForTimeout(800);
     const pay = A.locator('#famPeople li[data-user="friend"] .fam-pay');
-    const txt = (await pay.innerText()).replace(/\s+/g, " ");
-    for (const k of ["总包", "税前总包", "到手", "个税", "五险一金（个人）", "公积金账户", "综合税率", "今年已到手", "今年已缴个税"]) assert.ok(txt.includes(k), `明细里没有「${k}」：${txt}`);
-    // 和朋友自己页面上「钱去哪了」的总包、个税一样
+    // 一张表：项目、全年预计、截至今天
+    const tbl = await pay.evaluate((el) => ({
+      head: [...el.querySelectorAll("thead th")].map((th) => th.innerText.trim()),
+      rows: Object.fromEntries([...el.querySelectorAll("tbody tr")].map((tr) => {
+        const td = [...tr.children];
+        return [td[0].querySelector(".fam-pay-k").firstChild.textContent.trim(), td.slice(1).map((x) => x.innerText.trim())];
+      })),
+    }));
+    assert.deepEqual(tbl.head, ["", "全年预计", "截至今天"]);
+    assert.deepEqual(Object.keys(tbl.rows), ["税前总包", "税后现金", "公积金", "税后总包", "个税", "五险一金", "综合税率"]);
+    const n = (x) => Number(String(x).replace(/[^\d.]/g, ""));
+    const R = tbl.rows;
+    // 全年：税后总包 = 税后现金 + 公积金；和朋友自己页面上「钱去哪了」的总包、个税一样
+    assert.equal(n(R["税后总包"][0]), n(R["税后现金"][0]) + n(R["公积金"][0]));
     const fx = (await C.locator("#flowExtra").innerText()).replace(/\s+/g, " ");
-    const own = fx.match(/总包（[^）]*） ?¥([\d,]+)/)[1];
-    assert.match(txt, new RegExp(`总包 到手 \\+ 公积金账户 ¥${own}`));
-    const ownTax = await C.locator("#flowList li", { hasText: "个税" }).locator(".v").innerText();
-    assert.match(txt, new RegExp(`个税 工资和年终 ¥${ownTax}`));
+    assert.equal(n(R["税后总包"][0]), n(fx.match(/总包（[^）]*） ?¥([\d,]+)/)[1]));
+    assert.equal(n(R["个税"][0]), n(await C.locator("#flowList li", { hasText: "个税" }).locator(".v").innerText()));
+    // 截至今天：已入账的公积金、已缴个税和朋友自己看板上的卡片一样
+    // 今年已到手的现金就是这一行上面写的「今年 ¥…」，表里不重复；已入账的税后总额 = 它 + 已入账的公积金
+    const yearOwn = n(await C.locator("#tYear").innerText());
+    assert.match((await people(A))[1], new RegExp(`今年 ¥${yearOwn.toLocaleString("en-US")}`));
+    assert.equal(n(R["个税"][1]), n(await C.locator("#tTax").innerText()));
+    assert.equal(n(R["公积金"][1]), n(await C.locator("#tHf").innerText()));
+    assert.equal(n(R["税后总包"][1]), yearOwn + n(R["公积金"][1]));
+    for (const k of ["税前总包", "税后现金", "五险一金", "综合税率"]) assert.equal(R[k][1], "", `${k} 截至今天空着`);
     // 每秒都在刷新今天的数字：展开的明细还是同一个元素，没被重画
     await pay.evaluate((el) => { el.dataset.mark = "1"; });
     await A.waitForTimeout(2500);

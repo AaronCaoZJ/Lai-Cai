@@ -3596,23 +3596,28 @@
         row("月薪", `S$${fmt0(g.sgd)}`, `≈ ${yuan(g.sgd * g.rate)} / 月`) +
         (g.totalMonths ? row(`整段实习 ${g.totalMonths} 个月`, yuan(g.sgd * g.rate * g.totalMonths)) : "") + `</ul>`;
     }
+    // 排成一张表：左边是项目，中间是全年预计，右边是截至今天已经入账的（工资、年终按到账日，公积金跟着工资，个税扣掉那天才算）
     const stock = r.has_stock || r.stock_tax > 0.5, rate = deductRate(r.total_tax, r.si_personal, r.package);
     const period = r.n === 12 ? "全年" : `${r.inp.start_month} 月入职，${r.n} 个月`;
     const paid = !M.preview && y === t.getFullYear() ? paidToDate(M, res, t) : null;
-    const bar = [["到手", r.cash_net, "var(--s-net)"], ["个税", r.salary_tax + r.bonus_tax, "var(--s-tax)"],
+    const bar = [["税后现金", r.cash_net, "var(--s-net)"], ["个税", r.salary_tax + r.bonus_tax, "var(--s-tax)"],
       ["社保", r.si.social * r.n, "var(--s-social)"], ["公积金（个人）", r.si.housing_ee * r.n, "var(--s-hf)"]];
+    const v = (x) => (x == null ? "" : `<b class="money">${x}</b>`);   // 只有全年的，截至今天那一格空着
+    const tr = (k, note, year, sofar, cls) => `<tr${cls ? ` class="${cls}"` : ""}><td><span class="fam-pay-k">${k}${note ? `<small>${note}</small>` : ""}</span></td>` +
+      `<td>${v(year)}</td>${paid ? `<td>${v(sofar)}</td>` : ""}</tr>`;
+    const got = paid ? paid.net + paid.hf : null;
     return `<div class="fam-pay-head">${y} 年 · ${r.cfg.name_cn} · ${period} · 月薪 <span class="money">${yuan(r.inp.gross)}</span></div>` +
-      `<div class="segbar fam-pay-bar">${bar.map(([n, v, c]) => `<i title="${n} ${fmt0(v)}" style="flex-grow:${Math.max(0, v)};background:${c}"></i>`).join("")}</div>` +
-      `<ul class="fam-pay-list">` +
-      row("总包", yuan(r.total_net), `到手 + 公积金账户${r.has_stock ? " + 股票税后" : ""}`, "fam-pay-main") +
-      row("税前总包", yuan(r.package), stock ? "工资 + 年终 + 股票归属" : "工资 + 年终") +
-      row("到手", yuan(r.cash_net), "打到卡上的，含年终奖税后") +
-      row("个税", yuan(r.total_tax), stock ? `含股票个税 ${fmt0(r.stock_tax)}` : "工资和年终") +
-      row("五险一金（个人）", yuan(r.si_personal), "社保、医保、公积金个人缴的") +
-      row("公积金账户", yuan(r.hf_account), "个人加公司缴的") +
-      (r.has_stock ? row("股票税后", yuan(r.stock_net), `归属 ${fmt0(r.vest)}`) : "") +
-      (rate == null ? "" : row("综合税率", pct(rate), "个税加五险一金，占税前总包")) +
-      (paid ? row("今年已到手", yuan(paid.net), "已经发了的") + row("今年已缴个税", yuan(paid.tax)) : "") + `</ul>`;
+      `<div class="segbar fam-pay-bar">${bar.map(([n, x, c]) => `<i title="${n} ${fmt0(x)}" style="flex-grow:${Math.max(0, x)};background:${c}"></i>`).join("")}</div>` +
+      `<table class="fam-pay-tbl"><thead><tr><th></th><th>全年预计</th>${paid ? `<th>截至今天</th>` : ""}</tr></thead><tbody>` +
+      tr("税前总包", stock ? "含股票归属，不含公积金" : "不含公积金", yuan(r.package), null) +
+      tr("税后现金", "打到卡上的", yuan(r.cash_net), null) +   // 截至今天的就是上面那一行写的「今年」，不重复
+      tr("公积金", "个人加公司缴的", yuan(r.hf_account), paid && yuan(paid.hf)) +
+      (r.has_stock ? tr("股票税后", `归属 ${fmt0(r.vest)}`, yuan(r.stock_net), null) : "") +
+      tr("税后总包", `税后现金 + 公积金${r.has_stock ? " + 股票税后；截至今天不含股票" : ""}`, yuan(r.total_net), paid && yuan(got), "fam-pay-main") +
+      tr("个税", [stock ? "全年含股票个税" : "", paid ? "截至今天是已缴的" : ""].filter(Boolean).join("；"), yuan(r.total_tax), paid && yuan(paid.tax)) +
+      tr("五险一金", "个人缴的部分", yuan(r.si_personal), null) +
+      (rate == null ? "" : tr("综合税率", "个税加五险一金，占税前总包", pct(rate), null)) +
+      `</tbody></table>`;
   }
   function renderFamily(full) {
     const on = sharing();
