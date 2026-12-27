@@ -84,8 +84,8 @@
   --ev-week-b: #8796ae;
   --ev-week-fg: #ffffff;
 
-  --radius: 24px;
-  --radius-sm: 16px;
+  --radius: 20px;        /* 卡片圆角：细边框 + 阴影（阴影保持原来的强度） */
+  --radius-sm: 14px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC",
     "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   /* 数字字体：全站的数字只用这一种（圆体，数字等宽）；中文和别的字照正文字体回落 */
@@ -366,10 +366,13 @@ b, strong { font-weight: 600; }
 
 .card {
   background: var(--card);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 22px 24px;
+  padding: 20px 22px;
 }
+/* 分节标题前面的 emoji（写在 data-emoji 里，标题文字换了也还在） */
+[data-emoji]::before { content: attr(data-emoji); margin-right: 0.35em; font-weight: 400; }
 /* 家庭合计 */
 .family-card { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr); gap: 8px 32px; align-items: center; }
 .fam-label { font-size: var(--t-body); color: var(--text-2); font-weight: 500; }
@@ -441,7 +444,7 @@ body.private .fam-amount, body.private .fam-sub b, body.private .fam-v > * { fil
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  border-radius: 30px;
+  border-radius: 26px;
   padding: 28px 32px 26px;
   background: var(--sky-bg);
   color: var(--hero-text);
@@ -577,7 +580,7 @@ body.private .mode-pop .mv, body.private .mode-pop .md b { filter: var(--pv); }
 /* ─── 累计卡片 ─────────────────────────────────────────── */
 .tiles, .events { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
 .events { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tile, .event { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; min-width: 0; }
+.tile, .event { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; min-width: 0; }
 .tile { position: relative; }
 .tile-label, .ev-label { font-size: var(--t-body); color: var(--text-2); font-weight: 500; }
 .tile-value { font-family: var(--font-num); font-size: var(--t-num); font-weight: 600; letter-spacing: -0.02em; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -592,11 +595,11 @@ body.private .mode-pop .mv, body.private .mode-pop .md b { filter: var(--pv); }
 .meter.hf i { background: var(--s-hf); }
 
 .event { display: flex; gap: 14px; align-items: flex-start; }
-.ev-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; color: #fff; }
-.ev-icon .ic { width: 22px; height: 22px; stroke-width: 2; }
-.ev-icon.pay { background: linear-gradient(135deg, var(--ev-pay-a), var(--ev-pay-b)); }
-.ev-icon.bonus { background: linear-gradient(135deg, var(--ev-bonus-a), var(--ev-bonus-b)); }
-.ev-icon.weekend { background: linear-gradient(135deg, var(--ev-week-a), var(--ev-week-b)); color: var(--ev-week-fg); }
+/* 倒计时的图标是 emoji，放在一个淡色的圆里（颜色还是原来那三种，调淡） */
+.ev-icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: var(--t-title); line-height: 1; }
+.ev-icon.pay { background: color-mix(in srgb, var(--ev-pay-a) 24%, transparent); }
+.ev-icon.bonus { background: color-mix(in srgb, var(--ev-bonus-a) 24%, transparent); }
+.ev-icon.weekend { background: color-mix(in srgb, var(--ev-week-a) 24%, transparent); }
 .ev-body { min-width: 0; }
 .ev-main { font-family: var(--font-num); font-size: var(--t-num-2); font-weight: 600; letter-spacing: -0.02em; margin-top: 2px; line-height: 1.2; }
 .ev-main small { font-size: var(--t-body); font-weight: 500; color: var(--text-2); margin-left: 2px; }
@@ -841,16 +844,15 @@ body.compact .top-actions .segmented { display: inline-flex; }
 }
 /* 手机上的倒计时：三张卡片合成一张分组列表（iOS 的样式），每行之间一条细线，从图标右边开始 */
 @media (max-width: 720px) {
-  .events { gap: 0; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
-  .events .event { position: relative; background: none; box-shadow: none; border-radius: 0; padding: 14px 16px; align-items: center; }
+  .events { gap: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .events .event { position: relative; background: none; border: 0; box-shadow: none; border-radius: 0; padding: 14px 16px; align-items: center; }
   .events .event + .event::before { content: ""; position: absolute; top: 0; right: 0; left: 66px; border-top: 1px solid var(--line); }
-  .events .ev-icon { width: 36px; height: 36px; border-radius: 10px; }
-  .events .ev-icon .ic { width: 20px; height: 20px; }
+  .events .ev-icon { width: 36px; height: 36px; }
 }
 @media (max-width: 720px) {
   .topbar-inner { padding: 8px 16px; }
   .page { padding: 16px 16px 40px; gap: 14px; }
-  .hero { grid-template-columns: 1fr; padding: 22px 20px; border-radius: 26px; gap: 18px; }
+  .hero { grid-template-columns: 1fr; padding: 22px 20px; border-radius: 22px; gap: 18px; }
   .hero-rings { flex-direction: row; justify-content: flex-start; gap: 18px; }
   .rings { width: 112px; height: 112px; }
   .ring-legend { min-width: 0; flex: 1; }
@@ -961,7 +963,7 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
 .mk-sec-head .card-sub { max-width: 52em; }
 .mk-sub { font-size: var(--t-body); color: var(--text-2); margin: 2px 0 -4px; font-weight: 600; }
 .mk-idxs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.mk-idx { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; min-width: 0; }
+.mk-idx { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; min-width: 0; }
 .mk-idx-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 8px; row-gap: 4px; font-size: var(--t-body); color: var(--text-2); }
 .mk-idx-name { color: var(--text); font-weight: 600; }
 .mk-idx-last { font-family: var(--font-num); font-size: var(--t-num-2); font-weight: 600; letter-spacing: -0.02em; margin-top: 2px; }
@@ -992,7 +994,7 @@ body[data-view="savings"] #modeSeg, body[data-view="savings"] #profileBtn { disp
   .mk-grid > .mk-card { grid-row: span 8; display: grid; grid-template-rows: subgrid; row-gap: 0; margin-bottom: 20px; }
   .mk-grid > .mk-card > * { min-width: 0; }
 }
-.mk-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mk-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .mk-card-head { display: flex; gap: 10px; align-items: flex-start; }
 .mk-card-head > .mk-badge { margin-left: auto; }
 .mk-card h3 { margin: 0; font-size: var(--t-strong); font-weight: 600; }
@@ -1295,7 +1297,7 @@ body.private .sav-chart { filter: blur(8px); }   /* 整张图一起糊，不按�
   --sav-total: var(--text-2);
 }
 .sav-hero {
-  position: relative; overflow: hidden; isolation: isolate; border-radius: 30px; background: var(--sky-bg); color: var(--hero-text);
+  position: relative; overflow: hidden; isolation: isolate; border-radius: 26px; background: var(--sky-bg); color: var(--hero-text);
   padding: 24px 30px 24px; box-shadow: var(--shadow-hero);
 }
 .sav-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -1721,7 +1723,7 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
   .sav-view { gap: 14px; }
   .sav-hist th, .sav-hist td { padding: 8px 6px; }
   .sav-hero-body { grid-template-columns: 1fr; }
-  .sav-hero { padding: 20px 20px; border-radius: 26px; }
+  .sav-hero { padding: 20px 20px; border-radius: 22px; }
   .sav-goal-edit { grid-template-columns: 1fr; }
   .sav-row { grid-template-columns: 36px minmax(0, 1fr) minmax(7em, 40%); gap: 10px; }
   /* 新账户：名字一行，类型和货币一行，余额一行 */
