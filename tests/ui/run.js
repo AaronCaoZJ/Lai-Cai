@@ -2259,6 +2259,49 @@ test("市场：断网时用上次存下的数字，并说明不是最新的", as
   noErrors(p); await close(p);
 });
 
+test("手机上弹出的一层：后面的页面压暗，点开它的那块留在亮处；弹窗底色比卡片亮一档、阴影更深；点暗处收起；底部小窗从下面滑上来", async () => {
+  const scrim = (p) => p.evaluate(() => Number(getComputedStyle(document.body, "::before").opacity));
+  for (const scheme of ["light", "dark"]) {
+    const p = await open({ now: "2026-12-08T15:05:39", vp: { width: 390, height: 844 }, scheme, touch: true });
+    assert.equal(await scrim(p), 0, "没打开时不压暗");
+    // 日历的一天：日历卡片在暗处上面，弹窗底色和卡片不一样
+    await p.locator('.cal-day[data-date="2026-12-15"]').scrollIntoViewIfNeeded();
+    await p.locator('.cal-day[data-date="2026-12-15"]').click(); await p.waitForTimeout(350);
+    assert.equal(await scrim(p), 1, `${scheme} 打开日历小窗后压暗`);
+    const st = await p.evaluate(() => {
+      const cs = (el) => getComputedStyle(el);
+      return { card: cs(document.getElementById("calCard")).backgroundColor, pop: cs(document.getElementById("calPop")).backgroundColor,
+        cardZ: Number(cs(document.getElementById("calCard")).zIndex), scrimZ: Number(getComputedStyle(document.body, "::before").zIndex), shadow: cs(document.getElementById("calPop")).boxShadow };
+    });
+    assert.notEqual(st.pop, st.card, `${scheme} 弹窗和卡片一个颜色`);
+    assert.ok(st.cardZ > st.scrimZ, "日历卡片要在暗处上面");
+    assert.match(st.shadow, /56px/, "弹窗阴影没加深");
+    // 点暗处（顶上那一块，不在日历卡片里）收起，不会点到下面的东西
+    const box = await p.locator("#calCard").boundingBox();
+    await p.mouse.click(200, Math.max(70, box.y - 20)); await p.waitForTimeout(400);
+    assert.equal(await p.locator("#calPop").isHidden(), true, "点暗处没收起");
+    assert.equal(await scrim(p), 0);
+    // 档案菜单：顶栏留在亮处
+    await p.click("#profileBtn"); await p.waitForTimeout(300);
+    assert.equal(await scrim(p), 1);
+    assert.ok(await p.evaluate(() => Number(getComputedStyle(document.querySelector(".topbar")).zIndex) > 27));
+    await p.mouse.click(200, 600); await p.waitForTimeout(300);
+    assert.equal(await p.locator("#profileMenu").isHidden(), true);
+    // 口径说明：总览卡片留在亮处
+    await p.click("#modeInfoBtn"); await p.waitForTimeout(300);
+    assert.equal(await scrim(p), 1);
+    assert.ok(await p.evaluate(() => Number(getComputedStyle(document.getElementById("hero")).zIndex) > 27));
+    noErrors(p); await close(p);
+  }
+  // 动效：底部小窗从下面往上滑（开始时在原位下面）
+  const p = await open({ now: "2026-12-08T15:05:39", vp: { width: 390, height: 844 }, touch: true, motion: true });
+  await p.locator('.cal-day[data-date="2026-12-15"]').scrollIntoViewIfNeeded();
+  await p.locator('.cal-day[data-date="2026-12-15"]').click();
+  const kf = await p.evaluate(() => document.getElementById("calPop").getAnimations().map((a) => a.effect.getKeyframes()[0].transform).join("|"));
+  assert.match(kf, /translateY\(28px\)/, kf);
+  noErrors(p); await close(p);
+});
+
 // ─── 跑 ──────────────────────────────────────────────────────────────────────
 (async () => {
   const only = process.argv[2];

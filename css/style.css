@@ -94,6 +94,10 @@
   --on-accent: #fff;                 /* 主色块上的字 */
   --raise: var(--card);              /* 有色块里再抬起来的一层（展开的账户） */
   --tile: rgba(120, 120, 128, 0.07); /* 卡片里的小卡片（日历右边的一块块） */
+  /* 弹出的一层（手机上）：比卡片亮一档的底色、更深的阴影，后面的页面压暗 */
+  --pop-bg: #ffffff;
+  --pop-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 12px rgba(0, 0, 0, 0.08), 0 20px 56px rgba(0, 0, 0, 0.26);
+  --scrim: rgba(20, 16, 12, 0.32);
 }
 /* ─── 天色：总览卡片（今日已赚、存款合计、市场体温）的底色跟着一天的时间变 ───────────
    js/app.js 按此刻的时间在 <html data-sky> 写清晨 dawn（6–9 点）、白天 day（9–16 点）、傍晚 dusk（16–19 点）、夜里 night。
@@ -155,6 +159,9 @@
     color-scheme: dark;
     --on-accent: #07111d;
     --raise: var(--card-2);
+    --pop-bg: #34312d;
+    --pop-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 20px 56px rgba(0, 0, 0, 0.75);
+    --scrim: rgba(0, 0, 0, 0.55);
     --tile: rgba(118, 118, 128, 0.14);
     --bg: #121110;
     --card: #1f1d1b;
@@ -183,6 +190,9 @@
   color-scheme: dark;
   --on-accent: #07111d;
   --raise: var(--card-2);
+  --pop-bg: #34312d;
+  --pop-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 20px 56px rgba(0, 0, 0, 0.75);
+  --scrim: rgba(0, 0, 0, 0.55);
   --tile: rgba(118, 118, 128, 0.14);
   --bg: #121110;
   --card: #1f1d1b;
@@ -1765,10 +1775,36 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 @media (max-width: 720px) {
   .act-pop, .cal-pop {
     position: fixed; left: 12px !important; right: 12px; top: auto !important; bottom: calc(72px + env(safe-area-inset-bottom));
-    width: auto; max-width: none; max-height: 70vh; overflow: auto; z-index: 26;
-    box-shadow: 0 0 0 0.5px var(--line), 0 -8px 40px rgba(0, 0, 0, 0.25);
+    width: auto; max-width: none; max-height: 70vh; overflow: auto; z-index: 29;
   }
 }
+
+/* 手机上弹出的一层和页面拉开层次：
+   1. 后面的页面（连同顶栏、底部入口）压暗，点暗处收起；点开它的那块（总览卡片、顶栏、日历、逐月到手、市场那张卡片）留在亮处
+   2. 弹窗用比卡片亮一档的底色（--pop-bg）、更深的阴影
+   3. 底部的小窗从下面滑上来（js 的 fxPopIn），暗处淡入淡出
+   设置面板是 <dialog>，本来就有压暗的背景，不用这里的 */
+@media (max-width: 720px) {
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: 27; background: var(--scrim);
+    opacity: 0; pointer-events: none; transition: opacity 0.22s var(--ease);
+  }
+  body:has(#calPop:not([hidden]), #actPop:not([hidden]), #modePop:not([hidden]), #profileMenu:not([hidden]), .mk-pop:not([hidden]))::before {
+    opacity: 1; pointer-events: auto;
+  }
+  .hero:has(#modePop:not([hidden])),
+  .topbar:has(#profileMenu:not([hidden])),
+  .cal-card:has(#calPop:not([hidden])),
+  #monthlyCard:has(#actPop:not([hidden])),
+  .mk-card:has(.mk-pop:not([hidden])) { z-index: 28; }
+  .cal-pop, .act-pop, .profile-menu, .mk-pop, .tooltip.pinned { background: var(--pop-bg); box-shadow: var(--pop-shadow); }
+  .tooltip.pinned { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .mk-pop { color: var(--text); }
+  /* 往下展开的（档案菜单、口径说明、市场的 ⓘ）：从上面落下来，比电脑上幅度大一点 */
+  .profile-menu, .mode-pop, .mk-pop { transform-origin: 50% 0; animation: popDown 0.26s var(--ease); }
+}
+@keyframes popDown { from { opacity: 0; transform: translateY(-10px) scale(0.96); } }
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) { body::before { transition: none; } .profile-menu, .mode-pop, .mk-pop { animation: none; } }
 
 /* 数字字体放在最后再说一次：上面不少输入框、按钮写了 font: inherit，会把字体改回正文的 */
 :root input[type="number"], :root .act-cell { font-family: var(--font-num); }

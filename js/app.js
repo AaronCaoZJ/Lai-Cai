@@ -115,10 +115,17 @@
   }
   // 点开的小窗（日历的一天、到手核对的一格）：从点的那个格子下面浮出来——淡入、对焦、从格子那一点略微放大；
   // ox 是格子中间在小窗里的横坐标。关掉时快速淡出再藏起来；关到一半又打开（换了一个格子）就接着打开
+  // 手机上小窗固定在屏幕底部（css「手机上弹出的一层」），改成从下面滑上来、往下滑走
+  const popAtBottom = () => matchMedia("(max-width: 720px)").matches;
   function fxPopIn(pop, ox) {
     if (!fxOn()) return;
     pop._fxClosing = false;
     pop.getAnimations().forEach((a) => a.cancel());
+    if (popAtBottom()) {
+      pop.style.transformOrigin = "50% 100%";
+      pop.animate([{ opacity: 0, transform: "translateY(28px) scale(0.98)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: FX_EASE });
+      return;
+    }
     pop.style.transformOrigin = `${Math.round(ox)}px 0`;
     pop.animate([{ opacity: 0, transform: "translateY(-8px) scale(0.94)", filter: "blur(6px)" }, { opacity: 1, transform: "none", filter: "blur(0px)" }],
       { duration: 280, easing: FX_EASE });
@@ -127,8 +134,10 @@
     if (pop.hidden || !fxOn()) { pop.hidden = true; return; }
     if (pop._fxClosing) return;
     pop._fxClosing = true;
-    const a = pop.animate([{ opacity: 1, transform: "none", filter: "blur(0px)" }, { opacity: 0, transform: "translateY(-4px) scale(0.97)", filter: "blur(3px)" }],
-      { duration: 160, easing: FX_SHUT, fill: "forwards" });
+    const a = pop.animate(popAtBottom()
+      ? [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(20px)" }]
+      : [{ opacity: 1, transform: "none", filter: "blur(0px)" }, { opacity: 0, transform: "translateY(-4px) scale(0.97)", filter: "blur(3px)" }],
+      { duration: popAtBottom() ? 200 : 160, easing: FX_SHUT, fill: "forwards" });
     a.finished.then(() => { if (pop._fxClosing) { pop._fxClosing = false; pop.hidden = true; } a.cancel(); }, () => {});
   }
 
