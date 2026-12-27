@@ -1742,7 +1742,7 @@ test("日历：本周已上班、本月和今年的工作日、年假余额、�
   assert.deepEqual(await day(p, "2026-12-01"), { kind: "leave", done: false, sub: "年假", badge: "假", other: "", tag: "BUTTON" });
   assert.equal((await day(p, "2026-12-03")).done, true);
   assert.equal((await day(p, "2026-12-07")).done, false);
-  assert.equal((await day(p, "2026-12-05")).tag, "DIV", "周末不能点");
+  assert.equal((await day(p, "2026-12-05")).tag, "BUTTON", "周末也能点（设加班、公司调班）");
   // 请假的日子不算工作日：看板「本月第几个工作日」跟着变
   assert.equal((await snap(p)).wdMonth, 22);
   // 下班以后今天算上完
@@ -1754,7 +1754,7 @@ test("日历：本周已上班、本月和今年的工作日、年假余额、�
   assert.equal((await day(p, "2026-11-10")).sub, "发薪");
   assert.equal(await p.locator("#calToday").isVisible(), true);
   await p.click("#calPrev");
-  assert.deepEqual(await day(p, "2026-10-01"), { kind: "holiday", done: false, sub: "国庆", badge: "休", other: "", tag: "DIV" });
+  assert.deepEqual(await day(p, "2026-10-01"), { kind: "holiday", done: false, sub: "国庆", badge: "休", other: "", tag: "BUTTON" });
   assert.deepEqual(await day(p, "2026-10-10"), { kind: "work", done: true, sub: "补班", badge: "班", other: "", tag: "BUTTON" });
   // 翻月时日历高度不变（固定 6 行）
   const h1 = await p.locator("#calGrid").boundingBox();
@@ -1800,7 +1800,7 @@ test("请假扣工资：日历上补记上个月的事假，那个月算的应�
   await p.click("#calPrev");
   await p.click('.cal-day[data-date="2026-11-12"]');
   await p.click("#calPop [data-act=plus]");
-  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /事假按日薪扣工资；年假、补休、病假、休假带薪照发/);
+  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /事假按日薪扣工资；年假、调休、病假、休假带薪照发/);
   await p.click('#calPop [data-leave="personal"]');
   const nov = await exp(11);
   assert.match(nov.lv, /已按事假 2 天扣 −¥2,857/);
@@ -1872,7 +1872,7 @@ test("日历：点工作日请假（连续几个工作日、跳过周末），�
   // 新加坡：国庆日落在周日，周一补假；叠加中国的法定假日
   p = await open({ now: "2026-08-10T11:00:00", profiles: [{ id: "a", name: "实习", region: "sg", sg_gross: 3000 }] });
   assert.equal((await snap(p)).label, "国庆日假期");
-  assert.deepEqual(await day(p, "2026-08-10"), { kind: "holiday", done: false, sub: "国庆日补假", badge: "休", other: "", tag: "DIV" });
+  assert.deepEqual(await day(p, "2026-08-10"), { kind: "holiday", done: false, sub: "国庆日补假", badge: "休", other: "", tag: "BUTTON" });
   assert.match((await cal(p)).stats, /下一个公共假期 屠妖节 11 月 7 日起 连休 3 天/);
   await p.click(".cal-other");
   for (let i = 0; i < 2; i++) await p.click("#calNext");
@@ -1887,6 +1887,79 @@ test("日历：点工作日请假（连续几个工作日、跳过周末），�
   const [weekTop, gridTop] = await p.evaluate(() => [document.getElementById("calWeek").getBoundingClientRect().top, document.getElementById("calGrid").getBoundingClientRect().top]);
   assert.ok(weekTop < gridTop, "手机上本周应该在月历上面");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横向溢出");
+  noErrors(p); await close(p);
+});
+
+test("日历：每一天都能设——休息日加班、公司调班，工作日改成休息日（公司调休），算工作日的天数跟着变；每年调休可以不填，填了算已休、还剩几天", async () => {
+  let p = await open({ now: "2026-12-04T15:00:00", profiles: [{ id: "a", name: "x", comp_leave: 5, leaves: { "2026-12-01": "comp" } }] });
+  assert.equal((await day(p, "2026-12-01")).sub, "调休", "「补休」改叫「调休」");
+  let c = await cal(p);
+  assert.match(c.stats, /2026 年调休 还剩 4 天 已休 1 天 共 5 天/);
+  assert.match(c.stats, /本月工作日 2 \/ 22 天/);
+  // 周六加班：这天算工作日，这个月多一个工作日
+  await p.click('.cal-day[data-date="2026-12-05"]');
+  assert.match(await p.locator("#calPop").innerText(), /12 月 5 日 周六\s*休息/);
+  assert.equal(await p.locator("#calPop .cal-pop-types").count(), 0, "休息日不能标请假");
+  await p.click('#calPop [data-shift="ot"]');
+  assert.deepEqual(await day(p, "2026-12-05"), { kind: "work", done: false, sub: "加班", badge: "加", other: "", tag: "BUTTON" });
+  assert.equal((await snap(p)).wdMonth, 23);
+  assert.match((await cal(p)).stats, /本月工作日 2 \/ 23 天 还要上 21 天 请假 1 天 含加班 1 天/);
+  // 改成公司调班
+  await p.click('.cal-day[data-date="2026-12-05"]');
+  assert.match(await p.locator("#calPop").innerText(), /已设成加班/);
+  await p.click('#calPop [data-shift="work"]');
+  assert.deepEqual(await day(p, "2026-12-05"), { kind: "work", done: false, sub: "调班", badge: "班", other: "", tag: "BUTTON" });
+  // 工作日改成休息日：不上班，也不算请假
+  await p.click('.cal-day[data-date="2026-12-11"]');
+  assert.equal(await p.locator("#calPop .cal-pop-types").count(), 1, "工作日照样能标请假");
+  await p.click('#calPop [data-shift="rest"]');
+  assert.deepEqual(await day(p, "2026-12-11"), { kind: "rest", done: false, sub: "休息", badge: "休", other: "", tag: "BUTTON" });
+  assert.equal((await snap(p)).wdMonth, 22);
+  assert.match((await cal(p)).stats, /本月工作日 2 \/ 22 天 还要上 20 天 请假 1 天/);
+  // 刷新还在；再改回去
+  await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
+  assert.equal((await day(p, "2026-12-05")).sub, "调班", "刷新后调班没了");
+  await p.click('.cal-day[data-date="2026-12-11"]');
+  assert.match(await p.locator("#calPop").innerText(), /已改成休息日[\s\S]*恢复成工作日/);
+  await p.click("#calPop [data-act=clearShift]");
+  assert.equal((await day(p, "2026-12-11")).kind, "work");
+  await p.click('.cal-day[data-date="2026-12-05"]');
+  await p.click("#calPop [data-act=clearShift]");
+  assert.deepEqual(await day(p, "2026-12-05"), { kind: "rest", done: false, sub: "", badge: "", other: "", tag: "BUTTON" });
+  // 已经标了请假的工作日改成休息日：请假去掉
+  await p.click('.cal-day[data-date="2026-12-01"]');
+  await p.click('#calPop [data-shift="rest"]');
+  assert.equal((await day(p, "2026-12-01")).sub, "休息");
+  assert.match((await cal(p)).stats, /2026 年调休 还剩 5 天 已休 0 天 共 5 天/);
+  // 今天（周五）改成休息：看板显示休息日，今天不计薪
+  await p.click('.cal-day[data-date="2026-12-04"]');
+  await p.click('#calPop [data-shift="rest"]');
+  let s = await snap(p);
+  assert.equal(s.label, "休息日"); assert.equal(s.today, 0);
+  // 放假那天加班：元旦
+  await p.click("#calNext");
+  await p.click('.cal-day[data-date="2027-01-01"]');
+  assert.match(await p.locator("#calPop").innerText(), /元旦假期/);
+  await p.click('#calPop [data-shift="ot"]');
+  assert.equal((await day(p, "2027-01-01")).kind, "work");
+  await p.click('.cal-day[data-date="2027-01-01"]');
+  assert.match(await p.locator("#calPop").innerText(), /取消加班，恢复成元旦假期/);
+  await p.click("#calPop [data-act=clearShift]");
+  assert.equal((await day(p, "2027-01-01")).kind, "holiday");
+  noErrors(p); await close(p);
+
+  // 周六加班那天：看板显示「加班中」，今天计薪
+  p = await open({ now: "2026-12-05T11:00:00", profiles: [{ id: "a", name: "x", shifts: { "2026-12-05": "ot" } }] });
+  s = await snap(p);
+  assert.equal(s.label, "加班中"); assert.ok(s.today > 0, "加班那天应该计薪");
+  noErrors(p); await close(p);
+
+  // 每年调休可以不填：年假、调休都没填时只有一块提示；填了调休、没填年假时不再提示
+  p = await open({ now: "2026-12-04T15:00:00" });
+  assert.match((await cal(p)).stats, /年假、调休 在设置里填每年几天年假、调休，这里就能算还剩几天/);
+  assert.doesNotMatch((await cal(p)).stats, /年调休/);
+  await p.click("#settingsBtn");
+  assert.equal(await p.locator('.row[data-key="comp_leave"]').count(), 1, "设置里有每年调休");
   noErrors(p); await close(p);
 });
 

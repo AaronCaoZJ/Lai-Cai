@@ -157,8 +157,10 @@
     ot_v: 2,                                         // 第 2 版起「加班到」不再跟着晚饭开关（迁移见 upgradeProfile）
     workdays: [1, 2, 3, 4, 5], day_basis: "actual",
     annual_leave: 0,                                 // 每年几天年假：日历上算还剩几天；0 = 不统计
+    comp_leave: 0,                                   // 每年几天调休：日历上算还剩几天；0 = 不统计
     leave_unpaid: ["personal"],                      // 哪几种请假扣工资（按日薪扣，算进那个月的应发和到手）；默认只扣事假
     leaves: null,                                    // 请假：{ "2026-12-24": "annual", … }，类型见 LEAVES；跟着档案同步
+    shifts: null,                                    // 某一天改上不上班：{ "2026-12-26": "ot" | "work" | "rest" }，见 SHIFTS；跟着档案同步
     payslips: null,                                  // 到手核对：{ "2026-11": { net, gross, si, hf, tax, note } }，填的是工资条 / 到账的实际数
   };
   // 账户类型就是存款页的分类（资产组成、变化、账户分组都按它）；颜色用配色里校验过的图表色，跟着类别走。
@@ -185,8 +187,8 @@
     { key: "recv", name: "应收", kinds: SAV_RECV, color: "var(--sav-recv)" },
   ];
   const savGroup = (kind) => SAV_GROUPS.find((g) => g.kinds.includes(kind)) || SAV_GROUPS[0];
-  // 档案里的「记录」（不是设置）：恢复默认、复制档案时不跟着变；家庭共享时只带 leaves（对方算今天上不上班要用），不带工资条
-  const RECORD_KEYS = ["leaves", "payslips"];
+  // 档案里的「记录」（不是设置）：恢复默认、复制档案时不跟着变；家庭共享时带 leaves、shifts（对方算今天上不上班要用），不带工资条
+  const RECORD_KEYS = ["leaves", "shifts", "payslips"];
   const PROFILE_KEYS = Object.keys(DEFAULTS).concat("name");
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o && typeof o === "object" && k in o).map((k) => [k, o[k]]));
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -578,16 +580,27 @@
   // 另一个地区的公共假期（日历上可以叠加显示，不影响上不上班）
   const otherHolidayOf = (d, s = state) => { const h = (s.region === "sg" ? HOLIDAYS : SG_HOLIDAYS)[ymd(d)]; return h && h.type === "off" ? h : null; };
 
-  // 请假：在日历上点工作日标记。请假的日子不算工作日（和法定假日一样，月薪按剩下的工作日摊）
-  const LEAVES = { annual: "年假", comp: "补休", sick: "病假", personal: "事假", other: "休假" };
+  // 请假：在日历上点工作日标记。请假的日子不算工作日（和法定假日一样，月薪按剩下的工作日摊）。调休 = 用加班换来的假
+  const LEAVES = { annual: "年假", comp: "调休", sick: "病假", personal: "事假", other: "休假" };
+  // 某一天改上不上班（在日历上点那天设）：休息日加班、公司调班（这两种这天算工作日）；工作日改成休息（公司调休，不算请假）。
+  // 算工作日的天数、月薪怎么摊、扣工资的请假，都按改过以后的算
+  const SHIFTS = { ot: "加班", work: "调班", rest: "休息" };
+  const shiftOf = (d, s = state) => {
+    const X = s.shifts, k = X && typeof X === "object" ? X[ymd(d)] : null;
+    return Object.prototype.hasOwnProperty.call(SHIFTS, k) ? k : null;
+  };
   const leaveOf = (d, s = state) => {
     const L = s.leaves, k = L && typeof L === "object" ? L[ymd(d)] : null;
     return Object.prototype.hasOwnProperty.call(LEAVES, k) ? k : null;
   };
-  // 不算请假时这天要不要上班（周末、放假、调休上班）
-  const baseWorkday = (d, s = state) => {
+  // 不算请假时这天要不要上班：先看这天有没有改过（加班、调班、改休息），再看周末、放假、调休上班
+  const naturalWorkday = (d, s = state) => {
     const h = holidayOf(d, s);
     return h ? h.type === "work" : (s.workdays || []).includes(d.getDay());
+  };
+  const baseWorkday = (d, s = state) => {
+    const sh = shiftOf(d, s);
+    return sh ? sh !== "rest" : naturalWorkday(d, s);
   };
   const isWorkday = (d, s = state) => baseWorkday(d, s) && !leaveOf(d, s);
   // 扣工资的请假（设置里选哪几种，默认事假）：某年每个月请了几天、按日薪扣多少。
@@ -770,7 +783,8 @@
       st = "work";
       if (sec >= sch.off) { ot = true; label = "加班中"; cdLabel = "加班还剩"; cdSec = sch.en - sec; }
       else {
-        label = hol ? "调休上班中" : "上班中"; cdLabel = "距离下班";
+        const sh = shiftOf(t, S_);
+        label = sh === "ot" ? "加班中" : sh === "work" ? "调班上班中" : hol ? "调休上班中" : "上班中"; cdLabel = "距离下班";
         // 有加班时数到合同下班；下班点落在晚饭里，就数到晚饭开始
         const b = sch.en > sch.off && sch.breaks.find((x) => x.a < sch.off && sch.off <= x.b);
         cdSec = (b ? b.a : sch.off) - sec;
@@ -1262,9 +1276,10 @@
     !(model.sg && model.sg.endY != null && d >= new Date(model.sg.endY, model.sg.endM, 1));
   // 一天是什么：work 要上班 / leave 请假 / holiday 公共假期 / rest 周末、不在职
   function dayInfo(d, s = state) {
-    const h = holidayOf(d, s), base = employedOn(d) && baseWorkday(d, s), lv = base ? leaveOf(d, s) : null;
-    const kind = lv ? "leave" : h && h.type === "off" ? "holiday" : base ? "work" : "rest";
-    return { h, lv, kind, makeup: kind === "work" && !!(h && h.type === "work") };
+    const h = holidayOf(d, s), base = employedOn(d) && baseWorkday(d, s), lv = base ? leaveOf(d, s) : null, sh = employedOn(d) ? shiftOf(d, s) : null;
+    // 放假那天改成加班也算上班；工作日改成休息就是休息（不算请假）
+    const kind = lv ? "leave" : base ? "work" : h && h.type === "off" && sh !== "rest" ? "holiday" : "rest";
+    return { h, lv, sh, kind, makeup: kind === "work" && !sh && !!(h && h.type === "work") };
   }
 
   // from 之后的下一段公共假期（正在放的那段不算）。hday = 第一个假日；start–end = 连着不上班的整段（含周末），
@@ -1320,21 +1335,26 @@
     }
     const todayPending = dayInfo(today, s).kind === "work" && !doneToday;
     const count = (a, b) => {
-      let total = 0, done = 0, leave = 0;
+      let total = 0, done = 0, leave = 0, ot = 0;
       for (let d = a; d <= b; d = addDays(d, 1)) {
         const info = dayInfo(d, s);
-        if (info.kind === "work") { total++; if (isDone(d, info)) done++; } else if (info.kind === "leave") leave++;
+        if (info.kind === "work") { total++; if (isDone(d, info)) done++; if (info.sh === "ot") ot++; } else if (info.kind === "leave") leave++;
       }
-      return { total, done, leave };
+      return { total, done, leave, ot };
     };
     const month = count(new Date(y, m - 1, 1), new Date(y, m - 1, daysInMonth(y, m)));
     const year = count(new Date(y, 0, 1), new Date(y, 11, 31));
-    let taken = 0, planned = 0;
-    for (const [k, v] of Object.entries(s.leaves && typeof s.leaves === "object" ? s.leaves : {})) {
-      const d = dateOf(k);
-      if (v !== "annual" || !d || d.getFullYear() !== y || dayInfo(d, s).kind !== "leave") continue;
-      if (dayDiff(d, today) >= 0) taken++; else planned++;
-    }
+    // 今年的年假、调休：已经休了几天、后面安排了几天
+    const used = (type) => {
+      const o = { taken: 0, planned: 0 };
+      for (const [k, v] of Object.entries(s.leaves && typeof s.leaves === "object" ? s.leaves : {})) {
+        const d = dateOf(k);
+        if (v !== type || !d || d.getFullYear() !== y || dayInfo(d, s).kind !== "leave") continue;
+        if (dayDiff(d, today) >= 0) o.taken++; else o.planned++;
+      }
+      return o;
+    };
+    const { taken, planned } = used("annual"), comp = Object.assign(used("comp"), { quota: Math.max(0, Math.round(num(s.comp_leave))) });
     let nextLeave = null;
     for (let k = 1; k <= 370 && !nextLeave; k++) {
       const d = addDays(today, k), info = dayInfo(d, s);
@@ -1347,7 +1367,7 @@
       }
       nextLeave = { d, n, what: types.size === 1 ? [...types][0] : `请假（${[...types].join("、")}）` };
     }
-    return { week, wDone, wLeft, todayPending, month, year, quota: Math.max(0, Math.round(num(s.annual_leave))), taken, planned, nextLeave, hol: nextHolidayBlock(today, s) };
+    return { week, wDone, wLeft, todayPending, month, year, quota: Math.max(0, Math.round(num(s.annual_leave))), taken, planned, comp, nextLeave, hol: nextHolidayBlock(today, s) };
   }
 
   function renderCalendar(snap) {
@@ -1362,7 +1382,7 @@
 
     setText($("calTitle"), `${y} 年 ${m} 月`);
     $("calToday").hidden = !calNav;
-    setText($("calSub"), sg ? "新加坡公共假期 · 点要上班的日子可以标记请假" : "法定节假日和调休 · 点要上班的日子可以标记请假");
+    setText($("calSub"), sg ? "新加坡公共假期 · 点任意一天：请假、调休、加班、调班" : "法定节假日和调休 · 点任意一天：请假、调休、加班、调班");
     const years = sg ? SG_HOLIDAY_YEARS : HOLIDAY_YEARS;
     const note = $("calNote");
     note.textContent = s.holidays === false ? "设置里关掉了按公共假期放假，只按「工作日」设置算。"
@@ -1377,6 +1397,9 @@
       let badge = "", sub = "", cls = "";
       const words = [`${md2(d)} 周${WEEK[d.getDay()]}`];
       if (info.kind === "leave") { badge = "假"; sub = LEAVES[info.lv]; cls = "leave"; words.push(`${sub}（点一下修改）`); }
+      else if (info.sh === "ot") { badge = "加"; sub = "加班"; cls = "ot"; words.push("加班，这天算上班（点一下修改）"); }
+      else if (info.sh === "work") { badge = "班"; sub = "调班"; cls = "work"; words.push("公司调班，这天上班（点一下修改）"); }
+      else if (info.sh === "rest") { badge = "休"; sub = "休息"; cls = "off"; words.push("公司调休，这天休息（点一下修改）"); }
       else if (info.kind === "holiday") {
         badge = "休"; sub = info.h.inLieu ? `${info.h.name}补假` : info.h.name; cls = "off";
         words.push(info.h.inLieu ? `${info.h.name}落在周日，今天补假` : `${info.h.name}，放假`);
@@ -1386,9 +1409,9 @@
       if (inMonth && pays[k]) { words.push(pays[k] === "发薪" ? "发薪日" : `${pays[k]}到账`); if (!sub) { sub = pays[k].includes("、") ? "年终" : pays[k]; cls = "pay"; } }
       const oh = other && inMonth ? otherHolidayOf(d, s) : null;
       if (oh) words.push(`${sg ? "中国" : "新加坡"}：${oh.name}`);
-      const tap = inMonth && (info.kind === "work" || info.kind === "leave");
+      const tap = inMonth && employedOn(d);   // 这个月里在职的每一天都能点：工作日请假、改休息；休息日加班、调班
       const tag = tap ? "button" : "div", label = esc(words.join(" · "));
-      html += `<${tag}${tap ? ' type="button"' : ""} class="cal-day" data-date="${k}" data-kind="${info.kind}" data-time="${time}"` +
+      html += `<${tag}${tap ? ' type="button"' : ""} class="cal-day" data-date="${k}" data-kind="${info.kind}"${info.sh ? ` data-shift="${info.sh}"` : ""} data-time="${time}"` +
         `${done ? " data-done" : ""}${inMonth ? "" : " data-out"} title="${label}"${tap ? ` aria-label="${label}"` : ""}>` +
         `<span class="cal-n">${d.getDate()}</span>${badge ? `<span class="cal-badge ${cls}">${badge}</span>` : ""}` +
         `<span class="cal-sub ${cls}">${sub}</span>${oh ? `<span class="cal-o">${otherTag} · ${oh.name}</span>` : ""}</${tag}>`;
@@ -1399,7 +1422,7 @@
     $("calWeek").innerHTML = st.week.map(({ d, info, diff, done }) => {
       const kind = done ? "done" : info.kind === "work" ? (diff === 0 ? "today" : "todo") : info.kind;
       const g = { done: "✓", today: "今", holiday: "休", leave: "假" }[kind] || "";
-      const what = { done: "已上班", today: "今天上班", todo: "要上班", holiday: info.h && info.h.name, leave: LEAVES[info.lv], rest: "休息" }[kind];
+      const what = info.sh === "ot" ? "加班" : { done: "已上班", today: "今天上班", todo: "要上班", holiday: info.h && info.h.name, leave: LEAVES[info.lv], rest: "休息" }[kind];
       return `<li data-s="${kind}"${diff === 0 ? " data-today" : ""} title="周${WEEK[d.getDay()]} ${md2(d)} · ${esc(what || "")}"><span class="w">${WEEK[d.getDay()]}</span><span class="g">${g}</span></li>`;
     }).join("");
     let wt;
@@ -1419,17 +1442,25 @@
     const soon = (n) => `<span class="cd">${n === 0 ? "<b>今天</b>" : `<b>${n}</b><small>天后</small>`}</span>`;
     const rows = [];
     rows.push(`<li class="cal-tile half"><span class="k">本月工作日</span>${big(st.month.done, ` / ${st.month.total} 天`)}${meter(st.month.done, st.month.total)}` +
-      `${foot([`还要上 ${Math.max(0, st.month.total - st.month.done)} 天`, st.month.leave ? `请假 ${st.month.leave} 天` : ""])}</li>`);
+      `${foot([`还要上 ${Math.max(0, st.month.total - st.month.done)} 天`, st.month.leave ? `请假 ${st.month.leave} 天` : "", st.month.ot ? `含加班 ${st.month.ot} 天` : ""])}</li>`);
     rows.push(`<li class="cal-tile half"><span class="k">今年已上班</span>${big(st.year.done, ` / ${st.year.total} 天`)}${meter(st.year.done, st.year.total)}` +
-      `${foot([`还要上 ${Math.max(0, st.year.total - st.year.done)} 天`, st.year.leave ? `请假 ${st.year.leave} 天` : ""])}</li>`);
+      `${foot([`还要上 ${Math.max(0, st.year.total - st.year.done)} 天`, st.year.leave ? `请假 ${st.year.leave} 天` : "", st.year.ot ? `含加班 ${st.year.ot} 天` : ""])}</li>`);
     if (st.quota > 0) {
       const left = st.quota - st.taken - st.planned;
       rows.push(`<li class="cal-tile"><span class="k">${today.getFullYear()} 年年假</span>` +
         (left >= 0 ? big(left, " 天", "还剩 ") : big(-left, " 天", "超出 ")) +
         `<div class="meter leave"><i style="width:${pct(Math.min(1, st.taken / st.quota))}"></i><i class="plan" style="width:${pct(Math.min(1, st.planned / st.quota))}"></i></div>` +
         `${foot([`已休 ${st.taken} 天`, st.planned ? `已安排 ${st.planned} 天` : "", `共 ${st.quota} 天`])}</li>`);
-    } else {
-      rows.push(`<li class="cal-tile muted"><span class="k">年假</span><span class="tile-note">在<button type="button" class="link-btn" data-act="cal-settings">设置</button>里填每年几天年假，这里就能算还剩几天</span></li>`);
+    } else if (!st.comp.quota) {
+      rows.push(`<li class="cal-tile muted"><span class="k">年假、调休</span><span class="tile-note">在<button type="button" class="link-btn" data-act="cal-settings">设置</button>里填每年几天年假、调休，这里就能算还剩几天</span></li>`);
+    }
+    // 调休：设置里填了一年几天才算（可以不填）。和年假一样：还剩几天、已休、已安排
+    if (st.comp.quota > 0) {
+      const c = st.comp, left = c.quota - c.taken - c.planned;
+      rows.push(`<li class="cal-tile"><span class="k">${today.getFullYear()} 年调休</span>` +
+        (left >= 0 ? big(left, " 天", "还剩 ") : big(-left, " 天", "超出 ")) +
+        `<div class="meter leave"><i style="width:${pct(Math.min(1, c.taken / c.quota))}"></i><i class="plan" style="width:${pct(Math.min(1, c.planned / c.quota))}"></i></div>` +
+        `${foot([`已休 ${c.taken} 天`, c.planned ? `已安排 ${c.planned} 天` : "", `共 ${c.quota} 天`])}</li>`);
     }
     if (st.hol) {
       const h = st.hol;
@@ -1478,19 +1509,35 @@
     if (!names.length) return `请假都照发工资（带薪），只是这几天不算工作日。在${set}里可以选哪几种请假扣工资。`;
     return `${names.join("、")}按日薪扣工资${x ? `，${m} 月共扣 <b>${amt}</b>（${x.days} 天）` : ""}；${paid.length ? `${paid.join("、")}带薪照发。` : ""}扣哪几种在${set}里改。`;
   }
+  // 点开一天的小窗。本来要上班的日子：标请假（可以一次连着标几个工作日），或者改成休息日（公司调休，不算请假）；
+  // 本来休息的日子（周末、放假）和改成休息的日子：设成加班或者公司调班（这天算工作日），设过的可以改回去
   function renderCalPop(btn) {
-    const pop = $("calPop"), d = dateOf(calPop.k), lv = leaveOf(d), n = calPop.n;
-    const span = workdaysFrom(d, n), last = span[span.length - 1];
-    const run = lv ? leaveRun(d, lv) : [];
-    pop.innerHTML = `<div class="cal-pop-head"><b>${md2(d)} 周${WEEK[d.getDay()]}</b><span>${lv ? `已标记${LEAVES[lv]}` : "要上班"}</span>` +
-      `<button type="button" class="cal-pop-x" data-act="close" aria-label="关闭">×</button></div>` +
-      `<div class="cal-pop-n"><span>请假</span><button type="button" data-act="minus" aria-label="少一天"${n <= 1 ? " disabled" : ""}>−</button>` +
-      `<b>${n}</b><button type="button" data-act="plus" aria-label="多一天">+</button><span>个工作日</span>` +
-      `<small>${n > 1 && last ? `到 ${md2(last)}` : ""}</small></div>` +
-      `<div class="cal-pop-types">${Object.entries(LEAVES).map(([key, name]) => `<button type="button" data-leave="${key}"${key === lv ? ' aria-pressed="true"' : ""}>${name}</button>`).join("")}</div>` +
-      (lv ? `<div class="cal-pop-clear"><button type="button" class="link-btn danger" data-act="clear1">取消这天的${LEAVES[lv]}</button>` +
-        (run.length > 1 ? `<button type="button" class="link-btn danger" data-act="clearRun">取消这一段（${run.length} 天）</button>` : "") + `</div>` : "") +
-      `<p class="cal-pop-note">${leavePayNote(d)}</p>`;
+    const pop = $("calPop"), d = dateOf(calPop.k), info = dayInfo(d), sh = info.sh, natural = naturalWorkday(d), m = d.getMonth() + 1;
+    const head = (status) => `<div class="cal-pop-head"><b>${md2(d)} 周${WEEK[d.getDay()]}</b><span>${status}</span>` +
+      `<button type="button" class="cal-pop-x" data-act="close" aria-label="关闭">×</button></div>`;
+    const hol = info.h && info.h.type === "off" ? `${info.h.name}假期` : "";
+    if (natural && sh !== "rest") {
+      const lv = leaveOf(d), n = calPop.n, span = workdaysFrom(d, n), last = span[span.length - 1];
+      const run = lv ? leaveRun(d, lv) : [];
+      pop.innerHTML = head(lv ? `已标记${LEAVES[lv]}` : "要上班") +
+        `<div class="cal-pop-n"><span>请假</span><button type="button" data-act="minus" aria-label="少一天"${n <= 1 ? " disabled" : ""}>−</button>` +
+        `<b>${n}</b><button type="button" data-act="plus" aria-label="多一天">+</button><span>个工作日</span>` +
+        `<small>${n > 1 && last ? `到 ${md2(last)}` : ""}</small></div>` +
+        `<div class="cal-pop-types">${Object.entries(LEAVES).map(([key, name]) => `<button type="button" data-leave="${key}"${key === lv ? ' aria-pressed="true"' : ""}>${name}</button>`).join("")}</div>` +
+        (lv ? `<div class="cal-pop-clear"><button type="button" class="link-btn danger" data-act="clear1">取消这天的${LEAVES[lv]}</button>` +
+          (run.length > 1 ? `<button type="button" class="link-btn danger" data-act="clearRun">取消这一段（${run.length} 天）</button>` : "") + `</div>` : "") +
+        `<p class="cal-pop-note">${leavePayNote(d)}</p>` +
+        `<div class="cal-pop-alt"><button type="button" class="link-btn" data-shift="rest">改成休息日</button><small>公司调休，这天不上班也不算请假</small></div>`;
+    } else {
+      const status = sh ? (sh === "rest" ? "已改成休息日" : `已设成${SHIFTS[sh]}`) : hol || "休息";
+      const opts = [["ot", "加班"], ["work", "公司调班"]];
+      const back = sh ? (sh === "rest" ? "恢复成工作日" : `取消${SHIFTS[sh]}，恢复成${hol || "休息日"}`) : "";
+      pop.innerHTML = head(status) +
+        `<div class="cal-pop-acts">${opts.map(([key, name]) => `<button type="button" data-shift="${key}"${key === sh ? ' aria-pressed="true"' : ""}>${name}</button>`).join("")}</div>` +
+        (back ? `<div class="cal-pop-clear"><button type="button" class="link-btn danger" data-act="clearShift">${back}</button></div>` : "") +
+        `<p class="cal-pop-note">${sh === "rest" ? "这天不上班，也不算请假，" + m + " 月算的到手不变。" : ""}` +
+        `加班、调班的那天算工作日：${m} 月多一个工作日，月薪按工作日摊，到手不变；加班费没算进来，用调休抵的话，休的那天在日历上标「调休」。</p>`;
+    }
     pop.hidden = false;
     if (btn) {
       const card = $("calCard").getBoundingClientRect(), b = btn.getBoundingClientRect(), w = pop.offsetWidth;
@@ -3286,7 +3333,7 @@
   function createProfile(copy) {
     saveState();
     // 复制的是设置（比如拿来算另一个 offer），请假和工资条记录不带过去
-    const p = copy ? Object.assign(makeProfile(uniqueName(`${state.name} 副本`), state), { leaves: null, payslips: null }) : makeProfile(uniqueName("新档案"), {});
+    const p = copy ? Object.assign(makeProfile(uniqueName(`${state.name} 副本`), state), { leaves: null, shifts: null, payslips: null }) : makeProfile(uniqueName("新档案"), {});
     store.profiles.push(p);
     activate(p.id);
     openSheet();
@@ -3840,6 +3887,7 @@
       { key: "holidays", label: (s) => (isSG(s) ? "按公共假期放假" : "按法定节假日放假"), type: "toggle",
         hint: (s) => (isSG(s) ? `含 ${SG_HOLIDAY_YEARS.join("、")} 年新加坡公共假期，逢周日次日补假` : `含 ${HOLIDAY_YEARS.join("、")} 年国务院放假安排和调休`) },
       { key: "annual_leave", label: "每年年假", hint: "日历上算还剩几天；0 = 不统计", type: "number", suffix: "天", min: 0, max: 60, step: 1 },
+      { key: "comp_leave", label: "每年调休", hint: "可以不填；日历上算还剩几天，0 = 不统计", type: "number", suffix: "天", min: 0, max: 365, step: 1 },
       { key: "leave_unpaid", label: "扣工资的请假", hint: "选中的按日薪扣，算进那个月的到手", type: "chips", stack: true, options: () => Object.entries(LEAVES) },
       { key: "day_basis", label: "日薪口径", hint: "按当月实际工作日，或法定 21.75 天", type: "segmented", options: [["actual", "实际天数"], ["21.75", "21.75 天"]] },
     ] },
@@ -4334,12 +4382,15 @@
     if (act === "settings") { closeCalPop(); return openSheet(); }
     if (act === "minus" || act === "plus") { calPop.n = clamp(calPop.n + (act === "plus" ? 1 : -1), 1, 30); return renderCalPop(); }
     const L = Object.assign({}, state.leaves && typeof state.leaves === "object" ? state.leaves : {});
+    const X = Object.assign({}, state.shifts && typeof state.shifts === "object" ? state.shifts : {});
     if (b.dataset.leave) for (const x of workdaysFrom(d, calPop.n)) L[ymd(x)] = b.dataset.leave;
     else if (act === "clear1") delete L[calPop.k];
     else if (act === "clearRun") for (const x of leaveRun(d, leaveOf(d))) delete L[ymd(x)];
+    else if (b.dataset.shift) { X[calPop.k] = b.dataset.shift; delete L[calPop.k]; }   // 改了上不上班，这天原来标的请假就不要了
+    else if (act === "clearShift") { delete X[calPop.k]; delete L[calPop.k]; }
     else return;
     closeCalPop();
-    setState({ leaves: L });
+    setState({ leaves: L, shifts: Object.keys(X).length ? X : null });
   });
   document.addEventListener("click", (e) => { if (calPop && !e.target.closest("#calPop")) closeCalPop(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && calPop) closeCalPop(); });
