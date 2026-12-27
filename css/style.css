@@ -548,6 +548,10 @@ body.private .mode-pop .mv, body.private .mode-pop .md b { filter: var(--pv); }
   margin-top: 16px; font-size: var(--t-body); color: var(--hero-text-2);
   display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
 }
+.motivator .chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 999px; background: var(--hero-fill); font-size: var(--t-body);
+}
 .motivator b { color: var(--hero-text); font-weight: 600; }
 .motivator:empty { display: none; }   /* 还没上班、休息的日子不写，也不留空行 */
 

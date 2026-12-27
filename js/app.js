@@ -334,6 +334,11 @@
     const hms = `${h}:${pad(m)}:${pad(s)}`;
     return d ? `${d} 天 ${hms}` : hms;
   }
+  function durWords(sec) {
+    sec = Math.max(0, Math.ceil(sec / 60) * 60);
+    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60;
+    return h ? `${h} 小时${m ? ` ${m} 分` : ""}` : `${Math.max(1, m)} 分钟`;
+  }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const setText = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
   const setHTML = (el, h) => { if (el && el.__h !== h) { el.innerHTML = h; el.__h = h; } };
@@ -889,14 +894,35 @@
     }
   }
 
-  // ─── 主卡片底下一行 ────────────────────────────────────────────────────────
-  // 上班、午休时写今天下班前还能赚多少，下班后写今天赚了多少；还没上班、休息的日子不写
+  // ─── 小确幸 ────────────────────────────────────────────────────────────────
+  const TREATS = [
+    ["🧋", "一杯奶茶", 18], ["☕️", "一杯咖啡", 30], ["🍱", "一顿午饭", 45], ["🎬", "一张电影票", 60],
+    ["👕", "一件 T 恤", 129], ["🍲", "一顿火锅", 300], ["👟", "一双跑鞋", 899], ["🎧", "一副降噪耳机", 1899],
+    ["✈️", "一张周末机票", 2600], ["🏠", "一个月房租", 6000], ["📱", "一部新手机", 7999], ["💻", "一台笔记本", 12999],
+  ];
+
   function motivatorHTML(snap, mode) {
-    const E = snap.today(mode), daily = snap.daily(mode);
+    const E = snap.today(mode), rate = snap.perSec(mode), daily = snap.daily(mode);
     if (!(daily > 0)) return "";
-    if (snap.st === "off") return `<span>今天赚了 <b>${yuan(E)}</b></span>`;
-    if (snap.st === "work" || snap.st === "lunch") return `<span>下班前还能赚 <b>${yuan(Math.max(0, daily - E))}</b></span>`;
-    return "";
+    const done = TREATS.filter((x) => x[2] <= E).pop();
+    const next = TREATS.find((x) => x[2] > E);
+    const chip = done ? `<span class="chip">${done[0]} 已赚出${esc(done[1])}</span>` : "";
+    if (snap.st === "rest") return `<span>今天休息，钱包也在休息 💤</span>`;
+    if (snap.st === "off") {
+      return `${chip}<span>今天的 <b>${yuan(E)}</b> 已经落袋，下班！</span>`;
+    }
+    if (snap.st === "before") {
+      const first = TREATS.find((x) => x[2] <= daily) || TREATS[0];
+      return `<span>开工 <b>${durWords(first[2] / rate)}</b> 就能赚回${esc(first[1])} ${first[0]}</span>`;
+    }
+    if (!next) return `${chip}<span>今天的钱已经能买下这张清单上的所有东西了 🏆</span>`;
+    const need = (next[2] - E) / rate;
+    const left = snap.sch.total - snap.worked;
+    if (need <= left) {
+      return `${chip}<span>再过 <b>${durWords(need)}</b>，${esc(next[1])}就赚回来了 ${next[0]}</span>`;
+    }
+    const days = Math.ceil((next[2] - E) / daily);
+    return `${chip}<span>再上 <b>${days}</b> 个班，${esc(next[1])}就到手了 ${next[0]}</span>`;
   }
 
   // ─── 渲染：每 100ms ────────────────────────────────────────────────────────
@@ -1176,7 +1202,7 @@
     }
     if (pay) {
       const n = dayDiff(today, pay.d), lagged = model.payLag && pay.pt.lump;
-      setHTML($("evPayMain"), n === 0 ? "今天发薪" : `${mdStr(pay.d)}<small>还有 ${n} 天</small>`);
+      setHTML($("evPayMain"), n === 0 ? "今天发薪 🎉" : `${mdStr(pay.d)}<small>还有 ${n} 天</small>`);
       setHTML($("evPaySub"), parts(`预计到账 <b>${yuan(lagged ? pay.pt.salNet : pay.pt.net)}</b> · ` +
         (pay.pt.lump && !lagged ? `含一次性 ${yuan(pay.pt.lump)}` : `${pay.pt.x.month} 月工资`)));
     } else {
@@ -1202,7 +1228,7 @@
       const names = (d) => d.items.map((i) => partName(i.r, i.p)).join(" + ");
       const hows = [...new Set(a.items.map((i) => (i.separate ? "单独计税" : "并入当月工资预扣")))].join("、");
       setText($("evBonusLabel"), `下一笔：${names(a)}`);
-      setHTML($("evBonusMain"), n === 0 ? "今天到账" : `${mdStr(a.date)}<small>还有 ${n} 天</small>`);
+      setHTML($("evBonusMain"), n === 0 ? "今天到账 🎉" : `${mdStr(a.date)}<small>还有 ${n} 天</small>`);
       const after = days[1] ? ` · 之后：${names(days[1])} ${mdStr(days[1].date)}` : "";
       setHTML($("evBonusSub"), parts(`<b>${yuan(amount)}</b> → 到手约 <b>${yuan(net)}</b> · ${hows}${after}`));
     } else {
@@ -1229,7 +1255,7 @@
       const left = (startRest - t) / 1000;
       const rest = restLv ? LEAVES[restLv] : restHol && restHol.type === "off" ? `${restHol.name}假期` : "周末";
       wkLabel = left <= 0 ? rest : `距离${rest}`;
-      wkMain = left <= 0 ? `${rest}开始了` : dur(left);
+      wkMain = left <= 0 ? `${rest}开始了 🎉` : dur(left);
       wkSub = `${dayDiff(today, lastWork) === 0 ? "今天" : `周${WEEK[lastWork.getDay()]}`} ${hmStr(snap.sch.en)} 下班`;
       if (holidayOf(t)) wkSub = `今天调休上班 · ${wkSub}`;
     }
@@ -1896,7 +1922,7 @@
     if (S.goal) {
       const g = S.goal, left = g.amount - total, p = Math.max(0, Math.min(1, total / g.amount)), pace = savPace();
       goal = `<div class="sav-k">目标 <b class="money">${money(g.amount, B)}</b>${g.date ? ` · ${ymLabel(g.date)}前` : ""}</div>` +
-        `<div class="sav-goal-pct"><b>${Math.floor(p * 100)}%</b>${left > 0 ? `<span>还差 <b class="money">${money(left, B)}</b></span>` : "<span>已达到</span>"}</div>` +
+        `<div class="sav-goal-pct"><b>${Math.floor(p * 100)}%</b>${left > 0 ? `<span>还差 <b class="money">${money(left, B)}</b></span>` : "<span>已经达到 🎉</span>"}</div>` +
         `<div class="meter sav"><i style="width:${pct(p)}"></i></div>`;
       const notes = [];
       if (left > 0 && g.date) {
@@ -1921,7 +1947,7 @@
       if (!T.goal) { goal += `<div class="sav-fam-goal"><div class="sav-k">${esc(user)} 还没设目标</div></div>`; continue; }
       const have = savNetOf(T, fb).net, g = T.goal, left = g.amount - have, p = Math.max(0, Math.min(1, have / g.amount));
       goal += `<div class="sav-fam-goal"><div class="sav-k">${esc(user)} 的目标 <b class="money">${money(g.amount, fb)}</b>${g.date ? ` · ${ymLabel(g.date)}前` : ""}</div>` +
-        `<div class="sav-goal-pct"><b>${Math.floor(p * 100)}%</b>${left > 0 ? `<span>还差 <b class="money">${money(left, fb)}</b></span>` : "<span>已达到</span>"}</div>` +
+        `<div class="sav-goal-pct"><b>${Math.floor(p * 100)}%</b>${left > 0 ? `<span>还差 <b class="money">${money(left, fb)}</b></span>` : "<span>已经达到 🎉</span>"}</div>` +
         `<div class="meter sav"><i style="width:${pct(p)}"></i></div></div>`;
     }
     setHTML($("savGoal"), goal);

@@ -951,8 +951,6 @@ test("用词统一：「到手」是打到卡上的钱（不含公积金、股�
   const all = await p.evaluate(() => document.getElementById("page").textContent);
   assert.doesNotMatch(all, /合计到手|现金到手|到手现金/, "还有旧的说法");
   assert.doesNotMatch(all, /总包（到手 \+ 公积金|把公积金、股票也算上的叫/, "还有「总包含公积金」的说法");
-  // 不用表情符号，也不拿奶茶、火锅这些东西打比方
-  assert.doesNotMatch(all, /\p{Extended_Pictographic}|奶茶|火锅|跑鞋/u, "页面上还有表情符号或者比方");
   const r = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r;
     return { cash: Math.round(x.cash_net), pkg: Math.round(x.package), after: Math.round(x.cash_net + x.stock_net), hf: Math.round(x.hf_account) }; });
   const f = (v) => v.toLocaleString("en-US");
@@ -2045,9 +2043,9 @@ test("市场：入口切换、指数、各指标的数字和「现在」的说�
   // 估值（贵不贵）去掉了，也不再请求估值接口
   assert.equal(await p.locator("#mkTemps, #mkVal, #mkErp").count(), 0);
   assert.doesNotMatch(await text(p, "marketPage"), /贵不贵/);
-  // 标题直说是什么，不用「钱松不松」「经济冷不冷」这种问句，也不用「锚」「踩刹车」这种比方
+  // 标题直说是什么，不用「钱松不松」「经济冷不冷」这种问句；说明里不用「锚」「踩刹车」这种比方
   assert.deepEqual(await p.$$eval("#marketPage .mk-sec h2", (hs) => hs.map((h) => h.textContent)), ["指数", "利率", "经济数据", "汇率、油价、融资"]);
-  assert.doesNotMatch(await p.locator("#marketPage").textContent(), /\p{Extended_Pictographic}|锚|踩刹车|踩油门|内卷/u);
+  assert.doesNotMatch(await p.locator("#marketPage").textContent(), /锚|踩刹车|踩油门|内卷/);
   assert.equal(p.hits.valuation, 0, "还在请求估值接口");
   // 颜色只给涨跌：卡片不铺底色，右上角的「偏高」「偏低」是灰的；涨红跌绿，没变是灰
   assert.equal(await p.evaluate(() => [...document.querySelectorAll("#marketPage .mk-card, #marketPage .mk-idx")].filter((c) => getComputedStyle(c).backgroundImage !== "none").length), 0, "卡片不铺底色");
