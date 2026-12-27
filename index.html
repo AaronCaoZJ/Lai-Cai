@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
   <!-- 改了 css/、js/ 里的文件，要把这一页所有 ?v= 一起改掉，浏览器缓存和离线缓存才会换成新版 -->
-  <link rel="stylesheet" href="css/style.css?v=20261228b">
+  <link rel="stylesheet" href="css/style.css?v=20261228c">
 </head>
 <body>
   <header class="topbar">
@@ -328,7 +328,7 @@
       </section>
       <section class="card" aria-labelledby="savAccTitle">
         <div class="sav-card-head"><h2 id="savAccTitle">账户</h2><button type="button" class="pill-btn sm" id="savAddBtn" aria-expanded="false" aria-controls="savNewForm">＋ 添加账户</button></div>
-        <p class="card-sub">点开一个账户：看记录和走势、补记以前的月份、改名字和图标</p>
+        <p class="card-sub">点开账户看记录、补记、改名</p>
         <!-- 添加账户：直接在这里加，不用进「更新余额」（js/app.js 的 openSavNew） -->
         <form class="sav-new" id="savNewForm" hidden novalidate aria-label="添加账户"></form>
         <div class="sav-accounts" id="savAccounts"></div>
@@ -344,17 +344,17 @@
   <main class="page market" id="marketPage" aria-label="市场" hidden>
     <section class="mk-sec" aria-labelledby="mkIdxTitle">
       <!-- 更新时间和刷新按钮放在第一节的标题右边（原来开头那块「市场体温」去掉了） -->
-      <div class="mk-sec-head mk-sec-first"><h2 id="mkIdxTitle">今天的指数</h2><span class="mk-status"><span id="mkStatus">正在取数…</span><button type="button" class="mk-refresh" id="mkRefresh" title="重新取数" aria-label="重新取数"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button></span><p class="card-sub" id="mkIdxNote"></p></div>
+      <div class="mk-sec-head mk-sec-first"><h2 id="mkIdxTitle">指数</h2><span class="mk-status"><span id="mkStatus">正在取数…</span><button type="button" class="mk-refresh" id="mkRefresh" title="重新取数" aria-label="重新取数"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button></span><p class="card-sub" id="mkIdxNote"></p></div>
       <div class="mk-idxs" id="mkIndices"><p class="mk-loading">正在取数…</p></div>
     </section>
 
     <section class="mk-sec" aria-labelledby="mkRateTitle">
-      <div class="mk-sec-head"><h2 id="mkRateTitle">钱松不松</h2><p class="card-sub">利率是钱的价格。钱便宜时，资金更愿意去股市；钱贵时，存款和债券更有吸引力，股票的估值容易被压。</p></div>
+      <div class="mk-sec-head"><h2 id="mkRateTitle">利率</h2></div>
       <div class="mk-grid" id="mkRates"><p class="mk-loading">正在取数…</p></div>
     </section>
 
     <section class="mk-sec" aria-labelledby="mkEcoTitle">
-      <div class="mk-sec-head"><h2 id="mkEcoTitle">经济冷不冷</h2><p class="card-sub">工厂有没有订单、物价涨得快不快。都是每月公布一次，卡片上写的是数据所属的月份。</p></div>
+      <div class="mk-sec-head"><h2 id="mkEcoTitle">经济数据</h2><p class="card-sub">月度数据，日期是数据所属的月份</p></div>
       <h3 class="mk-sub">中国</h3>
       <div class="mk-grid" id="mkEcoCn"><p class="mk-loading">正在取数…</p></div>
       <h3 class="mk-sub">美国</h3>
@@ -362,19 +362,19 @@
     </section>
 
     <section class="mk-sec" aria-labelledby="mkOutTitle">
-      <div class="mk-sec-head"><h2 id="mkOutTitle">汇率、油价和情绪</h2></div>
+      <div class="mk-sec-head"><h2 id="mkOutTitle">汇率、油价、融资</h2></div>
       <div class="mk-grid" id="mkOut"><p class="mk-loading">正在取数…</p></div>
     </section>
 
     <section class="card mk-glossary" aria-labelledby="mkGloTitle">
-      <h2 id="mkGloTitle">怎么读这一页</h2>
+      <h2 id="mkGloTitle">说明</h2>
       <dl>
-        <dt>同比</dt><dd>和去年同一个月比。CPI 同比 0.7%，就是东西比去年同月贵了 0.7%。</dd>
-        <dt>分位</dt><dd>现在的数字比过去多少时间高。分位 70%，就是过去 10 年里有 70% 的时间比现在低，现在算偏高。</dd>
-        <dt>百分点</dt><dd>两个百分数之差的单位。利率从 1.5% 涨到 2.0%，是涨了 0.5 个百分点，不是 0.5%。</dd>
-        <dt>红色和绿色</dt><dd>只表示涨跌：比上一次大了是红色，小了是绿色，没变是灰色（指数卡右上角是今天的涨跌）。涨跌不等于好坏，利率、失业率涨了也是红色；在高处还是低处写在右上角的灰色小标签里，好坏写在每张卡片的「现在」里。</dd>
+        <dt>同比</dt><dd>和去年同一个月比。</dd>
+        <dt>分位</dt><dd>过去多少时间比现在低。分位 70% 就是近 10 年有 70% 的时间比现在低。</dd>
+        <dt>百分点</dt><dd>两个百分数之差。1.5% 到 2.0% 是涨了 0.5 个百分点。</dd>
+        <dt>红色和绿色</dt><dd>只表示涨跌：比上一次大是红色，小是绿色，没变是灰色。涨跌不代表好坏。</dd>
       </dl>
-      <p class="mk-disclaimer">这一页只解释公开数据是什么意思，不预测涨跌，也不给买卖建议。数字来自腾讯行情和东方财富数据中心，每张卡片都写了日期；周末和节假日显示最近一个交易日的数。</p>
+      <p class="mk-disclaimer">只展示公开数据，不预测涨跌，不构成投资建议。数据来自腾讯行情和东方财富，周末和节假日显示最近一个交易日。</p>
     </section>
   </main>
 
@@ -446,11 +446,11 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
-  <script src="js/salary.js?v=20261228b"></script>
-  <script src="js/icons.js?v=20261228b"></script>
-  <script src="js/accicons.js?v=20261228b"></script>
-  <script src="js/sync.js?v=20261228b"></script>
-  <script src="js/market.js?v=20261228b"></script>
-  <script src="js/app.js?v=20261228b"></script>
+  <script src="js/salary.js?v=20261228c"></script>
+  <script src="js/icons.js?v=20261228c"></script>
+  <script src="js/accicons.js?v=20261228c"></script>
+  <script src="js/sync.js?v=20261228c"></script>
+  <script src="js/market.js?v=20261228c"></script>
+  <script src="js/app.js?v=20261228c"></script>
 </body>
 </html>

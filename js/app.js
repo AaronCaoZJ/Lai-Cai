@@ -334,11 +334,6 @@
     const hms = `${h}:${pad(m)}:${pad(s)}`;
     return d ? `${d} 天 ${hms}` : hms;
   }
-  function durWords(sec) {
-    sec = Math.max(0, Math.ceil(sec / 60) * 60);
-    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60;
-    return h ? `${h} 小时${m ? ` ${m} 分` : ""}` : `${Math.max(1, m)} 分钟`;
-  }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const setText = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
   const setHTML = (el, h) => { if (el && el.__h !== h) { el.innerHTML = h; el.__h = h; } };
@@ -894,35 +889,14 @@
     }
   }
 
-  // ─── 小确幸 ────────────────────────────────────────────────────────────────
-  const TREATS = [
-    ["🧋", "一杯奶茶", 18], ["☕️", "一杯咖啡", 30], ["🍱", "一顿午饭", 45], ["🎬", "一张电影票", 60],
-    ["👕", "一件 T 恤", 129], ["🍲", "一顿火锅", 300], ["👟", "一双跑鞋", 899], ["🎧", "一副降噪耳机", 1899],
-    ["✈️", "一张周末机票", 2600], ["🏠", "一个月房租", 6000], ["📱", "一部新手机", 7999], ["💻", "一台笔记本", 12999],
-  ];
-
+  // ─── 主卡片底下一行 ────────────────────────────────────────────────────────
+  // 上班、午休时写今天下班前还能赚多少，下班后写今天赚了多少；还没上班、休息的日子不写
   function motivatorHTML(snap, mode) {
-    const E = snap.today(mode), rate = snap.perSec(mode), daily = snap.daily(mode);
+    const E = snap.today(mode), daily = snap.daily(mode);
     if (!(daily > 0)) return "";
-    const done = TREATS.filter((x) => x[2] <= E).pop();
-    const next = TREATS.find((x) => x[2] > E);
-    const chip = done ? `<span class="chip">${done[0]} 已赚出${esc(done[1])}</span>` : "";
-    if (snap.st === "rest") return `<span>今天休息，钱包也在休息 💤</span>`;
-    if (snap.st === "off") {
-      return `${chip}<span>今天的 <b>${yuan(E)}</b> 已经落袋，下班！</span>`;
-    }
-    if (snap.st === "before") {
-      const first = TREATS.find((x) => x[2] <= daily) || TREATS[0];
-      return `<span>开工 <b>${durWords(first[2] / rate)}</b> 就能赚回${esc(first[1])} ${first[0]}</span>`;
-    }
-    if (!next) return `${chip}<span>今天的钱已经能买下这张清单上的所有东西了 🏆</span>`;
-    const need = (next[2] - E) / rate;
-    const left = snap.sch.total - snap.worked;
-    if (need <= left) {
-      return `${chip}<span>再过 <b>${durWords(need)}</b>，${esc(next[1])}就赚回来了 ${next[0]}</span>`;
-    }
-    const days = Math.ceil((next[2] - E) / daily);
-    return `${chip}<span>再上 <b>${days}</b> 个班，${esc(next[1])}就到手了 ${next[0]}</span>`;
+    if (snap.st === "off") return `<span>今天赚了 <b>${yuan(E)}</b></span>`;
+    if (snap.st === "work" || snap.st === "lunch") return `<span>下班前还能赚 <b>${yuan(Math.max(0, daily - E))}</b></span>`;
+    return "";
   }
 
   // ─── 渲染：每 100ms ────────────────────────────────────────────────────────
@@ -1051,25 +1025,23 @@
       title = "新加坡实习";
       rows = [
         ["gross", "税前", `${v} / 月`, `实习月薪 S$${fmt0(model.sg.sgd)}，按今天的汇率折成人民币。${lvNote}`],
-        ["net", "到手", `${v} / 月`, "实习不算个税、不交 CPF，所以和税前一样。"],
+        ["net", "到手", `${v} / 月`, "实习不算个税、不交 CPF，和税前一样。"],
         ["all", "总包", `${v} / 月`, "没有奖金和股票，也一样。"],
       ];
     } else {
       title = `${res.year} 年 ${m} 月`;
       rows = [
-        ["gross", "税前", `${yuan(pt.gross)} / 月`, (pt.ded ? `合同月薪 <b>${yuan(r.inp.gross)}</b>，${lvNote}` : "合同上的月薪：") + "还没扣五险一金和个税，也不含第 13 薪和年终奖。"],
-        ["net", "到手", `${yuan(pt.salNet)}`, `这个月实际打到卡上的工资：税前减去五险一金 <b>${yuan(pt.si)}</b>、个税 <b>${yuan(pt.salTax)}</b>。` +
-          "个税按累计预扣，越到年底扣得越多，所以每个月不一样。"],
-        ["all", "总包", `${yuan(r.package / r.n)} / 月`, `税前总包摊到每个月：月薪 <b>${yuan(r.salary_income)}</b>` +
-          (r.lump > 0.5 ? ` + 奖金 <b>${yuan(r.lump)}</b>（第 13 薪、年终奖）` : "（没有奖金）") +
-          (r.has_stock ? ` + 股票归属 <b>${yuan(r.vest)}</b>` : "") + `，÷ ${r.n} 个月。还没扣五险一金和个税，公积金另算。比较两份工作的待遇看它。`],
+        ["gross", "税前", `${yuan(pt.gross)} / 月`, (pt.ded ? `合同月薪 <b>${yuan(r.inp.gross)}</b>，${lvNote}` : "合同月薪，") + "没扣五险一金和个税，不含奖金。"],
+        ["net", "到手", `${yuan(pt.salNet)}`, `这个月打到卡上的工资：税前减五险一金 <b>${yuan(pt.si)}</b>、个税 <b>${yuan(pt.salTax)}</b>。个税累计预扣，越到年底越多。`],
+        ["all", "总包", `${yuan(r.package / r.n)} / 月`, `税前总包 ÷ ${r.n} 个月：月薪 <b>${yuan(r.salary_income)}</b>` +
+          (r.lump > 0.5 ? ` + 奖金 <b>${yuan(r.lump)}</b>` : "，没有奖金") +
+          (r.has_stock ? ` + 股票归属 <b>${yuan(r.vest)}</b>` : "") + `。没扣五险一金和个税，不含公积金。`],
       ];
     }
     setHTML(pop, `<h4>三种口径 · ${title}</h4>` + rows.map(([k, n, v, d]) =>
       `<button type="button" role="menuitemradio" aria-checked="${state.mode === k}" data-mode="${k}">` +
       `<span class="mn">${n}</span><span class="mv">${v}</span><span class="md">${d}</span></button>`).join("") +
-      `<p class="pop-note">主卡片上滚动的数字 = 所选口径的每月金额 ÷ 当月工作日 ÷ 每天的有效工时，按秒累加。点上面任意一行切换口径。</p>` +
-      `<p class="pop-note">整页的「到手」都指打到卡上的钱，不含公积金账户和股票。「总包」是现金加奖金（有股票也算上），分税前总包、税后总包，都不含公积金，公积金另算。</p>`);
+      `<p class="pop-note">主卡片的数字 = 所选口径的月额 ÷ 当月工作日 ÷ 每天工时，按秒累加。</p>`);
   }
   function placeModePop() {
     const pop = $("modePop");
@@ -1204,7 +1176,7 @@
     }
     if (pay) {
       const n = dayDiff(today, pay.d), lagged = model.payLag && pay.pt.lump;
-      setHTML($("evPayMain"), n === 0 ? "今天发薪 🎉" : `${mdStr(pay.d)}<small>还有 ${n} 天</small>`);
+      setHTML($("evPayMain"), n === 0 ? "今天发薪" : `${mdStr(pay.d)}<small>还有 ${n} 天</small>`);
       setHTML($("evPaySub"), parts(`预计到账 <b>${yuan(lagged ? pay.pt.salNet : pay.pt.net)}</b> · ` +
         (pay.pt.lump && !lagged ? `含一次性 ${yuan(pay.pt.lump)}` : `${pay.pt.x.month} 月工资`)));
     } else {
@@ -1230,7 +1202,7 @@
       const names = (d) => d.items.map((i) => partName(i.r, i.p)).join(" + ");
       const hows = [...new Set(a.items.map((i) => (i.separate ? "单独计税" : "并入当月工资预扣")))].join("、");
       setText($("evBonusLabel"), `下一笔：${names(a)}`);
-      setHTML($("evBonusMain"), n === 0 ? "今天到账 🎉" : `${mdStr(a.date)}<small>还有 ${n} 天</small>`);
+      setHTML($("evBonusMain"), n === 0 ? "今天到账" : `${mdStr(a.date)}<small>还有 ${n} 天</small>`);
       const after = days[1] ? ` · 之后：${names(days[1])} ${mdStr(days[1].date)}` : "";
       setHTML($("evBonusSub"), parts(`<b>${yuan(amount)}</b> → 到手约 <b>${yuan(net)}</b> · ${hows}${after}`));
     } else {
@@ -1257,7 +1229,7 @@
       const left = (startRest - t) / 1000;
       const rest = restLv ? LEAVES[restLv] : restHol && restHol.type === "off" ? `${restHol.name}假期` : "周末";
       wkLabel = left <= 0 ? rest : `距离${rest}`;
-      wkMain = left <= 0 ? `${rest}开始了 🎉` : dur(left);
+      wkMain = left <= 0 ? `${rest}开始了` : dur(left);
       wkSub = `${dayDiff(today, lastWork) === 0 ? "今天" : `周${WEEK[lastWork.getDay()]}`} ${hmStr(snap.sch.en)} 下班`;
       if (holidayOf(t)) wkSub = `今天调休上班 · ${wkSub}`;
     }
@@ -1400,7 +1372,7 @@
 
     setText($("calTitle"), `${y} 年 ${m} 月`);
     $("calToday").hidden = !calNav;
-    setText($("calSub"), sg ? "新加坡公共假期 · 点任意一天：请假、调休、加班、调班" : "法定节假日和调休 · 点任意一天：请假、调休、加班、调班");
+    setText($("calSub"), sg ? "新加坡公共假期 · 点日期可以请假、加班、调班" : "法定节假日和调休 · 点日期可以请假、加班、调班");
     const years = sg ? SG_HOLIDAY_YEARS : HOLIDAY_YEARS;
     const note = $("calNote");
     note.textContent = s.holidays === false ? "设置里关掉了按公共假期放假，只按「工作日」设置算。"
@@ -1526,8 +1498,8 @@
     const m = d.getMonth() + 1, lv = leaveOf(d), res = model && model.yearRes(d.getFullYear()), x = res && res.lv && res.lv.months[m];
     const amt = x ? (model.sg ? `S$${fmt0(x.amount / model.sg.rate)}` : yuan(x.amount)) : "";
     // 这天标的是带薪的请假：单独说清楚照发工资，算的到手不会变
-    if (lv && !unpaid.has(lv)) return `${LEAVES[lv]}是带薪的，照发工资，只是这几天不算工作日，${m} 月算的到手不变。`;
-    if (!names.length) return `请假都照发工资（带薪），只是这几天不算工作日。在${set}里可以选哪几种请假扣工资。`;
+    if (lv && !unpaid.has(lv)) return `${LEAVES[lv]}带薪，${m} 月的到手不变。`;
+    if (!names.length) return `请假都带薪，不扣工资。扣哪几种在${set}里改。`;
     return `${names.join("、")}按日薪扣工资${x ? `，${m} 月共扣 <b>${amt}</b>（${x.days} 天）` : ""}；${paid.length ? `${paid.join("、")}带薪照发。` : ""}扣哪几种在${set}里改。`;
   }
   // 点开一天的小窗。本来要上班的日子：标请假（可以一次连着标几个工作日），或者改成休息日（公司调休，不算请假）；
@@ -1548,7 +1520,7 @@
         (lv ? `<div class="cal-pop-clear"><button type="button" class="link-btn danger" data-act="clear1">取消这天的${LEAVES[lv]}</button>` +
           (run.length > 1 ? `<button type="button" class="link-btn danger" data-act="clearRun">取消这一段（${run.length} 天）</button>` : "") + `</div>` : "") +
         `<p class="cal-pop-note">${leavePayNote(d)}</p>` +
-        `<div class="cal-pop-alt"><button type="button" class="link-btn" data-shift="rest">改成休息日</button><small>公司调休，这天不上班也不算请假</small></div>`;
+        `<div class="cal-pop-alt"><button type="button" class="link-btn" data-shift="rest">改成休息日</button><small>公司调休，不算请假</small></div>`;
     } else {
       const status = sh ? (sh === "rest" ? "已改成休息日" : `已设成${SHIFTS[sh]}`) : hol || "休息";
       const opts = [["ot", "加班"], ["work", "公司调班"]];
@@ -1556,8 +1528,7 @@
       pop.innerHTML = head(status) +
         `<div class="cal-pop-acts">${opts.map(([key, name]) => `<button type="button" data-shift="${key}"${key === sh ? ' aria-pressed="true"' : ""}>${name}</button>`).join("")}</div>` +
         (back ? `<div class="cal-pop-clear"><button type="button" class="link-btn danger" data-act="clearShift">${back}</button></div>` : "") +
-        `<p class="cal-pop-note">${sh === "rest" ? "这天不上班，也不算请假，" + m + " 月算的到手不变。" : ""}` +
-        `加班、调班的那天算工作日：${m} 月多一个工作日，月薪按工作日摊，到手不变；加班费没算进来，用调休抵的话，休的那天在日历上标「调休」。</p>`;
+        `<p class="cal-pop-note">${sh === "rest" ? "不上班，不算请假。" : ""}加班、调班的日子算工作日，到手不变；加班费不计。</p>`;
     }
     pop.hidden = false;
     if (btn) {   // 刚点开（或者换了一天）：放到那一格下面，从那一格浮出来
@@ -1925,7 +1896,7 @@
     if (S.goal) {
       const g = S.goal, left = g.amount - total, p = Math.max(0, Math.min(1, total / g.amount)), pace = savPace();
       goal = `<div class="sav-k">目标 <b class="money">${money(g.amount, B)}</b>${g.date ? ` · ${ymLabel(g.date)}前` : ""}</div>` +
-        `<div class="sav-goal-pct"><b>${Math.floor(p * 100)}%</b>${left > 0 ? `<span>还差 <b class="money">${money(left, B)}</b></span>` : "<span>已经达到 🎉</span>"}</div>` +
+        `<div class="sav-goal-pct"><b>${Math.floor(p * 100)}%</b>${left > 0 ? `<span>还差 <b class="money">${money(left, B)}</b></span>` : "<span>已达到</span>"}</div>` +
         `<div class="meter sav"><i style="width:${pct(p)}"></i></div>`;
       const notes = [];
       if (left > 0 && g.date) {
@@ -1950,7 +1921,7 @@
       if (!T.goal) { goal += `<div class="sav-fam-goal"><div class="sav-k">${esc(user)} 还没设目标</div></div>`; continue; }
       const have = savNetOf(T, fb).net, g = T.goal, left = g.amount - have, p = Math.max(0, Math.min(1, have / g.amount));
       goal += `<div class="sav-fam-goal"><div class="sav-k">${esc(user)} 的目标 <b class="money">${money(g.amount, fb)}</b>${g.date ? ` · ${ymLabel(g.date)}前` : ""}</div>` +
-        `<div class="sav-goal-pct"><b>${Math.floor(p * 100)}%</b>${left > 0 ? `<span>还差 <b class="money">${money(left, fb)}</b></span>` : "<span>已经达到 🎉</span>"}</div>` +
+        `<div class="sav-goal-pct"><b>${Math.floor(p * 100)}%</b>${left > 0 ? `<span>还差 <b class="money">${money(left, fb)}</b></span>` : "<span>已达到</span>"}</div>` +
         `<div class="meter sav"><i style="width:${pct(p)}"></i></div></div>`;
     }
     setHTML($("savGoal"), goal);
@@ -2020,7 +1991,7 @@
         const started = savStarted(k).map((a) => a.name);
         return `<tr data-k="${k}"${k === sel ? ' class="sel" aria-current="true"' : ""}><th scope="row">${ymLabel(k)}${legacy ? "<small>以前记的合计</small>" : started.length ? `<small title="开始记：${esc(started.join("、"))}">${started.length > 1 ? `开始记 ${started.length} 个账户` : `开始记：${esc(started[0])}`}</small>` : ""}</th><td class="num money">${money(v, B)}</td>` +
           `<td class="num money">${d == null ? "" : signCur(d, B)}</td><td>${legacy ? `<button type="button" class="link-btn danger" data-legacy-del="${k}">删除</button>` : ""}</td></tr>`;
-      }).join("") + `</tbody></table><p class="sav-note">合计按各账户那时最近一次的余额算；「存下」只看前后两次都有记录的账户，新开始记的账户不算存进来的钱。要补记以前的月份，点下面的账户，在它的明细里补记。</p>`);
+      }).join("") + `</tbody></table><p class="sav-note">合计按各账户当时最近一次的余额算；「存下」只算前后两次都有记录的账户。补记以前的月份在账户明细里。</p>`);
     if (savMv === "chart") renderSavChart(series); else $("savChartFam").hidden = true;
     renderSavChange(series, B, cm, sel);
   }
@@ -3025,7 +2996,7 @@
       `<li><span class="sw" style="background:${c}"></span><span>${n}</span><span class="v">${fmt0(v)}</span><span class="p">${pct(v / total)}</span></li>`).join("") +
       (rate == null ? "" : `<li class="flow-sum" title="${deductHint(stock)}，按全年预计算"><span></span><span class="n"><b>综合税率</b><small>${sumNote}</small></span>` +
         `<span class="v">${fmt0(cut)}</span><span class="p">${pct(rate)}</span></li>`));
-    let extra = `<div class="xrow"><span>公司另缴公积金，也进你的账户</span><b>+${fmt0(r.si.housing_er * r.n)}</b></div>`;
+    let extra = `<div class="xrow"><span>公司缴的公积金</span><b>+${fmt0(r.si.housing_er * r.n)}</b></div>`;
     if (r.has_stock) {
       extra += `<div class="xrow"><span>股票归属 ${fmt0(r.vest)}，${r.stock.name}${r.stock_tax > 0.5 ? `，个税 ${fmt0(r.stock_tax)}` : ""}</span><b>税后 ${fmt0(r.stock_net)}</b></div>`;
     }
@@ -3857,12 +3828,12 @@
   const isCN = (s) => s.region !== "sg", isSG = (s) => s.region === "sg";
   const hasLumpSetting = (s) => isCN(s) && (num(s.months) > 12 || num(s.perf) > 0);
   const FIELDS = [
-    { group: "档案", note: "每个档案一套薪资和发放规则，点左上角的档案名切换。档案只存在这台设备的浏览器里，换设备用下面的导出、导入。", items: [
-      { key: "name", label: "档案名称", hint: "比如公司名，只有你自己看得到", type: "text" },
+    { group: "档案", note: "每个档案一套薪资和发放规则，点左上角的档案名切换。", items: [
+      { key: "name", label: "档案名称", hint: "比如公司名", type: "text" },
     ] },
     { group: "薪资", note: (s) => isSG(s)
-      ? "新加坡实习：不算个税、不交 CPF。月薪按新元填，看板上全部按每日汇率折成人民币；汇率每 3 小时更新一次，也可以手填锁定。"
-      : `年终奖、股票的单独计税政策执行到 ${S.POLICY_END}。${S.POLICY_END_YEAR} 年及以前，年终奖按上面选的方式计税（自动 = 单独计税和并入综合所得里取税少的）；${S.POLICY_END_YEAR + 1} 年起暂时全部并入综合所得。`, items: [
+      ? "新加坡实习不算个税、不交 CPF。月薪按新元填，按每日汇率折成人民币，也可以手填汇率。"
+      : `年终奖计税的「自动」= 单独计税和并入综合所得取税少的；单独计税政策到 ${S.POLICY_END}，${S.POLICY_END_YEAR + 1} 年起全部并入。`, items: [
       { key: "region", label: "地区", type: "segmented", options: [["cn", "中国大陆"], ["sg", "新加坡实习"]] },
       { key: "gross", label: "税前月薪", type: "number", suffix: "元", min: 1, show: isCN },
       { key: "sg_gross", label: "月薪", hint: "实习不算个税、不交 CPF", type: "number", suffix: "新元", min: 1, show: isSG },
@@ -3910,7 +3881,7 @@
       { key: "holidays", label: (s) => (isSG(s) ? "按公共假期放假" : "按法定节假日放假"), type: "toggle",
         hint: (s) => (isSG(s) ? `含 ${SG_HOLIDAY_YEARS.join("、")} 年新加坡公共假期，逢周日次日补假` : `含 ${HOLIDAY_YEARS.join("、")} 年国务院放假安排和调休`) },
       { key: "annual_leave", label: "每年年假", hint: "日历上算还剩几天；0 = 不统计", type: "number", suffix: "天", min: 0, max: 60, step: 1 },
-      { key: "comp_leave", label: "每年调休", hint: "可以不填；日历上算还剩几天，0 = 不统计", type: "number", suffix: "天", min: 0, max: 365, step: 1 },
+      { key: "comp_leave", label: "每年调休", hint: "日历上算还剩几天；0 = 不统计", type: "number", suffix: "天", min: 0, max: 365, step: 1 },
       { key: "leave_unpaid", label: "扣工资的请假", hint: "选中的按日薪扣，算进那个月的到手", type: "chips", stack: true, options: () => Object.entries(LEAVES) },
       { key: "day_basis", label: "日薪口径", hint: "按当月实际工作日，或法定 21.75 天", type: "segmented", options: [["actual", "实际天数"], ["21.75", "21.75 天"]] },
     ] },
@@ -3922,7 +3893,7 @@
 
   // 「加班到」「晚饭」两行下面的小字：算出来的加班时长，或者时间没对上的提醒
   function otHint(s) {
-    if (!s.ot_end) return "空 = 不加班；月薪不变，加班只会把时薪摊薄";
+    if (!s.ot_end) return "空 = 不加班";
     const sch = schedule(s);
     if (!(sch.en > sch.off)) return `比「下班」${s.work_end} 晚才算加班`;
     const more = (sch.total - sch.base) / 3600;

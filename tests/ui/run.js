@@ -289,7 +289,7 @@ test("口径说明：三行数字、点一行切换、弹窗留着、点外面�
     assert.match(rows[0], /税前\s*¥30,000/);
     assert.match(rows[1], /到手\s*¥20,800/);
     // 总包 = 税前总包（月薪 × 12 + 奖金）÷ 12，公积金另算：(30,000 × 12 + 90,000) ÷ 12
-    assert.match(rows[2], /总包\s*¥37,500 \/ 月\s*税前总包摊到每个月：月薪 ¥360,000 \+ 奖金 ¥90,000（第 13 薪、年终奖），÷ 12 个月。还没扣五险一金和个税，公积金另算/);
+    assert.match(rows[2], /总包\s*¥37,500 \/ 月\s*税前总包 ÷ 12 个月：月薪 ¥360,000 \+ 奖金 ¥90,000。没扣五险一金和个税，不含公积金。/);
     assert.ok(await p.evaluate(() => { const e = document.getElementById("modePop"); return e.scrollHeight <= e.clientHeight + 1; }), "弹窗被截断");
     // 弹窗伸到主卡片下面时，不被「累计」那几张卡片盖住：底部几个点上最上面的都是弹窗自己
     assert.ok(await p.evaluate(() => { const e = document.getElementById("modePop"), r = e.getBoundingClientRect();
@@ -951,6 +951,8 @@ test("用词统一：「到手」是打到卡上的钱（不含公积金、股�
   const all = await p.evaluate(() => document.getElementById("page").textContent);
   assert.doesNotMatch(all, /合计到手|现金到手|到手现金/, "还有旧的说法");
   assert.doesNotMatch(all, /总包（到手 \+ 公积金|把公积金、股票也算上的叫/, "还有「总包含公积金」的说法");
+  // 不用表情符号，也不拿奶茶、火锅这些东西打比方
+  assert.doesNotMatch(all, /\p{Extended_Pictographic}|奶茶|火锅|跑鞋/u, "页面上还有表情符号或者比方");
   const r = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r;
     return { cash: Math.round(x.cash_net), pkg: Math.round(x.package), after: Math.round(x.cash_net + x.stock_net), hf: Math.round(x.hf_account) }; });
   const f = (v) => v.toLocaleString("en-US");
@@ -1858,14 +1860,14 @@ test("请假扣工资：日历上补记上个月的事假，那个月算的应�
   assert.equal(nov2.v, nov0);
   assert.match(nov2.lv, /年假 2 天是带薪的，照发工资，没扣/);
   await p.click('.cal-day[data-date="2026-11-12"]');
-  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /年假是带薪的，照发工资，只是这几天不算工作日，11 月算的到手不变/);
+  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /年假带薪，11 月的到手不变/);
   await p.click("#calPop [data-act=close]");
   // 休假（其他）也是带薪的
   await p.click('.cal-day[data-date="2026-11-12"]');
   await p.click('#calPop [data-leave="other"]');
   assert.equal((await exp(11)).v, nov0);
   await p.click('.cal-day[data-date="2026-11-12"]');
-  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /休假是带薪的，照发工资/);
+  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /休假带薪/);
   await p.click('#calPop [data-leave="annual"]');
   // 设置里把年假也选上：又扣了；刷新后还在
   await p.click("#settingsBtn");
@@ -2036,13 +2038,16 @@ test("市场：入口切换、指数、各指标的数字和「现在」的说�
   assert.equal(await p.locator("#modeSeg").isVisible(), false, "市场页不显示收入的口径切换");
   assert.equal(await p.locator(".tabs-top [data-view=market]").getAttribute("aria-current"), "page");
   assert.match(await p.locator("#mkStatus").innerText(), /^更新于 \d\d:\d\d$/);
-  // 开头的「市场体温」总览卡片去掉了：更新时间和刷新按钮在第一节「今天的指数」的标题右边
+  // 开头的「市场体温」总览卡片去掉了：更新时间和刷新按钮在第一节「指数」的标题右边
   assert.equal(await p.locator("#marketPage .mk-hero, #mkLines").count(), 0);
   assert.equal(await p.locator(".mk-sec-first #mkStatus").count(), 1);
   assert.equal(await p.evaluate(() => document.querySelector("#marketPage > *").classList.contains("mk-sec")), true, "第一块就是指数");
   // 估值（贵不贵）去掉了，也不再请求估值接口
   assert.equal(await p.locator("#mkTemps, #mkVal, #mkErp").count(), 0);
   assert.doesNotMatch(await text(p, "marketPage"), /贵不贵/);
+  // 标题直说是什么，不用「钱松不松」「经济冷不冷」这种问句，也不用「锚」「踩刹车」这种比方
+  assert.deepEqual(await p.$$eval("#marketPage .mk-sec h2", (hs) => hs.map((h) => h.textContent)), ["指数", "利率", "经济数据", "汇率、油价、融资"]);
+  assert.doesNotMatch(await p.locator("#marketPage").textContent(), /\p{Extended_Pictographic}|锚|踩刹车|踩油门|内卷/u);
   assert.equal(p.hits.valuation, 0, "还在请求估值接口");
   // 颜色只给涨跌：卡片不铺底色，右上角的「偏高」「偏低」是灰的；涨红跌绿，没变是灰
   assert.equal(await p.evaluate(() => [...document.querySelectorAll("#marketPage .mk-card, #marketPage .mk-idx")].filter((c) => getComputedStyle(c).backgroundImage !== "none").length), 0, "卡片不铺底色");
@@ -2065,13 +2070,13 @@ test("市场：入口切换、指数、各指标的数字和「现在」的说�
   assert.deepEqual(await delta("布伦特原油"), ["今日+1.62%", "up"]);
   assert.match((await delta("借钱买 A 股的规模（融资余额）"))[0], /^比前一天[+−][\d,]+ 亿元$/);
   // 各指标卡片
-  assert.match(await cardText(p, "中国 10 年国债利率"), /很低 .*1\.50 %.*现在：接近近 10 年最低。钱很便宜/);
-  assert.match(await cardText(p, "贷款市场报价利率（1 年期 LPR）"), /现在：自 2025 年 5 月下调到 3\.00% 以来没有变过/);
-  assert.match(await cardText(p, "活钱增长（M1 同比）"), /活钱偏少 .*现在：活钱增长比总的钱（M2）慢 2\.7 个百分点/);
-  assert.match(await cardText(p, "美联储利率（上限）"), /在收紧 .*现在：2026 年 9 月加息到 4\.00%（之前 3\.75%）/);
-  assert.match(await cardText(p, "制造业 PMI"), /小幅收缩 .*49\.4 比上月 \+0\.1 2026 年 11 月.*现在：低于 50，已经连续 2 个月收缩/);
-  assert.match(await cardText(p, "工厂出厂价（PPI 同比）"), /涨得快 .*它比居民物价（0\.7%）高出 5\.0 个百分点/);
-  assert.match(await cardText(p, "美国失业率"), /4\.1 % 比上月 (?:[−+][\d.]+|持平) 2026 年 11 月 · 当月新增就业 16\.5 万人.*半年前是 4\.3%，在下降/);
+  assert.match(await cardText(p, "中国 10 年国债利率"), /很低 .*1\.50 %.*现在：接近近 10 年最低。/);
+  assert.match(await cardText(p, "贷款市场报价利率（1 年期 LPR）"), /现在：2025 年 5 月下调到 3\.00%，之后没变。/);
+  assert.match(await cardText(p, "活钱增长（M1 同比）"), /活钱偏少 .*现在：比 M2 慢 2\.7 个百分点。/);
+  assert.match(await cardText(p, "美联储利率（上限）"), /在收紧 .*现在：2026 年 9 月加息到 4\.00%（之前 3\.75%）。/);
+  assert.match(await cardText(p, "制造业 PMI"), /小幅收缩 .*49\.4 比上月 \+0\.1 2026 年 11 月.*现在：低于 50，连续 2 个月收缩。/);
+  assert.match(await cardText(p, "工厂出厂价（PPI 同比）"), /涨得快 .*现在：高于 3%，涨得快，比居民物价（0\.7%）高 5\.0 个百分点。/);
+  assert.match(await cardText(p, "美国失业率"), /4\.1 % 比上月 (?:[−+][\d.]+|持平) 2026 年 11 月 · 当月新增就业 16\.5 万人.*半年前 4\.3%，在下降。新增就业 16\.5 万人。/);
   assert.match(await cardText(p, "美元兑人民币"), /人民币升值 .*6\.6500.*今年 −5\.0%.*升值约 5\.3%/);
   assert.match(await cardText(p, "借钱买 A 股的规模（融资余额）"), /情绪热 .*2\.19 万亿元.*占流通市值 2\.45%.*接近近 10 年最高/);
   // 同一行的卡片：数字、位置条、「现在」、来源、卡片底部都在同一高度（每张卡固定 8 块 + subgrid）
@@ -2095,7 +2100,9 @@ test("市场：入口切换、指数、各指标的数字和「现在」的说�
   assert.equal(await p.locator(".mk-pop:not([hidden])").count(), 0, "默认收起");
   const h0 = await ppi.evaluate((c) => c.getBoundingClientRect().height);
   await ppi.locator(".mk-info").click();
-  assert.match(await ppi.locator(".mk-pop").innerText(), /高了：看原因/);
+  // ⓘ 里先写这是什么，再写高了、低了；卡片上不再摊开一段定义
+  assert.match(await ppi.locator(".mk-pop").innerText(), /^工业品出厂价格比去年同月涨了多少。\s*高了：看原因/);
+  assert.equal(await p.locator("#marketPage .mk-plain:not(:empty)").count(), 0, "卡片上不再摊开定义");
   assert.equal(await ppi.evaluate((c) => c.getBoundingClientRect().height), h0, "卡片没被撑高");
   await p.click("#mkIdxTitle");
   assert.equal(await p.locator(".mk-pop:not([hidden])").count(), 0, "点别处收起");
