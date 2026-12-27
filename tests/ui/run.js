@@ -368,6 +368,15 @@ test("隐私模式和档案菜单里的登录入口", async () => {
   const p = await open();
   await p.keyboard.press("h");
   assert.ok(await p.evaluate(() => document.body.classList.contains("private")));
+  // 模糊跟着字号走：大数字糊 0.3 个字高（看不出来），小字至少 6px；累计卡片下面一行的金额也糊
+  await p.waitForTimeout(400);   // 模糊有 0.3 秒的过渡
+  const blur = await p.evaluate(() => Object.fromEntries(["#odometer", "#tYear", "#tYearSub b", ".hero-meta b"].map((s) => {
+    const e = document.querySelector(s), host = e.closest(".hero-amount") || e, cs = getComputedStyle(host);
+    return [s, { fs: parseFloat(cs.fontSize), r: parseFloat((cs.filter.match(/blur\(([\d.]+)px\)/) || [])[1] || 0) }];
+  })));
+  assert.ok(Math.abs(blur["#odometer"].r - blur["#odometer"].fs * 0.3) < 0.5 && blur["#odometer"].r >= 20, `大数字的模糊不够：${JSON.stringify(blur["#odometer"])}`);
+  assert.ok(Math.abs(blur["#tYear"].r - Math.max(6, blur["#tYear"].fs * 0.3)) < 0.5, JSON.stringify(blur["#tYear"]));
+  for (const k of ["#tYearSub b", ".hero-meta b"]) assert.equal(blur[k].r, 6, `${k} 小字至少糊 6px：${JSON.stringify(blur[k])}`);
   await p.click("#profileBtn");
   assert.equal(await p.locator("#profileMenu [data-act=login]").count(), 1);
   noErrors(p); await close(p);

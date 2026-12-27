@@ -5,6 +5,8 @@
 
 :root {
   color-scheme: light;
+  /* 隐私模式的模糊跟着字号走：大字糊得多（0.3 个字高），小字至少 6px，大数字也看不出来 */
+  --pv: blur(max(6px, 0.3em));
   /* 字号规范（docs/design.md 里有一张表）：--fs-* 是尺寸，--t-* 是用途；样式里只写 --t-*，同一种用途全站一个档。
    * 手机上数字统一小一档，只在下面 720px 的一处改，各处不再单独缩。 */
   --fs-2xs: 10px;
@@ -398,7 +400,7 @@ b, strong { font-weight: 600; }
 .fam-ok { color: var(--s-net); }
 .fam-note { grid-column: 1 / -1; margin: 0; font-size: var(--t-body); color: var(--text-2); white-space: pre-line; }
 .family-card.mod-collapsed { display: none; }
-body.private .fam-amount, body.private .fam-sub b, body.private .fam-v { filter: blur(9px); }
+body.private .fam-amount, body.private .fam-sub b, body.private .fam-v > * { filter: var(--pv); }   /* 一个个糊（不糊外框），每个按自己的字号 */
 @media (max-width: 720px) {
   .family-card { grid-template-columns: 1fr; }
 }
@@ -507,7 +509,7 @@ body.private .fam-amount, body.private .fam-sub b, body.private .fam-v { filter:
 .mode-pop .mv { font-size: var(--t-strong); font-weight: 600; line-height: 22px; }
 .mode-pop .md { font-size: var(--t-small); line-height: 1.55; color: var(--hero-text-2); }
 .mode-pop .pop-note { margin: 8px 8px 2px; font-size: var(--t-small); line-height: 1.5; color: var(--hero-text-3); }
-body.private .mode-pop .mv, body.private .mode-pop .md b { filter: blur(8px); }
+body.private .mode-pop .mv, body.private .mode-pop .md b { filter: var(--pv); }
 .hero-amount {
   display: flex; align-items: baseline; gap: 6px;
   font-family: var(--font-num);
@@ -808,6 +810,7 @@ details > summary:hover .chev-btn { background: var(--fill); color: var(--text);
 body.private .money,
 body.private .tile-value,
 body.private .ev-sub b,
+body.private .tile-sub b,   /* 累计卡片下面一行的金额：12 月到手、预计累计、全年预计 */
 body.private .hero-meta b,
 body.private .motivator b,
 body.private .flow-list .v,
@@ -817,11 +820,11 @@ body.private .chart .tax-val,
 body.private .legend b,
 body.private .chart .axis.y,
 body.private table.data td,
-body.private .ring-legend b#ringV3 { filter: blur(9px); transition: filter 0.3s; }
+body.private .ring-legend b#ringV3 { filter: var(--pv); transition: filter 0.3s; }
 body.private .tooltip { display: none; }
 body.private #profileName,
 body.private .profile-menu [data-id] .pm-name,
-body.private .profile-menu .pm-money { filter: blur(6px); }
+body.private .profile-menu .pm-money { filter: var(--pv); }
 
 body.compact .page > :not(.hero):not(.banner) { display: none; }
 body.compact .page { max-width: 760px; }
@@ -1271,7 +1274,8 @@ button.cal-day:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac
 .chart .act circle { fill: var(--card); stroke: var(--text); stroke-width: 2; }
 .legend i.act, .tooltip .tr i.act { background: none; border: 2px solid var(--text); border-radius: 50%; width: 9px; height: 9px; box-sizing: border-box; }
 body.private .act-cell b, body.private .act-cell em, body.private .act-sum b, body.private .act-parts b, body.private .check-in, body.private .act-f small, body.private .money,
-body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts b, body.private .sav-edit input, body.private .sav-chart { filter: blur(8px); }
+body.private .sav-lines b, body.private .sav-goal b, body.private .sav-accounts b, body.private .sav-edit input { filter: var(--pv); }
+body.private .sav-chart { filter: blur(8px); }   /* 整张图一起糊，不按字号 */
 
 /* ─── 存款 ─────────────────────────────────────────────── */
 /* 存款页：深色主卡（合计、目标）→ 每月变化 | 资产组成（电脑上左右各一半，一样高）→ 账户（一类一块）；手机上「更新余额」常驻在底部 */
@@ -1512,7 +1516,7 @@ html:has(.sav-big[open]) { overflow: hidden; scrollbar-gutter: auto; }   /* 大�
 .sav-grp .sav-acc { border-top: 0; }
 .sav-grp .sav-acc + .sav-acc::before { content: ""; display: block; height: 1px; margin-left: 46px; background: var(--line); }
 .sav-grp .sav-acc.open::before, .sav-grp .sav-acc.open + .sav-acc::before { background: transparent; }
-body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-grp-sum { filter: blur(8px); }
+body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-grp-sum { filter: var(--pv); }
 .sav-sub { font-size: var(--t-body); color: var(--text-2); margin: -2px 0 8px; }
 .sav-sub b { color: var(--text); font-weight: 600; }
 .sav-fx { font-size: var(--t-small); color: var(--text-3); }
