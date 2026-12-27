@@ -1851,7 +1851,8 @@ test("日历：点工作日请假（连续几个工作日、跳过周末），�
   for (const d of ["2026-12-10", "2026-12-11", "2026-12-14"]) assert.equal((await day(p, d)).kind, "leave", d);
   assert.equal((await day(p, "2026-12-12")).kind, "rest");
   assert.match((await cal(p)).stats, /还剩 2 天 已休 0 天 已安排 3 天 共 5 天/);
-  assert.match((await cal(p)).stats, /下一次请假 年假 12 月 10 日起 3 天 6 天后/);
+  // 下一个假期和下一次请假都有：并排两块，几天后写在名字下面
+  assert.match((await cal(p)).stats, /下一次请假 年假 6 天后 12 月 10 日起 3 天/);
   assert.equal((await snap(p)).wdMonth, 20);
   await p.reload(); await p.waitForFunction(() => window.LaiCai && window.LaiCai.model);
   assert.equal((await day(p, "2026-12-11")).kind, "leave", "刷新后请假没了");
@@ -1952,6 +1953,16 @@ test("日历：每一天都能设——休息日加班、公司调班，工作�
   p = await open({ now: "2026-12-05T11:00:00", profiles: [{ id: "a", name: "x", shifts: { "2026-12-05": "ot" } }] });
   s = await snap(p);
   assert.equal(s.label, "加班中"); assert.ok(s.today > 0, "加班那天应该计薪");
+  noErrors(p); await close(p);
+
+  // 电脑上右边一栏和左边的月历一样高（年假、调休、下一个假期、下一次请假都有的时候也不更长）
+  p = await open({ now: "2026-12-04T15:00:00", profiles: [{ id: "a", name: "x", annual_leave: 10, comp_leave: 5, leaves: { "2026-12-01": "comp", "2026-12-18": "annual" }, shifts: { "2026-12-05": "ot" } }] });
+  for (const w of [1280, 1000]) {
+    await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(200);
+    const [mainB, sideB] = await p.evaluate(() => [".cal-main", ".cal-side"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().bottom)));
+    assert.ok(Math.abs(mainB - sideB) <= 2, `${w} 宽时右边一栏底边 ${sideB}，左边月历底边 ${mainB}`);
+  }
+  assert.match((await cal(p)).stats, /2026 年年假 还剩 9 天 .* 2026 年调休 还剩 4 天 .* 下一个法定假期 元旦 28 天后 .* 下一次请假 年假 14 天后/);
   noErrors(p); await close(p);
 
   // 每年调休可以不填：年假、调休都没填时只有一块提示；填了调休、没填年假时不再提示

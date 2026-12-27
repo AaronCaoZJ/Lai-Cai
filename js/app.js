@@ -1445,32 +1445,35 @@
       `${foot([`还要上 ${Math.max(0, st.month.total - st.month.done)} 天`, st.month.leave ? `请假 ${st.month.leave} 天` : "", st.month.ot ? `含加班 ${st.month.ot} 天` : ""])}</li>`);
     rows.push(`<li class="cal-tile half"><span class="k">今年已上班</span>${big(st.year.done, ` / ${st.year.total} 天`)}${meter(st.year.done, st.year.total)}` +
       `${foot([`还要上 ${Math.max(0, st.year.total - st.year.done)} 天`, st.year.leave ? `请假 ${st.year.leave} 天` : "", st.year.ot ? `含加班 ${st.year.ot} 天` : ""])}</li>`);
-    if (st.quota > 0) {
-      const left = st.quota - st.taken - st.planned;
-      rows.push(`<li class="cal-tile"><span class="k">${today.getFullYear()} 年年假</span>` +
-        (left >= 0 ? big(left, " 天", "还剩 ") : big(-left, " 天", "超出 ")) +
-        `<div class="meter leave"><i style="width:${pct(Math.min(1, st.taken / st.quota))}"></i><i class="plan" style="width:${pct(Math.min(1, st.planned / st.quota))}"></i></div>` +
-        `${foot([`已休 ${st.taken} 天`, st.planned ? `已安排 ${st.planned} 天` : "", `共 ${st.quota} 天`])}</li>`);
-    } else if (!st.comp.quota) {
+    // 年假、调休：填了几天才有。两个都填了就并排两块（右边一栏不比左边的月历长），只填一个就一整块
+    const quotas = [];
+    if (st.quota > 0) quotas.push(["年假", st.quota, st.taken, st.planned]);
+    if (st.comp.quota > 0) quotas.push(["调休", st.comp.quota, st.comp.taken, st.comp.planned]);
+    if (!quotas.length) {
       rows.push(`<li class="cal-tile muted"><span class="k">年假、调休</span><span class="tile-note">在<button type="button" class="link-btn" data-act="cal-settings">设置</button>里填每年几天年假、调休，这里就能算还剩几天</span></li>`);
     }
-    // 调休：设置里填了一年几天才算（可以不填）。和年假一样：还剩几天、已休、已安排
-    if (st.comp.quota > 0) {
-      const c = st.comp, left = c.quota - c.taken - c.planned;
-      rows.push(`<li class="cal-tile"><span class="k">${today.getFullYear()} 年调休</span>` +
+    for (const [name, q, taken, planned] of quotas) {
+      const left = q - taken - planned;
+      rows.push(`<li class="cal-tile${quotas.length > 1 ? " half" : ""}"><span class="k">${today.getFullYear()} 年${name}</span>` +
         (left >= 0 ? big(left, " 天", "还剩 ") : big(-left, " 天", "超出 ")) +
-        `<div class="meter leave"><i style="width:${pct(Math.min(1, c.taken / c.quota))}"></i><i class="plan" style="width:${pct(Math.min(1, c.planned / c.quota))}"></i></div>` +
-        `${foot([`已休 ${c.taken} 天`, c.planned ? `已安排 ${c.planned} 天` : "", `共 ${c.quota} 天`])}</li>`);
+        `<div class="meter leave"><i style="width:${pct(Math.min(1, taken / q))}"></i><i class="plan" style="width:${pct(Math.min(1, planned / q))}"></i></div>` +
+        `${foot([`已休 ${taken} 天`, planned ? `已安排 ${planned} 天` : "", `共 ${q} 天`])}</li>`);
     }
+    // 下一个假期、下一次请假：两个都有就并排两块，天数挪到名字右边
+    const evs = [];
     if (st.hol) {
       const h = st.hol;
-      rows.push(`<li class="cal-tile ev"><div><span class="k">下一个${sg ? "公共假期" : "法定假期"}</span><span class="t">${h.name}</span>` +
-        `${foot([`${md2(h.start)}起`, h.len > 1 ? `连休 ${h.len} 天` : "放 1 天", h.withLeave ? `加上请假一共 ${h.withLeave.len} 天` : ""])}</div>${soon(dayDiff(today, h.start))}</li>`);
+      evs.push({ k: `下一个${sg ? "公共假期" : "法定假期"}`, t: h.name, n: dayDiff(today, h.start),
+        foot: [`${md2(h.start)}起`, h.len > 1 ? `连休 ${h.len} 天` : "放 1 天", h.withLeave ? `加上请假一共 ${h.withLeave.len} 天` : ""] });
     }
     if (st.nextLeave) {
       const L = st.nextLeave;
-      rows.push(`<li class="cal-tile ev"><div><span class="k">下一次请假</span><span class="t">${L.what}</span>` +
-        `${foot([`${md2(L.d)}起`, L.n > 1 ? `${L.n} 天` : ""])}</div>${soon(dayDiff(today, L.d))}</li>`);
+      evs.push({ k: "下一次请假", t: L.what, n: dayDiff(today, L.d), foot: [`${md2(L.d)}起`, L.n > 1 ? `${L.n} 天` : ""] });
+    }
+    for (const e of evs) {
+      rows.push(evs.length > 1
+        ? `<li class="cal-tile ev half"><span class="k">${e.k}</span><div class="ev-row"><span class="t">${e.t}</span>${soon(e.n)}</div>${foot(e.foot)}</li>`
+        : `<li class="cal-tile ev"><div><span class="k">${e.k}</span><span class="t">${e.t}</span>${foot(e.foot)}</div>${soon(e.n)}</li>`);
     }
     $("calStats").innerHTML = rows.join("");
     setText($("calOtherLabel"), sg ? "同时显示中国的法定假日" : "同时显示新加坡的公共假期");
