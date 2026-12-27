@@ -2,19 +2,23 @@
  * 来财 · 看板
  * 计税全部交给 js/salary.js（与 salary_calculator.py 同口径）；这里只管时间、累计和界面。
  *
- * 几个词全站一个意思：
- *   到手       打到卡上的钱：工资、第 13 薪、年终奖，扣掉个税和五险一金的个人部分。不含公积金账户、不含股票。
- *   奖金       第 13 薪和年终奖（按各自的月份一次发）。
- *   总包       现金加奖金：税前总包 = 月薪 × 在职月数 + 奖金 + 股票归属，还没扣个税和五险一金；
- *              税后总包 = 到手 + 股票税后。两个都不含公积金。
- *   公积金     公积金账户：个人和公司缴的，另算，不进总包。
- * 几个口径：
- *   今日已赚   当月月薪 ÷ 当月工作日数（或 21.75）÷ 每天有效工时 × 今天已工作的秒数；午休不计。
- *              「到手」用当月实际到手工资（累计预扣法，税率逐月上台阶，所以年底的每秒比年初少）；
- *              「税前」用当月合同月薪，不含奖金；「总包」= 税前总包 ÷ 在职月数，再按天摊（把奖金、股票摊进每个月）。
- *   今年已到手、今年已缴个税、公积金：按标准记法，钱到账、税扣掉那天才记（工资按发薪日，一次性收入按各自到账日），
- *              和逐月到手里深色的部分一致；下面小字的「预计累计」= 过去的月份 + 本月按天累计，没发的也算上。
- *   发薪日     当月的工资（和当月发的一次性收入）在发薪日到账。
+ * 用词标准（页面、README、docs/design.md 一致）：
+ *   月薪       合同月薪，税前。
+ *   奖金       第 13 薪和年终奖（按各自的月份一次发）。不叫「一次性收入」「年终一次性」。
+ *   到手现金   打到卡上的钱：月薪和奖金扣掉个税和五险一金个人部分。不含公积金账户、不含股票。不叫「税后现金」。
+ *   税前总包   月薪 × 在职月数 + 奖金 + 股票归属；税后总包 = 到手现金 + 股票税后。两个都不含公积金。
+ *   公积金账户 个人和公司缴的合计，单独统计，不进总包。从工资里扣的那部分叫「公积金（个人）」。
+ *   个税       月薪和奖金的个税；股票归属的叫「股票个税」；两个加起来叫「个税合计」。
+ * 三个口径（顶上切换，跟着它走的是今日已赚、本月已赚）：
+ *   税前       当月月薪，不含奖金。
+ *   到手       当月月薪的到手现金（累计预扣法，税率逐月上台阶，所以年底的每秒比年初少），不含奖金。
+ *   总包       税前总包 ÷ 在职月数，把奖金、股票摊进每个月。
+ *   今日已赚 = 口径的月额 ÷ 当月工作日数 ÷ 每天有效工时 × 今天已工作的秒数；午休不计。
+ * 时间范围：
+ *   今年已到手、今年已缴个税、公积金账户 · 今年：钱到账、税扣掉那天才记（月薪按发薪日，奖金按各自到账日），
+ *              和逐月到手里深色的部分一致。
+ *   预计累计   过去的月份 + 本月按天累计，还没发的也算上。
+ *   全年预计   整年合计。
  * URL 加 ?now=2026-11-30T15:05:39 可以固定时间（演示、截图用）。
  */
 (function () {
@@ -1057,8 +1061,8 @@
     } else {
       title = `${res.year} 年 ${m} 月`;
       rows = [
-        ["gross", "税前", `${yuan(pt.gross)} / 月`, (pt.ded ? `合同月薪 <b>${yuan(r.inp.gross)}</b>，${lvNote}` : "合同月薪，") + "没扣五险一金和个税，不含奖金。"],
-        ["net", "到手", `${yuan(pt.salNet)}`, `这个月打到卡上的工资：税前减五险一金 <b>${yuan(pt.si)}</b>、个税 <b>${yuan(pt.salTax)}</b>。个税累计预扣，越到年底越多。`],
+        ["gross", "税前", `${yuan(pt.gross)} / 月`, (pt.ded ? `月薪 <b>${yuan(r.inp.gross)}</b>，${lvNote}` : "当月月薪，") + "没扣五险一金和个税，不含奖金。"],
+        ["net", "到手", `${yuan(pt.salNet)}`, `这个月月薪的到手现金：月薪减五险一金 <b>${yuan(pt.si)}</b>、个税 <b>${yuan(pt.salTax)}</b>，不含奖金。个税累计预扣，越到年底越多。`],
         ["all", "总包", `${yuan(r.package / r.n)} / 月`, `税前总包 ÷ ${r.n} 个月：月薪 <b>${yuan(r.salary_income)}</b>` +
           (r.lump > 0.5 ? ` + 奖金 <b>${yuan(r.lump)}</b>` : "，没有奖金") +
           (r.has_stock ? ` + 股票归属 <b>${yuan(r.vest)}</b>` : "") + `。没扣五险一金和个税，不含公积金。`],
@@ -1097,7 +1101,7 @@
       events: () => [`发薪 ${t("evPayMain")}`, `${t("evBonusLabel").replace("下一笔：", "")} ${t("evBonusMain")}`, `${t("evWeekendLabel")} ${t("evWeekendMain")}`].join(" · ").replace(/日还有/g, "日，还有"),
       monthly: () => {
         const res = model.yearRes(model.year);
-        return res ? `${model.year} 年到手 ${yuan(res.r.cash_net)}` + (model.sg ? "" : ` · 个税 ${yuan(res.r.salary_tax + res.r.bonus_tax)}`) +
+        return res ? `${model.year} 年到手现金 ${yuan(res.r.cash_net)}` + (model.sg ? "" : ` · 个税 ${yuan(res.r.salary_tax + res.r.bonus_tax)}`) +
           (/已核对/.test(t("actNotes")) ? ` · ${t("actNotes").replace(/：.*$/, "")}` : "") : "";
       },
       flow: () => t("flowHero").replace(/\s*¥[\d,]+(\s*\/\s*月)?$/, "").trim(),
@@ -1146,7 +1150,7 @@
   // （工资 + 年终 + 股票归属）几成。股票税后那部分是自己的钱，不算扣掉的。
   // 「钱去哪了」最后一行、逐年推算表里的「综合税率」、明细里的要点都用这一个
   const deductRate = (tax, si, pkg) => (pkg > 0.5 ? (tax + si) / pkg : null);
-  const deductHint = (stock) => `综合税率：到手以外扣掉的全部，即（全年个税 + 五险一金个人部分）÷ 税前总包。个税算${stock ? "工资、年终和股票" : "工资和年终"}，五险一金是社保、医保、公积金个人缴的，税前总包是${stock ? "工资 + 年终 + 股票归属" : "工资 + 年终"}`;
+  const deductHint = (stock) => `综合税率 = （${stock ? "个税 + 股票个税" : "个税"} + 五险一金个人部分）÷ 税前总包。五险一金个人部分是社保、医保、公积金（个人），税前总包是${stock ? "月薪 + 奖金 + 股票归属" : "月薪 + 奖金"}`;
   function renderTiles(snap) {
     if (model.sg) return renderSgTiles(snap);
     tileLabels("今年已缴个税", "公积金账户 · 今年");
@@ -1162,7 +1166,7 @@
       setHTML($("tTax"), "—"); $("tTaxBar").style.width = "0";
       // 工资和一次性收入的税；股票归属单独计税，另写
       setHTML($("tTaxSub"), parts(res ? `全年预计 <b>${yuan(res.r.salary_tax + res.r.bonus_tax)}</b>` +
-        (res.r.stock_tax > 0.5 ? ` · 股票另扣 <b>${yuan(res.r.stock_tax)}</b>` : ` · ${model.ey} 年`) : ""));
+        (res.r.stock_tax > 0.5 ? ` · 股票个税 <b>${yuan(res.r.stock_tax)}</b>` : ` · ${model.ey} 年`) : ""));
       setHTML($("tHf"), "—"); $("tHfBar").style.width = "0";
       setHTML($("tHfSub"), parts(res ? `全年预计 <b>${yuan(res.r.hf_account)}</b> · 每月 <b>${yuan(res.r.si.housing_total)}</b>` : ""));
       return;
@@ -1204,7 +1208,7 @@
       const n = dayDiff(today, pay.d), lagged = model.payLag && pay.pt.lump;
       setHTML($("evPayMain"), n === 0 ? "今天发薪 🎉" : `${mdStr(pay.d)}<small>还有 ${n} 天</small>`);
       setHTML($("evPaySub"), parts(`预计到账 <b>${yuan(lagged ? pay.pt.salNet : pay.pt.net)}</b> · ` +
-        (pay.pt.lump && !lagged ? `含一次性 ${yuan(pay.pt.lump)}` : `${pay.pt.x.month} 月工资`)));
+        (pay.pt.lump && !lagged ? `含奖金 ${yuan(pay.pt.lump)}` : `${pay.pt.x.month} 月工资`)));
     } else {
       setHTML($("evPayMain"), "—"); setHTML($("evPaySub"), parts(""));
     }
@@ -1232,9 +1236,9 @@
       const after = days[1] ? ` · 之后：${names(days[1])} ${mdStr(days[1].date)}` : "";
       setHTML($("evBonusSub"), parts(`<b>${yuan(amount)}</b> → 到手约 <b>${yuan(net)}</b> · ${hows}${after}`));
     } else {
-      setText($("evBonusLabel"), "下一笔年终");
+      setText($("evBonusLabel"), "下一笔奖金");
       setHTML($("evBonusMain"), "暂无");
-      setHTML($("evBonusSub"), parts(model.sg ? "实习没有第 13 薪和年终奖" : num(state.months) > 12 || num(state.perf) > 0 ? "入职当年的那份要到次年才发" : "设置里填第 13 薪或绩效月数"));
+      setHTML($("evBonusSub"), parts(model.sg ? "实习没有第 13 薪和年终奖" : num(state.months) > 12 || num(state.perf) > 0 ? "入职当年的那份要到次年才发" : "设置里填一年几薪或年终奖月数"));
     }
 
     // 周末 + 春节
@@ -1422,7 +1426,7 @@
         if (sg && d.getDay() === 6) words.push("落在周六不顺延：按《雇佣法》公司另给一天假或一天工资");
       } else if (info.makeup) { badge = "班"; sub = "补班"; cls = "work"; words.push(`${info.h.name}调休，这天上班`); }
       else words.push(info.kind === "work" ? (done ? "已上班" : diff === 0 ? "今天上班" : "要上班") : "休息");
-      if (inMonth && pays[k]) { words.push(pays[k] === "发薪" ? "发薪日" : `${pays[k]}到账`); if (!sub) { sub = pays[k].includes("、") ? "年终" : pays[k]; cls = "pay"; } }
+      if (inMonth && pays[k]) { words.push(pays[k] === "发薪" ? "发薪日" : `${pays[k]}到账`); if (!sub) { sub = pays[k].includes("、") ? "奖金" : pays[k]; cls = "pay"; } }
       const oh = other && inMonth ? otherHolidayOf(d, s) : null;
       if (oh) words.push(`${sg ? "中国" : "新加坡"}：${oh.name}`);
       const tap = inMonth && employedOn(d);   // 这个月里在职的每一天都能点：工作日请假、改休息；休息日加班、调班
@@ -1524,7 +1528,7 @@
     const m = d.getMonth() + 1, lv = leaveOf(d), res = model && model.yearRes(d.getFullYear()), x = res && res.lv && res.lv.months[m];
     const amt = x ? (model.sg ? `S$${fmt0(x.amount / model.sg.rate)}` : yuan(x.amount)) : "";
     // 这天标的是带薪的请假：单独说清楚照发工资，算的到手不会变
-    if (lv && !unpaid.has(lv)) return `${LEAVES[lv]}带薪，${m} 月的到手不变。`;
+    if (lv && !unpaid.has(lv)) return `${LEAVES[lv]}带薪，${m} 月的到手现金不变。`;
     if (!names.length) return `请假都带薪，不扣工资。扣哪几种在${set}里改。`;
     return `${names.join("、")}按日薪扣工资${x ? `，${m} 月共扣 <b>${amt}</b>（${x.days} 天）` : ""}；${paid.length ? `${paid.join("、")}带薪照发。` : ""}扣哪几种在${set}里改。`;
   }
@@ -1554,7 +1558,7 @@
       pop.innerHTML = head(status) +
         `<div class="cal-pop-acts">${opts.map(([key, name]) => `<button type="button" data-shift="${key}"${key === sh ? ' aria-pressed="true"' : ""}>${name}</button>`).join("")}</div>` +
         (back ? `<div class="cal-pop-clear"><button type="button" class="link-btn danger" data-act="clearShift">${back}</button></div>` : "") +
-        `<p class="cal-pop-note">${sh === "rest" ? "不上班，不算请假。" : ""}加班、调班的日子算工作日，到手不变；加班费不计。</p>`;
+        `<p class="cal-pop-note">${sh === "rest" ? "不上班，不算请假。" : ""}加班、调班的日子算工作日，到手现金不变；加班费不计。</p>`;
     }
     pop.hidden = false;
     if (btn) {   // 刚点开（或者换了一天）：放到那一格下面，从那一格浮出来
@@ -1670,7 +1674,7 @@
         `<input class="check-in" type="number" inputmode="decimal" step="any" data-k="${k}" data-exp="${exp}" value="${v == null ? "" : v}" placeholder="${k === "net" ? "实发" : "工资条上的数"}">` +
         `<em class="diff"></em></label>`;
     };
-    pop.innerHTML = `<div class="act-pop-head"><b>${y} 年 ${m} 月${e.lump ? "（含一次性收入）" : ""}</b><button type="button" class="cal-pop-x" data-act="close" aria-label="关闭">×</button></div>` +
+    pop.innerHTML = `<div class="act-pop-head"><b>${y} 年 ${m} 月${e.lump ? "（含奖金）" : ""}</b><button type="button" class="cal-pop-x" data-act="close" aria-label="关闭">×</button></div>` +
       (e.ded ? `<p class="act-lv">已按${e.lv ? `${e.lv.names} ${e.lv.days} 天` : "请假"}扣 <b>−${cur}${fmt0(e.ded)}</b></p>` : "") +
       (e.paid ? `<p class="act-lv">${e.paid.names} ${e.paid.days} 天是带薪的，照发工资，没扣</p>` : "") +
       field("net", sg ? "实际到账（新元）" : "实际到账（实发）", e.net) +
@@ -2048,7 +2052,7 @@
       const P = series[i - 1][0], gap = monthsBetween(P, L), d = savChange(P, L) || 0, net = netThisMonth();
       setText($("savChgTitle"), `${ymLabel(L)}比 ${ymLabel(P)}`);
       let sub = "";
-      if (L === cm && gap === 1 && net && net.net > 0 && d > 0) sub = `占本月到手 <b>${Math.round(toCur(d, B, "CNY") / net.net * 100)}%</b>`;
+      if (L === cm && gap === 1 && net && net.net > 0 && d > 0) sub = `占本月到手现金 <b>${Math.round(toCur(d, B, "CNY") / net.net * 100)}%</b>`;
       else if (gap > 1) sub = `平均每月 <b class="money">${signCur(d / gap, B)}</b>`;
       h = `<div class="sav-stats">${stat("存下", Math.abs(d) < 0.5 ? "没有变化" : signCur(d, B), sub)}${totalStat}${famStat(P)}</div>`;
       const started = savStarted(L);
@@ -2863,8 +2867,8 @@
     setText($("monthlySub"), range + (model.sg ? `月薪 S$${fmt0(model.sg.sgd)}，按 1 新元 = ¥${model.sg.rate.toFixed(4)} 折算；实习不算个税、不交 CPF`
       : "累计预扣：税率逐级上调，年初到手多、年底少"));
     setHTML($("monthlyLegend"),
-      `<span><i style="background:var(--s-net)"></i>工资</span>` +
-      (hasLump ? `<span><i style="background:var(--s-lump)"></i>一次性</span>` : "") +
+      `<span><i style="background:var(--s-net)"></i>月薪</span>` +
+      (hasLump ? `<span><i style="background:var(--s-lump)"></i>奖金</span>` : "") +
       `<span><i class="ghost" style="background:var(--s-net)"></i>浅色 = 预计 · ${payDayText(model)}</span>` +
       (hasActual ? `<span><i class="act"></i>实到</span>` : ""));
     const taxEl = $("monthlyTax");
@@ -2942,16 +2946,16 @@
       const { y: yy, m } = win[i];
       box.querySelectorAll(".col").forEach((c) => c.classList.toggle("dim", Number(c.dataset.i) !== i));
       const pending = !salPaid(i) || (d.lumpNet > 0 && !lumpPaid(i));
-      tip.innerHTML = `<h4>${yy} 年 ${m} 月${i === curI ? " · 本月" : ""}${!pending ? "" : salPaid(i) ? " · 一次性收入还没到账" : ` · 预计 ${md2(salaryPayDate(model, yy, m))}${d.lumpNet > 0 && lumpPaid(i) ? "发工资（一次性收入已到账）" : "到账"}`}</h4>` +
-        `<div class="tr"><span>税前工资</span><b>${fmt0(d.gross + d.ded)}</b></div>` +
+      tip.innerHTML = `<h4>${yy} 年 ${m} 月${i === curI ? " · 本月" : ""}${!pending ? "" : salPaid(i) ? " · 奖金还没到账" : ` · 预计 ${md2(salaryPayDate(model, yy, m))}${d.lumpNet > 0 && lumpPaid(i) ? "发工资（奖金已到账）" : "到账"}`}</h4>` +
+        `<div class="tr"><span>月薪</span><b>${fmt0(d.gross + d.ded)}</b></div>` +
         (d.ded ? `<div class="tr"><span>${d.lv ? `${d.lv.names} ${d.lv.days} 天` : "请假扣款"}</span><b>−${fmt0(d.ded)}</b></div>` : "") +
-        (d.lump ? `<div class="tr"><span>一次性收入</span><b>${fmt0(d.lump)}</b></div>` : "") +
+        (d.lump ? `<div class="tr"><span>奖金</span><b>${fmt0(d.lump)}</b></div>` : "") +
         `<div class="tr"><span>五险一金</span><b>−${fmt0(d.si)}</b></div>` +
         `<div class="tr"><span>个税（预扣率 ${rateStr(d.rate)}）</span><b>−${fmt0(d.tax)}</b></div>` +
-        (d.lumpNet > 0 && salPaid(i) !== lumpPaid(i) ? `<div class="tr"><span>其中已扣（${salPaid(i) ? "工资" : "一次性收入"}那部分）</span><b>−${fmt0(salPaid(i) ? d.salTax : d.lumpTax)}</b></div>` : "") +
-        `<div class="tr sum"><span><i style="background:var(--s-net)"></i>工资到手</span><b>${fmt0(d.salNet)}</b></div>` +
-        (d.lumpNet ? `<div class="tr"><span><i style="background:var(--s-lump)"></i>一次性到手</span><b>${fmt0(d.lumpNet)}</b></div>` : "") +
-        `<div class="tr"><span>当月到手</span><b>${fmt0(d.net)}</b></div>` +
+        (d.lumpNet > 0 && salPaid(i) !== lumpPaid(i) ? `<div class="tr"><span>其中已扣（${salPaid(i) ? "月薪" : "奖金"}那部分）</span><b>−${fmt0(salPaid(i) ? d.salTax : d.lumpTax)}</b></div>` : "") +
+        `<div class="tr sum"><span><i style="background:var(--s-net)"></i>月薪到手</span><b>${fmt0(d.salNet)}</b></div>` +
+        (d.lumpNet ? `<div class="tr"><span><i style="background:var(--s-lump)"></i>奖金到手</span><b>${fmt0(d.lumpNet)}</b></div>` : "") +
+        `<div class="tr"><span>当月到手现金</span><b>${fmt0(d.net)}</b></div>` +
         (actual[i] != null ? `<div class="tr"><span><i class="act"></i>实际到账</span><b>${fmt0(actual[i])}（${signMoney(actual[i] - d.net, "")}）</b></div>` : "");
       tip.hidden = false;
       const tw = tip.offsetWidth, th = tip.offsetHeight;
@@ -2995,7 +2999,7 @@
     setHTML($("flowList"), rows.map(([k, v], i) =>   // 没有占比，不留那一列，数字靠到最右边
       `<li class="no-p"><span class="sw" style="background:${i === 3 ? "var(--s-net)" : "transparent"}"></span><span>${k}</span><span class="v">${v}</span></li>`).join(""));
     setHTML($("flowExtra"), `<div class="xrow"><span>汇率来源：${esc(g.source)}。实际到账按换汇那天的汇率，会有出入。</span></div>` +
-      `<div class="xrow"><span>实习不算个税、不交 CPF，月薪就是到手。</span></div>`);
+      `<div class="xrow"><span>实习不算个税、不交 CPF，月薪就是到手现金。</span></div>`);
   }
 
   function renderFlow() {
@@ -3005,7 +3009,7 @@
     if (model.sg) return renderSgFlow(y, r);
     setText($("flowTitle"), "钱去哪了");
     const items = [
-      ["到手", r.cash_net, "var(--s-net)"],
+      ["到手现金", r.cash_net, "var(--s-net)"],
       ["个税", r.salary_tax + r.bonus_tax, "var(--s-tax)"],
       ["社保（养老 医疗 失业）", r.si.social * r.n, "var(--s-social)"],
       ["公积金（个人）", r.si.housing_ee * r.n, "var(--s-hf)"],
@@ -3013,11 +3017,11 @@
     const total = r.cash_gross;
     const period = r.n === 12 ? "全年" : `${r.inp.start_month} 月入职，${r.n} 个月`;
     setHTML($("flowSub"), `${y} 年 · ${r.cfg.name_cn} · ${period}`);
-    setHTML($("flowHero"), `税前现金 ${yuan(total)}，到手 ${pct(r.cash_net / total)}<b>${yuan(r.cash_net)}</b>`);
+    setHTML($("flowHero"), `税前（月薪 + 奖金）${yuan(total)}，到手现金 ${pct(r.cash_net / total)}<b>${yuan(r.cash_net)}</b>`);
     setHTML($("flowBar"), items.map(([n, v, c]) => `<i title="${n} ${fmt0(v)}" style="flex-grow:${Math.max(0, v)};background:${c}"></i>`).join(""));
     // 最后一行合计到手以外扣掉的：就是综合税率。有股票时把股票个税也算上，按含股票归属的税前总包算（和逐年推算同一个数）
     const stock = r.has_stock || r.stock_tax > 0.5, cut = r.total_tax + r.si_personal, rate = deductRate(r.total_tax, r.si_personal, r.package);
-    const sumNote = stock ? `到手以外扣掉的合计，含股票个税；按税前总包 ${fmt0(r.package)}（含股票）算` : "到手以外扣掉的合计";
+    const sumNote = stock ? `个税合计（含股票个税）加五险一金个人部分；按税前总包 ${fmt0(r.package)}（含股票）算` : "个税加五险一金个人部分";
     setHTML($("flowList"), items.map(([n, v, c]) =>
       `<li><span class="sw" style="background:${c}"></span><span>${n}</span><span class="v">${fmt0(v)}</span><span class="p">${pct(v / total)}</span></li>`).join("") +
       (rate == null ? "" : `<li class="flow-sum" title="${deductHint(stock)}，按全年预计算"><span></span><span class="n"><b>综合税率</b><small>${sumNote}</small></span>` +
@@ -3028,7 +3032,7 @@
     }
     // 总包 = 现金加奖金（有股票也算上），公积金另算
     extra += `<div class="xrow"><span>税前总包（月薪 + 奖金${r.has_stock ? " + 股票归属" : ""}，公积金另算）</span><b>${yuan(r.package)}</b></div>`;
-    if (r.has_stock) extra += `<div class="xrow"><span>税后总包（到手 + 股票税后，公积金另算）</span><b>${yuan(r.cash_net + r.stock_net)}</b></div>`;
+    if (r.has_stock) extra += `<div class="xrow"><span>税后总包（到手现金 + 股票税后，公积金另算）</span><b>${yuan(r.cash_net + r.stock_net)}</b></div>`;
     setHTML($("flowExtra"), extra);
   }
 
@@ -3042,8 +3046,8 @@
     const stock = rows.some((x) => x.r.has_stock || x.r.stock_tax > 0.5);
     // 综合税率：这一年个税（含股票）加五险一金个人部分，占税前总包（工资 + 年终 + 股票归属）几成（deductRate）
     // 税前总包 = 工资 + 年终一次性 + 股票归属；税后总包 = 到手 + 股票税后（没有股票就是到手，不另列）；公积金账户另算，不进总包
-    let h = `<thead><tr><th>年份</th><th>在职</th><th>工资</th><th>年终一次性</th><th>股票归属</th><th title="工资 + 年终一次性 + 股票归属，不含公积金">税前总包</th><th>个税</th>${stock ? "<th>股票个税</th>" : ""}` +
-      `<th title="${deductHint(stock)}">综合税率</th><th>到手</th>${stock ? `<th title="到手 + 股票税后，不含公积金">税后总包</th>` : ""}<th title="个人加公司缴的，另算，不进总包">公积金账户</th><th>若政策延续可省</th></tr></thead><tbody>`;
+    let h = `<thead><tr><th>年份</th><th>在职</th><th>月薪合计</th><th>奖金</th><th>股票归属</th><th title="月薪合计 + 奖金 + 股票归属，不含公积金">税前总包</th><th>个税</th>${stock ? "<th>股票个税</th>" : ""}` +
+      `<th title="${deductHint(stock)}">综合税率</th><th>到手现金</th>${stock ? `<th title="到手现金 + 股票税后，不含公积金">税后总包</th>` : ""}<th title="个人加公司缴的，另算，不进总包">公积金账户</th><th>若政策延续可省</th></tr></thead><tbody>`;
     const tot = { s: 0, l: 0, v: 0, t: 0, st: 0, si: 0, c: 0, h: 0, n: 0, x: 0, p: 0 };
     const rateOf = (tax, si, pkg) => { const v = deductRate(tax, si, pkg); return v == null ? "—" : pct(v); };
     for (const x of rows) {
@@ -3064,8 +3068,8 @@
     const notes = [], lumps = rows.filter((x) => x.r.inp.lump_note);
     const nextYear = lumps.some((x) => /年初发/.test(x.r.inp.lump_note));
     const pr = lumps.find((x) => /折算/.test(x.r.inp.lump_note)), prM = pr && (pr.r.inp.lump_note.match(/在职 (\d+) 个月/) || [])[1];
-    if (nextYear) notes.push(`年终一次性都是上一年的，次年初发${pr ? `；${pr.year} 年那笔按 ${pr.year - 1} 年在职 ${prM} 个月折算` : ""}。`);
-    else if (pr) notes.push(`${pr.year} 年的年终一次性按在职 ${prM} 个月折算。`);
+    if (nextYear) notes.push(`奖金都是上一年的，次年初发${pr ? `；${pr.year} 年那笔按 ${pr.year - 1} 年在职 ${prM} 个月折算` : ""}。`);
+    else if (pr) notes.push(`${pr.year} 年的奖金按在职 ${prM} 个月折算。`);
     if (rows.some((x) => !x.in_policy && x.lapse_extra > 0.5)) {
       notes.push(`年终奖、股票单独计税的政策到 ${S.POLICY_END_YEAR} 年底，${S.POLICY_END_YEAR + 1} 年起并入综合所得；最后一列是政策万一延续能少交的税。`);
     }
@@ -3075,7 +3079,7 @@
   function bonusAdvice(r, inp) {
     const b = r.bonus, out = [];
     if (!b) return out;
-    out.push(`年终一次性 ${wan(r.lump)}，按「${b.name}」交税 ${fmt0(b.tax)}（${pct(b.tax / r.lump)}）。`);
+    out.push(`奖金 ${wan(r.lump)}，按「${b.name}」交税 ${fmt0(b.tax)}（${pct(b.tax / r.lump)}）。`);
     if (inp.preferential && b.trap) {
       const [line, loss] = b.trap;
       out.push(`<span class="warn">⚠ 单独计税的那笔 ${fmt0(b.separate)} 刚过 ${fmt0(line)} 这条线，少发 ${fmt0(b.separate - line)} 反而多到手 ${fmt0(loss)}。</span>`);
@@ -3093,7 +3097,7 @@
     setText($("detailsSub"), model.sg ? "要点 · 逐月到手" : "要点 · 五险一金 · 年终奖算法 · 股票");
     if (model.sg) {
       const g = model.sg, r = res.r;
-      let t = `<thead><tr><th>月份</th><th>月薪（新元）</th><th>汇率</th><th>到手（人民币）</th></tr></thead><tbody>`;
+      let t = `<thead><tr><th>月份</th><th>月薪（新元）</th><th>汇率</th><th>到手现金（人民币）</th></tr></thead><tbody>`;
       for (const x of r.monthly) t += `<tr><td>${x.month} 月</td><td>S$${fmt0(g.sgd)}</td><td>${g.rate.toFixed(4)}</td><td>${fmt0(x.net)}</td></tr>`;
       t += `<tr class="total"><td>合计</td><td>S$${fmt0(g.sgd * r.n)}</td><td></td><td>${fmt0(r.cash_net)}</td></tr></tbody>`;
       setHTML($("detailsBody"), `<section class="wide"><h3>要点 · ${y} 年</h3><ul class="notes">` +
@@ -3107,10 +3111,10 @@
     const r = res.r, inp = r.inp, si = r.si, n = r.n;
     const notes = [];
     notes.push(`${y} 年税前总包 ${wan(r.package)} = 月薪 ${wan(r.salary_income)}` + (r.lump > 0.5 ? ` + 奖金 ${wan(r.lump)}` : "（没有奖金）") + (r.has_stock ? ` + 股票归属 ${wan(r.vest)}` : "") +
-      `；税后总包 ${wan(r.cash_net + r.stock_net)} = 到手 ${wan(r.cash_net)}（月均 ${fmt0(r.cash_net / n)}）` + (r.has_stock ? ` + 股票税后 ${wan(r.stock_net)}` : "") +
+      `；税后总包 ${wan(r.cash_net + r.stock_net)} = 到手现金 ${wan(r.cash_net)}（月均 ${fmt0(r.cash_net / n)}）` + (r.has_stock ? ` + 股票税后 ${wan(r.stock_net)}` : "") +
       `。公积金账户 ${wan(r.hf_account)}（个人加公司缴的）另算，不进总包。`);
-    notes.push(`个税 ${wan(r.total_tax)}、五险一金个人部分 ${wan(r.si_personal)}；综合税率（个税加五险一金个人部分，占税前总包）${r.package ? pct(deductRate(r.total_tax, r.si_personal, r.package)) : "—"}，工资边际税率 ${pct(r.marginal)}。`);
-    if (inp.lump_note) notes.push(`年终一次性是 ${inp.lump_note}。`);
+    notes.push(`个税 ${wan(r.salary_tax + r.bonus_tax)}` + (r.stock_tax > 0.5 ? `、股票个税 ${wan(r.stock_tax)}` : "") + `、五险一金个人部分 ${wan(r.si_personal)}；综合税率（${r.stock_tax > 0.5 ? "个税合计" : "个税"}加五险一金个人部分，占税前总包）${r.package ? pct(deductRate(r.total_tax, r.si_personal, r.package)) : "—"}，工资边际税率 ${pct(r.marginal)}。`);
+    if (inp.lump_note) notes.push(`奖金是 ${inp.lump_note}。`);
     notes.push(...bonusAdvice(r, inp));
     if (r.has_stock) {
       const base = r.sale - r.cost;
@@ -3124,14 +3128,14 @@
           (res.row.lapse_extra > 0.5 ? `；政策延续的话能少交 ${fmt0(res.row.lapse_extra)}。` : "。"));
     }
     const hi = r.monthly.reduce((a, x) => (x.net > a.net ? x : a)), lo = r.monthly.reduce((a, x) => (x.net < a.net ? x : a));
-    if (hi.net - lo.net > 1) notes.push(`到手最多 ${hi.month} 月 ${fmt0(hi.net)}、最少 ${lo.month} 月 ${fmt0(lo.net)}：累计预扣，税率随累计收入逐级上调。`);
+    if (hi.net - lo.net > 1) notes.push(`到手现金最多 ${hi.month} 月 ${fmt0(hi.net)}、最少 ${lo.month} 月 ${fmt0(lo.net)}：累计预扣，税率随累计收入逐级上调。`);
     const lvMonths = res.lv ? r.monthly.filter((x) => x.ded > 0) : [];
     if (lvMonths.length) notes.push(`请假扣工资：${lvMonths.map((x) => `${x.month} 月${res.lv.months[x.month].names} ${res.lv.months[x.month].days} 天扣 ${fmt0(x.ded)}`).join("，")}。按日薪（月薪 ÷ ${state.day_basis === "21.75" ? "21.75 天" : "当月该上班的天数"}）扣，个税跟着少；扣哪几种在设置里改。`);
     if (inp.start_month > 1) notes.push(`${inp.start_month} 月入职，减除费用按 5,000 × 当年月份数累计（税务总局 2020 年第 19 号公告），头几个月扣税少。`);
 
     // 逐月表（也是柱状图的表格视图）
     const hasLump = r.monthly.some((x) => x.lump);
-    let mt = `<thead><tr><th>月份</th><th>工资</th>${hasLump ? "<th>一次性</th>" : ""}<th>五险一金</th><th>累计应纳税所得额</th><th>预扣税率</th><th>个税</th><th>到手</th></tr></thead><tbody>`;
+    let mt = `<thead><tr><th>月份</th><th>月薪</th>${hasLump ? "<th>奖金</th>" : ""}<th>五险一金</th><th>累计应纳税所得额</th><th>预扣税率</th><th>个税</th><th>到手现金</th></tr></thead><tbody>`;
     for (const x of r.monthly) {
       mt += `<tr class="${!model.preview && x.month === now().getMonth() + 1 && y === now().getFullYear() ? "current" : ""}"><td>${x.month} 月</td><td>${fmt0(x.gross != null ? x.gross : inp.gross)}</td>` +
         (hasLump ? `<td>${x.lump ? fmt0(x.lump) : ""}</td>` : "") +
@@ -3160,7 +3164,7 @@
     // 年终奖算法
     let bt = "";
     if (r.lump) {
-      bt = `<thead><tr><th class="l">算法</th><th>个税</th><th>到手</th><th>税率</th><th class="l">条件</th><th>采用</th></tr></thead><tbody>`;
+      bt = `<thead><tr><th class="l">算法</th><th>个税</th><th>到手现金</th><th>税率</th><th class="l">条件</th><th>采用</th></tr></thead><tbody>`;
       for (const o of r.bonus_options) {
         const cond = !inp.preferential && o.separate > 0 ? "政策到期后不可用" : o.needs_split ? "第 13 薪和绩效分开发" : o.key === "lump" ? "合在一起发" : "随时可选";
         bt += `<tr><td class="l">${o.name}</td><td>${fmt0(o.tax)}</td><td>${fmt0(o.net)}</td><td>${pct(o.tax / r.lump)}</td><td class="l muted">${cond}</td><td class="chosen">${o.chosen ? ICON("check") + `<span class="vh">采用</span>` : ""}</td></tr>`;
@@ -3182,9 +3186,9 @@
     const list = (xs) => (xs.length ? `<ul class="notes">${xs.map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
     setHTML($("detailsBody"),
       `<section class="wide"><h3>要点 · ${y} 年</h3>${list(notes)}</section>` +
-      `<section class="wide"><h3>逐月预扣与到手</h3><div class="table-wrap"><table class="data">${mt}</table></div>${list(payNotes)}</section>` +
+      `<section class="wide"><h3>逐月预扣与到手现金</h3><div class="table-wrap"><table class="data">${mt}</table></div>${list(payNotes)}</section>` +
       `<section><h3>五险一金（每月）</h3><div class="table-wrap"><table class="data">${st}</table></div>${list(siNotes)}</section>` +
-      (bt ? `<section><h3>年终一次性收入 · ${fmt0(r.lump)}</h3><div class="table-wrap"><table class="data">${bt}</table></div>` +
+      (bt ? `<section><h3>奖金 · ${fmt0(r.lump)}</h3><div class="table-wrap"><table class="data">${bt}</table></div>` +
         list([`全年一次性奖金单独计税每人每年只能用一次，政策执行至 ${S.POLICY_END}（财政部 税务总局公告 2023 年第 30 号）。`]) + `</section>` : "") +
       (sk ? `<section class="wide"><h3>股票 · 当年归属 ${fmt0(r.vest)}</h3><div class="table-wrap"><table class="data">${sk}</table></div>` +
         list(["卖出时只对归属后的涨幅按 20% 计；递延纳税只适用于未上市公司，要符合条件并备案（财税〔2016〕101 号）。"]) + `</section>` : ""));
@@ -3263,12 +3267,12 @@
   // 显示偏好只存在这台设备上（不同步），所以手机和电脑可以各看各的。
   const MODULES = [
     ["family", "家庭合计", "两个人都打开家庭共享以后才有", true],
-    ["tiles", "累计", "本月已赚、今年已到手、个税、公积金", true],
+    ["tiles", "累计", "本月已赚、今年已到手、今年已缴个税、公积金账户", true],
     ["events", "倒计时", "下次发薪、年终奖、周末和假期", true],
     ["calendar", "日历", "上班、放假、请假，本周上了几天", true],
-    ["monthly", "逐月到手", "每月到手和个税的柱状图，核对实际到账", true],
-    ["flow", "钱去哪了", "全年税前拆成到手、个税、社保、公积金", false],
-    ["years", "逐年推算", "首年折算、年终跨年、股票归属（要填入职年月）", false],
+    ["monthly", "逐月到手", "每月到手现金和个税的柱状图，核对实际到账", true],
+    ["flow", "钱去哪了", "税前（月薪 + 奖金）拆成到手现金、个税、社保、公积金（个人）", false],
+    ["years", "逐年推算", "首年折算、奖金跨年、股票归属（要填入职年月）", false],
     ["details", "计算明细", "逐月预扣表、五险一金、年终奖算法对比", false],
   ];
   function moduleOn(k) {
@@ -3640,7 +3644,7 @@
         const mine = checkOf(f.M, f.check.year);
         const unit = f.M.sg ? "S$" : "¥";
         if (Math.abs(mine - f.check.net) <= 1) f.verified = true;
-        else f.mismatch = `${f.user} 的数字两边算得不一样：${f.check.year} 年全年到手，对方算 ${unit}${fmt2(f.check.net)}，这边算 ${unit}${fmt2(mine)}。可能有一方还是旧版本，两边都刷新一下`;
+        else f.mismatch = `${f.user} 的数字两边算得不一样：${f.check.year} 年全年到手现金，对方算 ${unit}${fmt2(f.check.net)}，这边算 ${unit}${fmt2(mine)}。可能有一方还是旧版本，两边都刷新一下`;
       }
     }
   }
@@ -3650,7 +3654,7 @@
     const on = !M.preview && !(M.sg && M.sg.ended) && sn.pt;
     return {
       today: on ? sn.today(state.mode) : 0,
-      month: on ? sn.monthEarned("net") : 0,
+      month: on ? sn.monthEarned(state.mode) : 0,
       year: !M.preview && sn.ytd ? sn.ytd.paid.net : (M.sg && M.sg.ended ? (M.yearRes(M.year) || { r: { cash_net: 0 } }).r.cash_net : 0),
       label: M.preview ? (M.sg ? "实习还没开始" : "还没入职") : M.sg && M.sg.ended ? "实习已结束" : sn.label,
       st: sn.st,
@@ -3674,8 +3678,8 @@
     const stock = r.has_stock || r.stock_tax > 0.5, rate = deductRate(r.total_tax, r.si_personal, r.package);
     const period = r.n === 12 ? "全年" : `${r.inp.start_month} 月入职，${r.n} 个月`;
     const paid = !M.preview && y === t.getFullYear() ? paidToDate(M, res, t) : null;
-    const bar = [["税后现金", r.cash_net, "var(--s-net)"], ["个税", r.salary_tax + r.bonus_tax, "var(--s-tax)"],
-      ["社保", r.si.social * r.n, "var(--s-social)"], ["公积金（个人）", r.si.housing_ee * r.n, "var(--s-hf)"]];
+    const bar = [["到手现金", r.cash_net, "var(--s-net)"], ["个税", r.salary_tax + r.bonus_tax, "var(--s-tax)"],
+      ["社保（养老 医疗 失业）", r.si.social * r.n, "var(--s-social)"], ["公积金（个人）", r.si.housing_ee * r.n, "var(--s-hf)"]];
     const v = (x) => (x == null ? "" : `<b class="money">${x}</b>`);   // 只有全年的，截至今天那一格空着
     const tr = (k, note, year, sofar, cls) => `<tr${cls ? ` class="${cls}"` : ""}><td><span class="fam-pay-k">${k}${note ? `<small>${note}</small>` : ""}</span></td>` +
       `<td>${v(year)}</td>${paid ? `<td>${v(sofar)}</td>` : ""}</tr>`;
@@ -3692,12 +3696,13 @@
       `<table class="fam-pay-tbl"><thead><tr><th></th><th>全年预计</th>${paid ? `<th>截至今天</th>` : ""}</tr></thead><tbody>` +
       tr("税前总包", [bn ? "月薪 + 奖金" : "只有月薪", r.has_stock ? "含股票归属" : "", "不含公积金"].filter(Boolean).join("，"), yuan(r.package), null, "fam-pay-main") +
       // 没有股票时税后总包就是税后现金（打到卡上的），只写一行；有股票再拆开
-      (r.has_stock ? tr("税后现金", bn ? "打到卡上的，含奖金税后" : "打到卡上的", yuan(r.cash_net), null) + tr("股票税后", `归属 ${fmt0(r.vest)}`, yuan(r.stock_net), null) : "") +
-      tr("税后总包", [r.has_stock ? "税后现金 + 股票税后" : bn ? "税后现金，含奖金税后" : "税后现金", "不含公积金"].join("，"), yuan(r.cash_net + r.stock_net), null, "fam-pay-main") +
-      tr("公积金", bn ? "个人加公司缴的，另算；奖金不缴" : "个人加公司缴的，另算", yuan(r.hf_account), paid && yuan(paid.hf)) +
-      tr("个税", [bn ? "含奖金的税" : "月薪的税", stock ? "全年含股票个税" : "", paid ? "截至今天是已缴的" : ""].filter(Boolean).join("；"), yuan(r.total_tax), paid && yuan(paid.tax)) +
+      (r.has_stock ? tr("到手现金", bn ? "打到卡上的，含奖金税后" : "打到卡上的", yuan(r.cash_net), null) + tr("股票税后", `归属 ${fmt0(r.vest)}`, yuan(r.stock_net), null) : "") +
+      tr("税后总包", [r.has_stock ? "到手现金 + 股票税后" : bn ? "到手现金，含奖金税后" : "到手现金", "不含公积金"].join("，"), yuan(r.cash_net + r.stock_net), null, "fam-pay-main") +
+      tr("公积金账户", bn ? "个人加公司缴的，另算；奖金不缴" : "个人加公司缴的，另算", yuan(r.hf_account), paid && yuan(paid.hf)) +
+      tr("个税", [bn ? "月薪和奖金的税" : "月薪的税", paid ? "截至今天是已缴的" : ""].filter(Boolean).join("；"), yuan(r.salary_tax + r.bonus_tax), paid && yuan(paid.tax)) +
+      (stock ? tr("股票个税", "归属时单独扣", yuan(r.stock_tax), null) : "") +
       tr("五险一金", bn ? "个人缴的部分，奖金不缴" : "个人缴的部分", yuan(r.si_personal), null) +
-      (rate == null ? "" : tr("综合税率", "个税加五险一金，占税前总包", pct(rate), null)) +
+      (rate == null ? "" : tr("综合税率", `${stock ? "个税合计" : "个税"}加五险一金个人部分，占税前总包`, pct(rate), null)) +
       `</tbody></table>` + lumpNote;
   }
   function renderFamily(full) {
@@ -3722,7 +3727,7 @@
         const n = nums[i];
         const inner = `<span class="fam-avatar" aria-hidden="true">${esc((p.user || "?").slice(0, 1).toUpperCase())}</span>` +
           `<span class="fam-who"><span class="fam-name">${esc(p.user)}${p.me ? "（我）" : ""}</span>` +
-          `<span class="fam-meta">${p.error ? esc(p.error) : `${esc(p.name || "")} · ${esc(n.label)}${p.verified ? ` · <span class="fam-ok" title="对方自己算的全年到手和这边算的一致">✓ 已核对</span>` : ""}`}</span></span>` +
+          `<span class="fam-meta">${p.error ? esc(p.error) : `${esc(p.name || "")} · ${esc(n.label)}${p.verified ? ` · <span class="fam-ok" title="对方自己算的全年到手现金和这边算的一致">✓ 已核对</span>` : ""}`}</span></span>` +
           `<span class="fam-v"><b class="fam-today">${n ? "" : "—"}</b><small></small></span>`;
         if (p.me || !p.M) return `<li data-i="${i}">${inner}</li>`;   // 自己的明细就在这一页下面
         const open = famIncOpen.has(p.user);
@@ -3731,7 +3736,7 @@
           (open ? `<div class="fam-accs fam-pay">${famPayHTML(p.M, t)}</div>` : "") + `</li>`;
       }).join(""));
       setText($("famLabel"), `${people.length > 1 ? `${people.length} 人` : "家庭"}今日合计 · ${MODE_LABEL[state.mode]}`);
-      setHTML($("famSub"), `本月到手合计 <b>${yuan(sum("month"))}</b> · 今年到手合计 <b>${yuan(sum("year"))}</b>`);
+      setHTML($("famSub"), `本月已赚合计 <b>${yuan(sum("month"))}</b> · 今年已到手合计 <b>${yuan(sum("year"))}</b>`);
       const note = [familyNote].concat(family.map((f) => f.mismatch)).filter(Boolean).join("\n");
       $("famNote").hidden = !note;
       setText($("famNote"), note);
@@ -3741,7 +3746,7 @@
       const n = nums[Number(li.dataset.i)];
       if (!n) return;
       setText(li.querySelector(".fam-today"), "¥" + fmt2(n.today));
-      setHTML(li.querySelector(".fam-v small"), parts(`本月 ${yuan(n.month)} · 今年 ${yuan(n.year)}`));   // 手机上放不下就分两行，不挤名字
+      setHTML(li.querySelector(".fam-v small"), parts(`本月已赚 ${yuan(n.month)} · 今年已到手 ${yuan(n.year)}`));   // 手机上放不下就分两行，不挤名字
     });
     setText($("famTotal"), "¥" + fmt2(sum("today")));
   }
@@ -3827,7 +3832,7 @@
         `<span class="pm-text"><span class="pm-name">${esc(p.name)}</span>` +
         (p.region === "sg"
           ? `<span class="pm-sub">新加坡实习 · <span class="pm-money">月薪 S$${fmt0(num(p.sg_gross))}</span></span></span></button>`
-          : `<span class="pm-sub">${cfg.name_cn} · <span class="pm-money">月薪 ${fmt0(num(p.gross))}</span> · ${num(p.months, 12)} 薪${num(p.perf) ? ` + ${num(p.perf)} 个月年终` : ""}</span></span></button>`);
+          : `<span class="pm-sub">${cfg.name_cn} · <span class="pm-money">月薪 ${fmt0(num(p.gross))}</span> · ${num(p.months, 12)} 薪${num(p.perf) ? ` + ${num(p.perf)} 个月年终奖` : ""}</span></span></button>`);
     }).join("") +
       `<div class="pm-sep" role="separator"></div>` +
       `<button type="button" role="menuitem" data-act="new"><span class="pm-check">${ICON("plus")}</span><span class="pm-text"><span class="pm-name">新建档案</span></span></button>` +
@@ -3861,24 +3866,24 @@
       ? "新加坡实习不算个税、不交 CPF。月薪按新元填，按每日汇率折成人民币，也可以手填汇率。"
       : `年终奖计税的「自动」= 单独计税和并入综合所得取税少的；单独计税政策到 ${S.POLICY_END}，${S.POLICY_END_YEAR + 1} 年起全部并入。`, items: [
       { key: "region", label: "地区", type: "segmented", options: [["cn", "中国大陆"], ["sg", "新加坡实习"]] },
-      { key: "gross", label: "税前月薪", type: "number", suffix: "元", min: 1, show: isCN },
+      { key: "gross", label: "月薪", hint: "税前，合同上的数", type: "number", suffix: "元", min: 1, show: isCN },
       { key: "sg_gross", label: "月薪", hint: "实习不算个税、不交 CPF", type: "number", suffix: "新元", min: 1, show: isSG },
       { key: "fx_manual", label: "汇率", hint: () => `1 新元 = ? 元；留空 = 自动（现在 ${fxRate({}).toFixed(4)}）`, type: "number", suffix: "元", min: 0, show: isSG },
       { key: "city", label: "城市", type: "segmented", options: Object.entries(S.CITIES).map(([k, c]) => [k, c.name_cn]), show: isCN },
-      { key: "months", label: "一年几薪", hint: "比如 13 薪；超过 12 的部分作为年终一次性发", type: "number", suffix: "薪", min: 12, show: isCN },
-      { key: "perf", label: "年终奖 / 绩效", hint: "相当于几个月月薪，没有填 0", type: "number", suffix: "个月", min: 0, show: isCN },
+      { key: "months", label: "一年几薪", hint: "比如 13 薪；超过 12 的部分是第 13 薪", type: "number", suffix: "薪", min: 12, show: isCN },
+      { key: "perf", label: "年终奖", hint: "相当于几个月月薪，没有填 0", type: "number", suffix: "个月", min: 0, show: isCN },
       { key: "split", label: "第 13 薪和年终奖分两笔发", hint: "分两笔时可以只让其中一笔单独计税", type: "toggle", show: (s) => isCN(s) && num(s.months) > 12 && num(s.perf) > 0 },
       { key: "bonus_mode", label: "年终奖计税", hint: `${S.POLICY_END_YEAR} 年及以前有效`, type: "segmented", options: [["auto", "自动"], ["separate", "单独"], ["merged", "并入"]], show: hasLumpSetting },
     ] },
     { group: "发放时间", items: [
       { key: "pay_day", label: "每月发薪日", hint: "工资到账那天；月底发填 31", type: "number", suffix: "日", min: 1, max: 31 },
       { key: "pay_month", label: "那天发的是", hint: "如 1 月发的是 12 月的", type: "segmented", options: [["next", "上个月的"], ["this", "当月的"]] },
-      { key: "bonus_next_year", label: "年终什么时候发", hint: "次年年初发的，算进次年的收入和个税", type: "segmented", options: [["false", "当年年底"], ["true", "次年年初"]], show: hasLumpSetting },
+      { key: "bonus_next_year", label: "奖金什么时候发", hint: "次年年初发的，算进次年的收入和个税", type: "segmented", options: [["false", "当年年底"], ["true", "次年年初"]], show: hasLumpSetting },
       { key: "fixed_month", label: "第 13 薪在几月发", type: "select", options: MONTH_OPTS, show: (s) => isCN(s) && num(s.months) > 12 },
       { key: "perf_month", label: "年终奖在几月发", type: "select", options: [["", "同第 13 薪"], ...MONTH_OPTS, ["cny", "次年春节前"]], show: (s) => isCN(s) && num(s.perf) > 0 },
       { key: "entry", label: (s) => (isSG(s) ? "实习开始" : "入职年月"), hint: (s) => (isSG(s) ? "留空 = 已经在实习" : "留空 = 已在职满一年；填了会逐年推算"), type: "month" },
       { key: "end", label: "实习结束", hint: "最后一个月；留空 = 还没定", type: "month", show: isSG },
-      { key: "prorate", label: "入职当年年终按在职月数折算", type: "toggle", show: (s) => !!s.entry && hasLumpSetting(s) },
+      { key: "prorate", label: "入职当年奖金按在职月数折算", type: "toggle", show: (s) => !!s.entry && hasLumpSetting(s) },
     ] },
     { group: "五险一金与扣除", show: isCN, items: [
       { key: "hf_ee", label: "公积金个人比例", type: "number", suffix: "%", min: 5, max: 12, step: 1 },
@@ -3908,7 +3913,7 @@
         hint: (s) => (isSG(s) ? `含 ${SG_HOLIDAY_YEARS.join("、")} 年新加坡公共假期，逢周日次日补假` : `含 ${HOLIDAY_YEARS.join("、")} 年国务院放假安排和调休`) },
       { key: "annual_leave", label: "每年年假", hint: "日历上算还剩几天；0 = 不统计", type: "number", suffix: "天", min: 0, max: 60, step: 1 },
       { key: "comp_leave", label: "每年调休", hint: "日历上算还剩几天；0 = 不统计", type: "number", suffix: "天", min: 0, max: 365, step: 1 },
-      { key: "leave_unpaid", label: "扣工资的请假", hint: "选中的按日薪扣，算进那个月的到手", type: "chips", stack: true, options: () => Object.entries(LEAVES) },
+      { key: "leave_unpaid", label: "扣工资的请假", hint: "选中的按日薪扣，算进那个月的到手现金", type: "chips", stack: true, options: () => Object.entries(LEAVES) },
       { key: "day_basis", label: "日薪口径", hint: "按当月实际工作日，或法定 21.75 天", type: "segmented", options: [["actual", "实际天数"], ["21.75", "21.75 天"]] },
     ] },
     { group: "其他", items: [
@@ -4060,7 +4065,7 @@
   $("sheetBody").addEventListener("click", onSheetClick);
   $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) $("sheet").close(); });
   $("resetBtn").addEventListener("click", () => {
-    if (!confirm(`把档案「${state.name}」的设置恢复成默认？月薪、发放规则等都会清掉，名字、请假记录和到手核对保留。`)) return;
+    if (!confirm(`把档案「${state.name}」的设置恢复成默认？月薪、发放规则等都会清掉，名字、请假记录和实际到账核对保留。`)) return;
     Object.assign(state, DEFAULTS, pick(state, RECORD_KEYS));
     setState({});
   });

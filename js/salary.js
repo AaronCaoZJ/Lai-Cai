@@ -354,7 +354,7 @@
     if (!(p.years >= 1 && p.years <= 10)) return "推算年数要在 1–10 之间。";
     if (p.fixed_month != null && !(p.fixed_month >= 1 && p.fixed_month <= 12)) return "第 13 薪发放月份要是 1–12。";
     if (p.perf_month === "cny") {
-      if (!p.bonus_next_year) return "年终奖春节前发，说明是次年发，要把「年终什么时候发」选成「次年年初」。";
+      if (!p.bonus_next_year) return "年终奖春节前发，说明是次年发，要把「奖金什么时候发」选成「次年年初」。";
     } else if (p.perf_month != null && !(p.perf_month >= 1 && p.perf_month <= 12)) {
       return "年终奖发放月份要是 1–12，或者春节前。";
     }

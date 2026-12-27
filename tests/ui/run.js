@@ -803,7 +803,7 @@ test("逐月到手：工资到账了才画成深色（默认次月 10 号发上�
   c = await cols(p);
   assert.equal(c["11"], "到手"); assert.equal(c["12"], "部分", "12 月的工资还没发，只有第 13 薪那段是深色");
   await p.hover('#monthlyChart .hit[data-m="12"]');
-  assert.match(await p.locator("#tooltip h4").innerText(), /12 月 · 本月 · 预计 1 月 10 日发工资（一次性收入已到账）/);
+  assert.match(await p.locator("#tooltip h4").innerText(), /12 月 · 本月 · 预计 1 月 10 日发工资（奖金已到账）/);
   assert.match(await p.locator("#evPayMain").innerText(), /今天发薪/);
   assert.match(await p.locator("#evPaySub").innerText(), /11 月工资/);
   await close(p);
@@ -836,7 +836,7 @@ test("逐月到手：工资到账了才画成深色（默认次月 10 号发上�
   c = await cols(p);
   assert.equal(c["1"], "部分");
   await p.hover('#monthlyChart .hit[data-m="1"]');
-  assert.match(await p.locator("#tooltip h4").innerText(), /1 月 · 本月 · 一次性收入还没到账/);
+  assert.match(await p.locator("#tooltip h4").innerText(), /1 月 · 本月 · 奖金还没到账/);
   noErrors(p); await close(p);
 });
 
@@ -878,7 +878,7 @@ test("累计按标准记法：今年已到手、已缴个税只算已经发了�
   assert.ok(Math.abs(money(await p.locator("#monthlyTax").innerText(), "已缴") - o.tax) <= 1, "个税那一排下面的已缴和卡片一样");
   assert.doesNotMatch(await p.locator("#monthlyLegend").innerText(), /个税|已缴/, "图例里只有标记");
   await p.hover('#monthlyChart .hit[data-m="12"]');
-  assert.match(await p.locator("#tooltip").innerText(), /其中已扣（一次性收入那部分）/);
+  assert.match(await p.locator("#tooltip").innerText(), /其中已扣（奖金那部分）/);
   assert.equal(o.ring, `${Math.round(o.year / o.cash * 100)}%`);
   // 同一天里已经发了的不随时间涨：早上和晚上一样；预计累计会涨
   await close(p);
@@ -905,7 +905,7 @@ test("累计按标准记法：今年已到手、已缴个税只算已经发了�
   p = await open({ now: "2026-12-19T15:00:00", profiles: [{ id: "a", name: "智元", entry: "2027-03", pay_day: 1, months: 13, perf: 2, stock: 200000 }] });
   const pv = await p.evaluate(() => ({ sub: document.getElementById("tTaxSub").innerText, leg: document.getElementById("monthlyTax").innerText, st: LaiCai.model.yearRes(2027).r.stock_tax }));
   assert.ok(Math.abs(money(pv.sub, "全年预计") - money(pv.leg, "全年预计")) <= 1, `${pv.sub} / ${pv.leg}`);
-  assert.ok(pv.st > 0 && Math.abs(money(pv.sub, "股票另扣") - pv.st) <= 1, pv.sub);
+  assert.ok(pv.st > 0 && Math.abs(money(pv.sub, "股票个税") - pv.st) <= 1, pv.sub);
   assert.doesNotMatch(pv.leg, /已缴/);
   await close(p);
   // 发当月工资的，12 月 31 日全年都发完了：已到手 = 全年现金到手，已缴 = 全年个税
@@ -945,21 +945,24 @@ test("逐月到手的小窗：电脑上鼠标移上去显示、移开收起；�
   noErrors(p); await close(p);
 });
 
-test("用词统一：「到手」是打到卡上的钱（不含公积金、股票）；「总包」是现金加奖金（有股票也算上），分税前总包、税后总包，都不含公积金，数也对得上", async () => {
+test("用词统一：「到手现金」是打到卡上的钱（不含公积金、股票）；「奖金」是第 13 薪和年终奖；「总包」是现金加奖金（有股票也算上），分税前总包、税后总包，都不含公积金；「个税」不含股票个税；数也对得上", async () => {
   const p = await open({ now: "2026-12-19T15:00:00", prefs: { modules: { flow: true, years: true, details: true } },
     profiles: [{ id: "a", name: "x", entry: "2025-07", months: 13, perf: 2, stock: 120000 }] });
   const all = await p.evaluate(() => document.getElementById("page").textContent);
-  assert.doesNotMatch(all, /合计到手|现金到手|到手现金/, "还有旧的说法");
+  // 旧说法：税后现金、税前现金（→ 到手现金、税前（月薪 + 奖金））；一次性收入、年终一次性（→ 奖金）；合同月薪、税前工资（→ 月薪）
+  assert.doesNotMatch(all, /合计到手|现金到手|税后现金|税前现金|一次性收入|年终一次性|到手合计|合同月薪|税前工资|股票另扣/, "还有旧的说法");
+  // 个税和股票个税分开写；明细要点里也是
+  assert.match(all, /个税 [\d.,]+( 万)?、股票个税 [\d.,]+( 万)?、五险一金个人部分/);
   assert.doesNotMatch(all, /总包（到手 \+ 公积金|把公积金、股票也算上的叫/, "还有「总包含公积金」的说法");
   const r = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r;
     return { cash: Math.round(x.cash_net), pkg: Math.round(x.package), after: Math.round(x.cash_net + x.stock_net), hf: Math.round(x.hf_account) }; });
   const f = (v) => v.toLocaleString("en-US");
   const flow = await p.locator("#flowExtra").innerText();
   assert.match(flow, new RegExp(`税前总包（月薪 \\+ 奖金 \\+ 股票归属，公积金另算）\\s*¥${f(r.pkg)}`));
-  assert.match(flow, new RegExp(`税后总包（到手 \\+ 股票税后，公积金另算）\\s*¥${f(r.after)}`));
-  assert.match(await p.locator("#flowList").innerText(), new RegExp(`到手\\s+${f(r.cash)}`));
+  assert.match(flow, new RegExp(`税后总包（到手现金 \\+ 股票税后，公积金另算）\\s*¥${f(r.after)}`));
+  assert.match(await p.locator("#flowList").innerText(), new RegExp(`到手现金\\s+${f(r.cash)}`));
   const head = await p.locator("#yearsTable thead").innerText();
-  assert.match(head, /股票归属\s+税前总包\s+个税\s+股票个税\s+综合税率\s+到手\s+税后总包\s+公积金账户/);
+  assert.match(head, /月薪合计\s+奖金\s+股票归属\s+税前总包\s+个税\s+股票个税\s+综合税率\s+到手现金\s+税后总包\s+公积金账户/);
   // 综合税率：到手以外扣掉的全部（个税含股票 + 五险一金个人部分）÷ 税前总包；个税卡片右上角、逐年推算、明细要点是同一个数
   const rate = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return ((x.total_tax + x.si_personal) / x.package * 100).toFixed(1) + "%"; });
   const taxOnly = await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return (x.total_tax / x.package * 100).toFixed(1) + "%"; });
@@ -967,7 +970,7 @@ test("用词统一：「到手」是打到卡上的钱（不含公积金、股�
   // 放在「钱去哪了」的最后一行，个税卡片上不再有
   const sum = p.locator("#flowList li.flow-sum");
   assert.match(await sum.getAttribute("title"), /五险一金个人部分/);
-  assert.match((await sum.innerText()).replace(/\s+/g, " "), new RegExp(`综合税率 .*到手以外扣掉的.* ${rate}$`));
+  assert.match((await sum.innerText()).replace(/\s+/g, " "), new RegExp(`综合税率 个税合计（含股票个税）加五险一金个人部分.* ${rate}$`));
   assert.equal(await p.locator("#tTaxRate").count(), 0);
   assert.ok((await p.locator("#yearsTable tr.current").innerText()).includes(rate));
   assert.match(await p.locator("#yearsTable tr.total").innerText(), /\d+\.\d%/);
@@ -980,7 +983,7 @@ test("用词统一：「到手」是打到卡上的钱（不含公积金、股�
   assert.ok(await p.evaluate(() => { const x = LaiCai.model.yearRes(2026).r; return Math.abs(LaiCai.snapshot().monthAmount("all") - x.package / x.n) < 0.01; }), "总包口径的每月 ≠ 税前总包 ÷ 在职月数");
   await p.locator("#monthlyCard").scrollIntoViewIfNeeded();
   await p.hover('#monthlyChart .hit[data-m="5"]');
-  assert.match(await p.locator("#tooltip").innerText(), /当月到手/);
+  assert.match(await p.locator("#tooltip").innerText(), /月薪到手[\s\S]*当月到手现金/);
   noErrors(p); await close(p);
 });
 
@@ -1098,7 +1101,7 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   await record("银行卡", "2026-11-20", 45000);
   await record("DBS", "2026-11-05", 9000);
   assert.equal(await text(p, "savChgTitle"), "12 月比 11 月");
-  assert.match(await text(p, "savChange"), /存下 \+¥10,500 占本月到手 \d+%/);
+  assert.match(await text(p, "savChange"), /存下 \+¥10,500 占本月到手现金 \d+%/);
   assert.match(await text(p, "savChange"), /合计 ¥105,000/);
   assert.doesNotMatch(await text(p, "savChange"), /总资产|变得最多/, "每月变化只写存下多少和合计");
   const goal = await text(p, "savGoal");
@@ -1858,7 +1861,7 @@ test("请假扣工资：日历上补记上个月的事假，那个月算的应�
   assert.equal(nov2.v, nov0);
   assert.match(nov2.lv, /年假 2 天是带薪的，照发工资，没扣/);
   await p.click('.cal-day[data-date="2026-11-12"]');
-  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /年假带薪，11 月的到手不变/);
+  assert.match(await p.locator("#calPop .cal-pop-note").innerText(), /年假带薪，11 月的到手现金不变/);
   await p.click("#calPop [data-act=close]");
   // 休假（其他）也是带薪的
   await p.click('.cal-day[data-date="2026-11-12"]');

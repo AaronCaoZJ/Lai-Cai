@@ -192,8 +192,8 @@ LAICAI_USERS = "Aaron, friend"
     // 两边各自的页面开着，不刷新：互相拿到对方的公钥、重传，一分钟内都能看到对方
     await waitPartner(A, /^friend \| 我的公司 · 上班中 · ✓ 已核对/);
     await waitPartner(C, /^aaron \| 公司 X · 上班中 · ✓ 已核对/);
-    // A 这边算出的朋友本月到手 = 朋友自己看板上的本月到手
-    const friendMonthOnA = (await people(A))[1].match(/本月 ¥([\d,]+)/)[1];
+    // A 这边算出的朋友本月已赚 = 朋友自己看板上的本月已赚（同一个口径）
+    const friendMonthOnA = (await people(A))[1].match(/本月已赚 ¥([\d,]+)/)[1];
     const friendMonthOwn = (await C.locator("#tMonth").innerText()).replace(/[^\d.]/g, "");
     assert.equal(friendMonthOnA, Math.round(Number(friendMonthOwn)).toLocaleString("en-US"));
     await checkTotals(A); await checkTotals(C);
@@ -233,20 +233,20 @@ LAICAI_USERS = "Aaron, friend"
       })),
     }));
     assert.deepEqual(tbl.head, ["", "全年预计", "截至今天"]);
-    // 总包 = 现金加奖金，公积金另算：朋友没有股票，税后总包就是税后现金，只写一行
-    assert.deepEqual(Object.keys(tbl.rows), ["税前总包", "税后总包", "公积金", "个税", "五险一金", "综合税率"]);
+    // 总包 = 现金加奖金，公积金另算：朋友没有股票，税后总包就是到手现金，只写一行；没有股票个税那一行
+    assert.deepEqual(Object.keys(tbl.rows), ["税前总包", "税后总包", "公积金账户", "个税", "五险一金", "综合税率"]);
     const n = (x) => Number(String(x).replace(/[^\d.]/g, ""));
     const R = tbl.rows;
     // 全年：和朋友自己页面上「钱去哪了」的税前总包、到手、个税一样
     const fx = (await C.locator("#flowExtra").innerText()).replace(/\s+/g, " ");
     assert.equal(n(R["税前总包"][0]), n(fx.match(/税前总包（[^）]*） ?¥([\d,]+)/)[1]));
-    assert.equal(n(R["税后总包"][0]), n(await C.locator("#flowList li").first().locator(".v").innerText()));   // 第一行就是「到手」
-    assert.equal(n(R["个税"][0]), n(await C.locator("#flowList li", { hasText: "个税" }).locator(".v").innerText()));
-    // 截至今天：已入账的公积金、已缴个税和朋友自己看板上的卡片一样；今年已到手的就是这一行上面写的「今年 ¥…」，表里不重复
+    assert.equal(n(R["税后总包"][0]), n(await C.locator("#flowList li").first().locator(".v").innerText()));   // 第一行就是「到手现金」
+    assert.equal(n(R["个税"][0]), n(await C.locator("#flowList li:not(.flow-sum)", { hasText: "个税" }).locator(".v").innerText()));
+    // 截至今天：已入账的公积金、已缴个税和朋友自己看板上的卡片一样；今年已到手的就是这一行上面写的「今年已到手 ¥…」，表里不重复
     const yearOwn = n(await C.locator("#tYear").innerText());
-    assert.match((await people(A))[1], new RegExp(`今年 ¥${yearOwn.toLocaleString("en-US")}`));
+    assert.match((await people(A))[1], new RegExp(`今年已到手 ¥${yearOwn.toLocaleString("en-US")}`));
     assert.equal(n(R["个税"][1]), n(await C.locator("#tTax").innerText()));
-    assert.equal(n(R["公积金"][1]), n(await C.locator("#tHf").innerText()));
+    assert.equal(n(R["公积金账户"][1]), n(await C.locator("#tHf").innerText()));
     for (const k of ["税前总包", "税后总包", "五险一金", "综合税率"]) assert.equal(R[k][1], "", `${k} 截至今天空着`);
     const notes = await pay.evaluate((el) => Object.fromEntries([...el.querySelectorAll("tbody tr")].map((tr) => {
       const k = tr.querySelector(".fam-pay-k"); return [k.firstChild.textContent.trim(), (k.querySelector("small") || { innerText: "" }).innerText];
@@ -254,8 +254,8 @@ LAICAI_USERS = "Aaron, friend"
     // 带不带奖金写清楚：朋友是 13 薪 + 年终奖，12 月 10 日一起发；今天是 11 月 30 日
     assert.match((await pay.locator(".fam-pay-head").innerText()).replace(/\s+/g, " "), /奖金：第 13 薪、年终奖/);
     assert.deepEqual(notes, {
-      "税前总包": "月薪 + 奖金，不含公积金", "税后总包": "税后现金，含奖金税后，不含公积金", "公积金": "个人加公司缴的，另算；奖金不缴",
-      "个税": "含奖金的税；截至今天是已缴的", "五险一金": "个人缴的部分，奖金不缴", "综合税率": "个税加五险一金，占税前总包",
+      "税前总包": "月薪 + 奖金，不含公积金", "税后总包": "到手现金，含奖金税后，不含公积金", "公积金账户": "个人加公司缴的，另算；奖金不缴",
+      "个税": "月薪和奖金的税；截至今天是已缴的", "五险一金": "个人缴的部分，奖金不缴", "综合税率": "个税加五险一金个人部分，占税前总包",
     });
     assert.equal(await pay.locator(".fam-pay-foot").innerText(), "截至今天不含第 13 薪和年终奖（12 月 10 日才发）。");
     // 每秒都在刷新今天的数字：展开的明细还是同一个元素，没被重画
