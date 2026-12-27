@@ -109,6 +109,24 @@
     };
     Promise.all(anims.map((a) => a.finished)).then(finish, finish);
   }
+  // 点开的小窗（日历的一天、到手核对的一格）：从点的那个格子下面浮出来——淡入、对焦、从格子那一点略微放大；
+  // ox 是格子中间在小窗里的横坐标。关掉时快速淡出再藏起来；关到一半又打开（换了一个格子）就接着打开
+  function fxPopIn(pop, ox) {
+    if (!fxOn()) return;
+    pop._fxClosing = false;
+    pop.getAnimations().forEach((a) => a.cancel());
+    pop.style.transformOrigin = `${Math.round(ox)}px 0`;
+    pop.animate([{ opacity: 0, transform: "translateY(-8px) scale(0.94)", filter: "blur(6px)" }, { opacity: 1, transform: "none", filter: "blur(0px)" }],
+      { duration: 280, easing: FX_EASE });
+  }
+  function fxPopOut(pop) {
+    if (pop.hidden || !fxOn()) { pop.hidden = true; return; }
+    if (pop._fxClosing) return;
+    pop._fxClosing = true;
+    const a = pop.animate([{ opacity: 1, transform: "none", filter: "blur(0px)" }, { opacity: 0, transform: "translateY(-4px) scale(0.97)", filter: "blur(3px)" }],
+      { duration: 160, easing: FX_SHUT, fill: "forwards" });
+    a.finished.then(() => { if (pop._fxClosing) { pop._fxClosing = false; pop.hidden = true; } a.cancel(); }, () => {});
+  }
 
   // ─── 时间 ──────────────────────────────────────────────────────────────────
   const params = new URLSearchParams(location.search);
@@ -1542,13 +1560,15 @@
         `加班、调班的那天算工作日：${m} 月多一个工作日，月薪按工作日摊，到手不变；加班费没算进来，用调休抵的话，休的那天在日历上标「调休」。</p>`;
     }
     pop.hidden = false;
-    if (btn) {
+    if (btn) {   // 刚点开（或者换了一天）：放到那一格下面，从那一格浮出来
       const card = $("calCard").getBoundingClientRect(), b = btn.getBoundingClientRect(), w = pop.offsetWidth;
-      pop.style.left = clamp(b.left - card.left + b.width / 2 - w / 2, 12, Math.max(12, card.width - w - 12)) + "px";
+      const left = clamp(b.left - card.left + b.width / 2 - w / 2, 12, Math.max(12, card.width - w - 12));
+      pop.style.left = left + "px";
       pop.style.top = (b.bottom - card.top + 6) + "px";
+      fxPopIn(pop, b.left - card.left + b.width / 2 - left);
     }
   }
-  function closeCalPop() { calPop = null; $("calPop").hidden = true; }
+  function closeCalPop() { calPop = null; fxPopOut($("calPop")); }
   function calGo(dir) {
     const t = startOfDay(now()), cur = calNav || { y: t.getFullYear(), m: t.getMonth() + 1 };
     let y = cur.y, m = cur.m + dir;
@@ -1679,7 +1699,7 @@
   }
   function closeActPop() {
     actPop = null;
-    $("actPop").hidden = true;
+    fxPopOut($("actPop"));
     $("actStrip").querySelectorAll(".act-cell.on").forEach((c) => c.classList.remove("on"));
   }
   function saveActPop(clear) {
@@ -4185,6 +4205,8 @@
     actPop = { y, m };
     c.classList.add("on");
     renderActPop();
+    const pop = $("actPop"), b = c.getBoundingClientRect();
+    if (!pop.hidden) fxPopIn(pop, b.left + b.width / 2 - pop.getBoundingClientRect().left);
     const first = $("actPop").querySelector('input[data-k="net"]');
     if (first) first.focus();
   });

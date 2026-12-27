@@ -501,6 +501,36 @@ test("动效：切换页面时屏幕里的几块从模糊里依次浮现（和 c
   noErrors(p); await close(p);
 });
 
+test("动效：点开日历的一天、逐月到手的「实到」格子，小窗从那一格浮出来（淡入、对焦、放大），关掉时淡出再藏起来；换一格接着浮出来", async () => {
+  const p = await open({ now: "2026-12-10T15:00:00", motion: true });
+  // 点一下，逐帧记下小窗的透明度、缩放和藏没藏
+  const film = (sel, pop, ms = 450) => p.evaluate(([sel, pop, ms]) => new Promise((done) => {
+    const frames = [], t0 = performance.now(), el = document.querySelector(pop);
+    document.querySelector(sel).click();
+    (function rec() {
+      const cs = getComputedStyle(el);
+      frames.push({ t: performance.now() - t0, hidden: el.hidden, op: Number(cs.opacity), tf: cs.transform });
+      if (performance.now() - t0 < ms) requestAnimationFrame(rec); else done(frames);
+    })();
+  }), [sel, pop, ms]);
+  for (const [cell, pop, close] of [['.cal-day[data-date="2026-12-15"]', "#calPop", "#calPop [data-act=close]"], ['#actStrip .act-cell[data-m="3"]', "#actPop", "#actPop [data-act=close]"]]) {
+    await p.locator(cell).scrollIntoViewIfNeeded();
+    let fr = await film(cell, pop);
+    assert.ok(!fr[0].hidden && fr[0].op < 0.6, `${pop} 一开始应该是淡的：${JSON.stringify(fr[0])}`);
+    assert.ok(fr.some((f) => f.tf !== "none" && f.tf !== "matrix(1, 0, 0, 1, 0, 0)"), `${pop} 应该从小放大`);
+    assert.ok(fr[fr.length - 1].op === 1 && fr[fr.length - 1].tf === "none", `${pop} 放完应该完全显示、不留变形`);
+    // 关掉：先淡出，放完才藏起来
+    fr = await film(close, pop, 400);
+    assert.ok(fr.some((f) => !f.hidden && f.op < 1), `${pop} 关的时候应该先淡出`);
+    assert.equal(fr[fr.length - 1].hidden, true, `${pop} 放完应该藏起来`);
+  }
+  // 日历：开着的时候点另一天，小窗挪过去重新浮出来（不会关掉）
+  await p.locator('.cal-day[data-date="2026-12-15"]').click(); await p.waitForTimeout(400);
+  const fr = await film('.cal-day[data-date="2026-12-17"]', "#calPop");
+  assert.ok(fr.every((f) => !f.hidden) && fr[0].op < 0.6 && fr[fr.length - 1].op === 1, "换一天应该重新浮出来");
+  noErrors(p); await close(p);
+});
+
 test("动效：栏目展开时框长出来、内容对焦浮现，收起时先失焦再合上，放完才藏起来；标题一直不动，下面的东西不跳；再点能往回走", async () => {
   const p = await open({ motion: true, prefs: { modules: { details: true } } });
   // 逐帧记下：卡片标题的位置、卡片在不在动、下面一块的位置
