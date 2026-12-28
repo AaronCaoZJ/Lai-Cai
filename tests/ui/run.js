@@ -1636,7 +1636,7 @@ test("总览卡片是天色：清晨、白天、傍晚、夜里四种，收入�
   noErrors(p); await close(p);
 });
 
-test("阴影：三个页面所有模块（总览卡片、卡片、小卡片、指标卡、展开的账户）用同一个阴影；总览卡片只多一圈细边", async () => {
+test("阴影：三个页面所有模块（总览卡片、卡片、小卡片、指标卡、展开的账户）用同一个外阴影；内侧的高光（inset）不算", async () => {
   const savings = { base: "CNY", kv: 3, updated: "2026-12-10T10:00:00", accounts: [{ id: "a1", name: "招商银行", kind: "current", cur: "CNY", amount: 5000, history: { "2026-11-02": 4000, "2026-12-10": 5000 } }] };
   const shadows = new Map();
   for (const view of ["income", "savings", "market"]) {
@@ -1644,7 +1644,9 @@ test("阴影：三个页面所有模块（总览卡片、卡片、小卡片、�
     if (view === "market") await p.waitForSelector(".mk-card");
     if (view === "savings") await p.click(".sav-acc[data-id=a1] .sav-acc-row");
     const got = await p.evaluate(() => [...document.querySelectorAll(".page:not([hidden]) :is(.hero, .sav-hero, .mk-hero, .card, .tile, .event, .mk-idx, .mk-card, .sav-acc.open)")]
-      .filter((e) => e.checkVisibility()).map((e) => [e.className.split(" ").slice(0, 2).join("."), getComputedStyle(e).boxShadow.replace(/rgba\([^)]*\) 0px 0px 0px 1px inset,\s*/, "")]));
+      .filter((e) => e.checkVisibility()).map((e) => [e.className.split(" ").slice(0, 2).join("."),
+        // 按最外层的逗号拆开（rgba 里的逗号不算），去掉 inset 的（高光、总览卡片的细边），剩下外阴影
+        getComputedStyle(e).boxShadow.split(/,(?![^(]*\))/).map((x) => x.trim()).filter((x) => !/inset/.test(x)).join(", ")]));
     for (const [k, v] of got) shadows.set(`${view}:${k}`, v);
     noErrors(p); await close(p);
   }
@@ -2050,8 +2052,8 @@ test("市场：入口切换、指数、各指标的数字和「现在」的说�
   assert.deepEqual(await p.$$eval("#marketPage .mk-sec h2", (hs) => hs.map((h) => h.textContent)), ["指数", "利率", "经济数据", "汇率、油价、融资"]);
   assert.doesNotMatch(await p.locator("#marketPage").textContent(), /锚|踩刹车|踩油门|内卷/);
   assert.equal(p.hits.valuation, 0, "还在请求估值接口");
-  // 颜色只给涨跌：卡片不铺底色，右上角的「偏高」「偏低」是灰的；涨红跌绿，没变是灰
-  assert.equal(await p.evaluate(() => [...document.querySelectorAll("#marketPage .mk-card, #marketPage .mk-idx")].filter((c) => getComputedStyle(c).backgroundImage !== "none").length), 0, "卡片不铺底色");
+  // 颜色只给涨跌：卡片不按冷热铺底色（每张卡片的底一模一样，只有高光），右上角的「偏高」「偏低」是灰的；涨红跌绿，没变是灰
+  assert.equal(await p.evaluate(() => new Set([...document.querySelectorAll("#marketPage .mk-card, #marketPage .mk-idx")].map((c) => getComputedStyle(c).backgroundImage + getComputedStyle(c).backgroundColor)).size), 1, "卡片不铺底色");
   assert.equal(await p.evaluate(() => new Set([...document.querySelectorAll("#marketPage .mk-badge")].map((b) => getComputedStyle(b).color)).size), 1, "高低的小标签都是同一种灰");
   const hue = (c) => { const [r, g] = c.match(/\d+/g).map(Number); return r > g ? "红" : g > r ? "绿" : "灰"; };
   const pills = await p.$$eval("#mkIndices .mk-pill", (els) => els.map((e) => [e.textContent, e.dataset.dir, getComputedStyle(e).color, e.getAttribute("aria-label")]));
