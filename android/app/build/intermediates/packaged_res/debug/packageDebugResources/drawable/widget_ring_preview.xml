@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 选小组件时的预览图：一圈轨道，过了六成的进度（真正的圆环由 RingPainter 画） -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="100dp" android:height="100dp" android:viewportWidth="100" android:viewportHeight="100">
-    <path android:pathData="M50,8.4a41.6,41.6 0 1,1 0,83.2a41.6,41.6 0 1,1 0,-83.2" android:strokeColor="#78FFFFFF" android:strokeWidth="7" android:fillColor="#00000000" />
-    <path android:pathData="M50,8.4A41.6,41.6 0 1,1 25.55,83.65" android:strokeColor="#FF3B7FA8" android:strokeWidth="7" android:strokeLineCap="round" android:fillColor="#00000000" />
-</vector>
