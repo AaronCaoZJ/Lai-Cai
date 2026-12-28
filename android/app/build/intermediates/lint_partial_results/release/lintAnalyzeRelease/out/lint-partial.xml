@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<incidents format="6" by="lint 8.7.3" type="partial_results">
+    <map id="ScheduleExactAlarm">
+        <location id="0"
+            file="${:app*release*MAIN*sourceProvider*0*javaDir*0}/top/caozhijun/laicai/EarnWidget.kt"
+            line="88"
+            column="18"
+            startOffset="4257"
+            endLine="88"
+            endColumn="72"
+            endOffset="4311"/>
+        <entry
+            name="ChecksExactAlarmPermission"
+            boolean="true"/>
+    </map>
+    <map id="UnsafeImplicitIntentLaunch">
+            <map id="actionsSent">
+                    <map id="android.intent.action.VIEW (used to start an activity)">
+                        <location id="0"
+                            file="${:app*release*MAIN*sourceProvider*0*javaDir*0}/top/caozhijun/laicai/MainActivity.kt"
+                            line="64"
+                            column="44"
+                            startOffset="2745"
+                            endLine="64"
+                            endColumn="73"
+                            endOffset="2774"/>
+                        <location id="1"
+                            file="${:app*release*MAIN*sourceProvider*0*javaDir*0}/top/caozhijun/laicai/MainActivity.kt"
+                            line="64"
+                            column="44"
+                            startOffset="2745"
+                            endLine="64"
+                            endColumn="73"
+                            endOffset="2774"/>
+                    </map>
+            </map>
+    </map>
+    <map id="UnsafeIntentLaunch">
+            <map id="unprotected">
+                <entry
+                    name="top.caozhijun.laicai.EarnWidget"
+                    boolean="true"/>
+                <entry
+                    name="top.caozhijun.laicai.MainActivity"
+                    boolean="true"/>
+            </map>
+    </map>
+    <map id="UnusedResources">
+        <entry
+            name="model"
+            string="color[w_bg_bottom(U),w_bg_top(U),w_rim(U),w_text_2(U),w_text(U),page_bg(U)],drawable[widget_bg(U),widget_ring_preview(U)],id[w_root(U),w_ring(U),w_label(U),w_amount(U),w_timer(U),w_status(U)],layout[widget_earn(U)],mipmap[ic_launcher(U),ic_launcher_background(U),ic_launcher_foreground(U)],string[app_name(U),widget_name(U),widget_desc(U)],style[AppTheme(U)],xml[widget_earn(U)];6^0^1^2,e^6^7^3^4,f^10^11,15^5,16^14^e;;;"/>
+    </map>
+
+</incidents>

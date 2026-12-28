@@ -1,0 +1,10 @@
+top.caozhijun.laicai.app-pngs-0 /home/user/Lai-Cai/android/app/build/generated/res/pngs/debug
+top.caozhijun.laicai.app-resValues-1 /home/user/Lai-Cai/android/app/build/generated/res/resValues/debug
+top.caozhijun.laicai.app-packageDebugResources-2 /home/user/Lai-Cai/android/app/build/intermediates/incremental/debug/packageDebugResources/merged.dir
+top.caozhijun.laicai.app-packageDebugResources-3 /home/user/Lai-Cai/android/app/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
+top.caozhijun.laicai.app-debug-4 /home/user/Lai-Cai/android/app/build/intermediates/merged_res/debug/mergeDebugResources
+top.caozhijun.laicai.app-debug-5 /home/user/Lai-Cai/android/app/src/debug/res
+top.caozhijun.laicai.app-main-6 /home/user/Lai-Cai/android/app/src/main/res
+top.caozhijun.laicai.app-core-1.1.0-7 /root/.gradle/caches/8.14.3/transforms/1508ed2778df6f5bd4d59b2cc6b6e52c/transformed/core-1.1.0/res
+top.caozhijun.laicai.app-webkit-1.12.1-8 /root/.gradle/caches/8.14.3/transforms/165cdaae7d84047b82d5d8f53915da83/transformed/webkit-1.12.1/res
+top.caozhijun.laicai.app-annotation-experimental-1.4.1-9 /root/.gradle/caches/8.14.3/transforms/df202ee35ff3fb42f0ec8c71ca7f84b3/transformed/annotation-experimental-1.4.1/res

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">来财</string>
-    <string name="widget_name">今日已赚</string>
-    <string name="widget_desc">今日已赚和今天的工时进度，倒计时按秒跳</string>
-</resources>

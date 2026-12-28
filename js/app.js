@@ -3212,41 +3212,6 @@
   }
 
   let lastSec = -1;
-  // ─── 桌面小组件（只在 Android app 里有）：把今天起三周每天的计薪时段和每秒金额交给 app，
-  // 小组件自己按「每秒金额 × 今天已工作的秒数」算今日已赚——和主卡片同一个算法（snapshot 的 perSec、workedSeconds）。
-  // app 只把 LaiCaiAndroid 放进来财自己的页面（androidx.webkit 的 addWebMessageListener 按来源限定），
-  // 市场页沙箱 iframe 里的第三方脚本拿不到它。数变了才发：每 15 秒看一次；换口径、改设置时马上发
-  const appBridge = () => (window.LaiCaiAndroid && typeof window.LaiCaiAndroid.postMessage === "function" ? window.LaiCaiAndroid : null);
-  let widgetLast = "", widgetAt = 0;
-  function widgetPayload(t) {
-    const mode = state.mode, sch = model.sch;
-    const segs = [];   // 上班到收工，扣掉午休、晚饭：[开始秒, 结束秒]（从当天 0 点算）
-    let a = sch.st;
-    for (const b of sch.breaks) { if (b.a > a) segs.push([a, b.a]); a = Math.max(a, b.b); }
-    if (sch.en > a) segs.push([a, sch.en]);
-    const days = [];
-    for (let k = 0; k < 21; k++) {
-      const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + k, 12);
-      const sn = snapshot(model, d);
-      const on = !model.preview && !(model.sg && model.sg.ended) && sn.wd && !!sn.pt;
-      const rest = on ? "" : model.preview ? (model.sg ? "实习还没开始" : "还没入职") : model.sg && model.sg.ended ? "实习已结束" : sn.wd ? "不在职" : sn.label;
-      days.push({ d: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, rate: on ? sn.perSec(mode) : 0, rest });
-    }
-    return { v: 1, label: $("heroLabel").textContent, private: !!state.privacy, segs, off: sch.off,
-      breaks: sch.breaks.map((b) => ({ a: b.a, b: b.b, name: b.name })), days };
-  }
-  function pushWidget(force) {
-    const app = appBridge();
-    if (!app || !model) return;
-    const t = now();
-    if (!force && t - widgetAt < 15000) return;
-    widgetAt = +t;
-    const json = JSON.stringify(widgetPayload(t));
-    if (json === widgetLast) return;
-    widgetLast = json;
-    try { app.postMessage(JSON.stringify({ type: "widget", data: json })); } catch (e) { /* 旧版 app */ }
-  }
-
   function tick(force) {
     applySky(false);   // 跨过时段（比如 16 点进入傍晚）就换天色，慢慢过渡
     if (!model) return;
@@ -3254,7 +3219,6 @@
     if (t.toDateString() !== model.dayKey) { recompute(); return; }
     const snap = snapshot(model, t);
     renderHero(snap);
-    pushWidget(force);
     const s = t.getSeconds();
     renderFamily(force || s !== lastSec);
     if (force) renderModePop();
@@ -3388,14 +3352,11 @@
   function exportProfiles() {
     saveState();
     const data = { app: "laicai", version: 2, exported_at: new Date().toISOString(), profiles: store.profiles, savings: store.savings };
-    const t = now(), name = `laicai-档案-${t.getFullYear()}${pad(t.getMonth() + 1)}${pad(t.getDate())}.json`;
-    // Android app 里 <a download> 存不了 blob，交给 app 弹「另存为」
-    const app = appBridge();
-    if (app) { app.postMessage(JSON.stringify({ type: "save", name, content: JSON.stringify(data, null, 2) })); return; }
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
+    const t = now();
     a.href = URL.createObjectURL(blob);
-    a.download = name;
+    a.download = `laicai-档案-${t.getFullYear()}${pad(t.getMonth() + 1)}${pad(t.getDate())}.json`;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);

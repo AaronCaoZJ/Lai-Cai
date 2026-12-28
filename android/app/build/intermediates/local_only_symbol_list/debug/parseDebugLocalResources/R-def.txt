@@ -1,0 +1,25 @@
+R_DEF: Internal format may change without notice
+local
+color page_bg
+color w_bg_bottom
+color w_bg_top
+color w_rim
+color w_text
+color w_text_2
+drawable widget_bg
+drawable widget_ring_preview
+id w_amount
+id w_label
+id w_ring
+id w_root
+id w_status
+id w_timer
+layout widget_earn
+mipmap ic_launcher
+mipmap ic_launcher_background
+mipmap ic_launcher_foreground
+string app_name
+string widget_desc
+string widget_name
+style AppTheme
+xml widget_earn

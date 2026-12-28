@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="page_bg">#121110</color>
+    <color name="w_bg_bottom">#152E50</color>
+    <color name="w_bg_top">#244677</color>
+    <color name="w_rim">#40FFFFFF</color>
+    <color name="w_text">#F5F5F7</color>
+    <color name="w_text_2">#B8F5F5F7</color>
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/page_bg</item>
+        <item name="android:statusBarColor">@color/page_bg</item>
+        <item name="android:navigationBarColor">@color/page_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

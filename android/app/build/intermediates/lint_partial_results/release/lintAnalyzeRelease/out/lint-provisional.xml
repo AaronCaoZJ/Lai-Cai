@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<incidents format="6" by="lint 8.7.3" type="conditional_incidents">
+
+    <incident
+        id="ExactAlarm"
+        severity="error"
+        message="`USE_EXACT_ALARM` can only be used when targeting API level 33 or higher">
+        <location
+            file="${:app*release*MAIN*sourceProvider*0*manifest*0}"
+            line="7"
+            column="36"
+            startOffset="416"
+            endLine="7"
+            endColumn="70"
+            endOffset="450"/>
+        <map>
+            <condition targetLT="33"/>
+        </map>
+    </incident>
+
+    <incident
+        id="UnusedAttribute"
+        severity="warning"
+        message="">
+        <fix-data minSdk="fffffffff8000000" requiresApi="ffffffffc0000000"/>
+        <location
+            file="${:app*release*MAIN*sourceProvider*0*resDir*0}/xml/widget_earn.xml"
+            line="9"
+            column="5"
+            startOffset="346"
+            endLine="9"
+            endColumn="48"
+            endOffset="389"/>
+        <map>
+            <entry
+                name="message"
+                string="Attribute `previewLayout` is only used in API level 31 and higher (current min is %1$s)"/>
+            <api-levels id="minSdk"
+                value="fffffffff8000000"/>
+            <api-levels id="requiresApi"
+                value="ffffffffc0000000"/>
+        </map>
+    </incident>
+
+    <incident
+        id="UnusedAttribute"
+        severity="warning"
+        message="">
+        <fix-data minSdk="fffffffff8000000" requiresApi="ffffffffc0000000"/>
+        <location
+            file="${:app*release*MAIN*sourceProvider*0*resDir*0}/xml/widget_earn.xml"
+            line="11"
+            column="5"
+            startOffset="439"
+            endLine="11"
+            endColumn="32"
+            endOffset="466"/>
+        <map>
+            <entry
+                name="message"
+                string="Attribute `targetCellWidth` is only used in API level 31 and higher (current min is %1$s)"/>
+            <api-levels id="minSdk"
+                value="fffffffff8000000"/>
+            <api-levels id="requiresApi"
+                value="ffffffffc0000000"/>
+        </map>
+    </incident>
+
+    <incident
+        id="UnusedAttribute"
+        severity="warning"
+        message="">
+        <fix-data minSdk="fffffffff8000000" requiresApi="ffffffffc0000000"/>
+        <location
+            file="${:app*release*MAIN*sourceProvider*0*resDir*0}/xml/widget_earn.xml"
+            line="12"
+            column="5"
+            startOffset="471"
+            endLine="12"
+            endColumn="33"
+            endOffset="499"/>
+        <map>
+            <entry
+                name="message"
+                string="Attribute `targetCellHeight` is only used in API level 31 and higher (current min is %1$s)"/>
+            <api-levels id="minSdk"
+                value="fffffffff8000000"/>
+            <api-levels id="requiresApi"
+                value="ffffffffc0000000"/>
+        </map>
+    </incident>
+
+</incidents>
