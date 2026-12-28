@@ -2359,6 +2359,15 @@ test("主卡片底下没有「已赚出一顿火锅」那行；手机上逐月�
   noErrors(p); await close(p);
 });
 
+test("云图标全站一个样：顶栏的同步标记和档案菜单「登录同步…」用同一条轮廓", async () => {
+  const p = await open({});
+  await p.click("#profileBtn");
+  const d = await p.evaluate(() => [document.querySelector(".cloud-mark path"), document.querySelector('#profileMenu [data-act="login"] svg path')].map((x) => x && x.getAttribute("d")));
+  assert.ok(d[0] && d[1], JSON.stringify(d));
+  assert.equal(d[0], d[1]);
+  noErrors(p); await close(p);
+});
+
 // ─── 跑 ──────────────────────────────────────────────────────────────────────
 (async () => {
   const only = process.argv[2];
