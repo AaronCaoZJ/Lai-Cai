@@ -1130,7 +1130,8 @@ test("存款：人民币和新元账户混着记，合计折成主货币；每�
   const xs = await dbs2.locator(".sav-spark .dot").evaluateAll((ds) => ds.map((d) => Number(d.getAttribute("d").match(/^M([\d.]+)/)[1])));
   assert.ok(xs[2] - xs[1] < (xs[1] - xs[0]) / 3, `点没按日期放：${xs}`);   // 11 月 5 日、12 月 3 日、12 月 10 日
   assert.equal((await dbs2.locator(".sav-spark-ax").innerText()).trim(), "12 月", "跨月时横轴下面写月份");
-  assert.match((await dbs2.locator(".sav-acc-row").innerText()).replace(/\s+/g, " "), /较上次 \+S\$500/);
+  assert.match((await dbs2.locator(".sav-acc-row").innerText()).replace(/\s+/g, " "), /S\$11,000 ≈ ¥60,500 \+S\$500/);
+  assert.equal(await dbs2.locator(".sav-chg").getAttribute("title"), "较上次 +S$500", "同一个月记了两次：悬停写「较上次」");
   await p.click("#savMv [data-mv=list]");                // 每月合计在「每月变化」卡里切到列表看
   assert.match(await text(p, "savHistory"), /12 月 ¥110,500 \+¥16,000 11 月 ¥94,500/);
   // 换成新元做主货币：目标按汇率换过去
@@ -1196,7 +1197,7 @@ test("存款：分类、负债和应收；每月变化只写存下多少；资�
   assert.equal(await p.locator("#savBig").evaluate((d) => d.open), false, "Esc 关掉大图");
   await p.click('#savFlow .sf-hit[data-g="recv"]');      // 点图右边的一类：跳到账户列表里这一组
   assert.ok(await p.evaluate(() => document.getElementById("savg-recv").classList.contains("flash")));
-  assert.match(await text(p, "savAccounts"), /负债 1 个账户 −¥6,300 信用卡 −¥6,300 较上月 多欠 ¥2,100/);
+  assert.match(await text(p, "savAccounts"), /负债 1 个账户 −¥6,300 信用卡 −¥6,300 多欠 ¥2,100/);
   // 账户一类一块：块头写几个账户、合计、占比；手机上一列，按合计从大到小，负债在最后
   const blocks = () => p.evaluate(() => [...document.querySelectorAll("#savAccounts .sav-grp")]
     .map((b) => ({ id: b.id, top: Math.round(b.getBoundingClientRect().top), left: Math.round(b.getBoundingClientRect().left) }))
@@ -1204,13 +1205,14 @@ test("存款：分类、负债和应收；每月变化只写存下多少；资�
   assert.deepEqual((await blocks()).map((b) => b.id), ["savg-fixed", "savg-current", "savg-fund", "savg-recv", "savg-debt"]);
   assert.match(await p.locator("#savg-current .sav-grp-head").innerText(), /活钱\s*2 个账户\s*¥99,550/);
   assert.equal(await p.locator(".sav-grp-bar").count(), 0, "分类模块头上不要占比细条");
-  assert.match(await text(p, "savAccounts"), /招行卡 ¥55,000 较上月 \+¥7,000 DBS S\$8,100 ≈ ¥44,550 较上月 \+S\$500/);
-  // 新元账户：「较上月」和人民币账户一样在右边金额下面，折合人民币写在左边名字下面
-  assert.equal((await p.locator(".sav-acc", { hasText: "DBS" }).locator(".sav-side").innerText()).replace(/\s+/g, " "), "较上月 +S$500");
+  assert.match(await text(p, "savAccounts"), /招行卡 ¥55,000 \+¥7,000 DBS S\$8,100 ≈ ¥44,550 \+S\$500/);
+  // 新元账户：变化和人民币账户一样在右边金额下面（不写「较上月」，悬停才有），折合人民币写在左边名字下面
+  assert.equal((await p.locator(".sav-acc", { hasText: "DBS" }).locator(".sav-side").innerText()).replace(/\s+/g, " "), "+S$500");
+  assert.equal(await p.locator(".sav-acc", { hasText: "DBS" }).locator(".sav-chg").getAttribute("title"), "较上月 +S$500");
   assert.match(await p.locator(".sav-acc", { hasText: "DBS" }).locator(".sav-meta").innerText(), /≈ ¥44,550/);
-  // 「较上月」每行在同一个位置（靠左成一列），数靠右和金额右边对齐
-  const ck = await p.evaluate(() => [...document.querySelectorAll("#savg-current .sav-acc")].map((a) => [a.querySelector(".sav-ck").getBoundingClientRect().left, a.querySelector(".sav-cv").getBoundingClientRect().right, a.querySelector(".sav-amt").getBoundingClientRect().right].map(Math.round)));
-  assert.ok(ck.every((x) => x[0] === ck[0][0] && Math.abs(x[1] - x[2]) <= 1), JSON.stringify(ck));
+  // 变化靠右，和金额右边对齐
+  const ck = await p.evaluate(() => [...document.querySelectorAll("#savg-current .sav-acc")].map((a) => [a.querySelector(".sav-chg").getBoundingClientRect().right, a.querySelector(".sav-amt").getBoundingClientRect().right].map(Math.round)));
+  assert.ok(ck.every((x) => Math.abs(x[0] - x[1]) <= 1), JSON.stringify(ck));
   // 账户前面的小圆标：认得出的银行、证券用标志，认不出的用首字
   assert.equal(await p.locator("#savg-current .sav-av").first().getAttribute("data-icon"), "cmb", "招行卡认出是招商银行");
   assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#savg-fixed .sav-av"), "::before").content), '"定"', "认不出的用首字");
@@ -1263,7 +1265,7 @@ test("存款：账户一行有近几个月的小走势；展开后在「账户�
   assert.equal(await acc.locator("[data-set=rate]").count(), 0, "账户设置里没有利率");
   await acc.locator("[data-acc-setsave]").click();
   const acc2 = p.locator(".sav-acc", { hasText: "招行储蓄卡" });
-  assert.equal((await acc2.locator(".sav-acc-row").innerText()).replace(/\s+/g, " ").trim(), "招行储蓄卡 ¥55,000 较上月 +¥7,000", "以前填的利率 0.2% 不显示");
+  assert.equal((await acc2.locator(".sav-acc-row").innerText()).replace(/\s+/g, " ").trim(), "招行储蓄卡 ¥55,000 +¥7,000", "以前填的利率 0.2% 不显示");
   await acc2.locator(".sav-set > summary").click();
   await acc2.locator("[data-set=cur]").selectOption("SGD");
   await acc2.locator("[data-acc-setsave]").click();
@@ -1389,7 +1391,7 @@ test("存款：待报销、待还款（别人欠你的钱）算资产，归「�
   assert.match(await p.locator("#savg-recv .sav-grp-head").innerText(), /应收\s*1 个账户\s*¥1,000/);
   const r = p.locator(".sav-acc", { hasText: "差旅" });
   assert.equal(await r.locator(".sav-acc-row .sav-av").getAttribute("data-icon"), "reimb", "名字认不出时按类型配图标");
-  assert.equal((await r.locator(".sav-chg").innerText()).replace(/\s+/g, " "), "较上月 收回 ¥2,000");
+  assert.equal((await r.locator(".sav-chg").innerText()).replace(/\s+/g, " "), "收回 ¥2,000");
   assert.equal(await r.locator(".sav-chg").getAttribute("data-dir"), "flat", "收回只是挪到了活钱，不算亏");
   assert.match(await text(p, "savChange"), /存下\s*没有变化/, "报销回来的钱从应收挪到活钱，不算存下");
   // 添加账户里选待还款：说法和图标跟着换

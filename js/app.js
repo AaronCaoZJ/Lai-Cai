@@ -1942,18 +1942,19 @@
     const row = ({ a, b }) => {
       const open = a.id === savOpen, ks = Object.keys(a.history).sort(), lastK = ks[ks.length - 1], prevK = ks[ks.length - 2], debt = a.kind === "debt";
       // 右边小字：比上一次记录多了少了（欠款写多欠 / 还了）；外币账户写折合主货币多少
-      // 左边小字：好久没记、（外币账户的）较上月。放不下的整项不显示（不截半个词），所以要紧的放前面
+      // 左边小字：好久没记、（外币账户的）折合主货币。放不下的整项不显示（不截半个词），所以要紧的放前面
       let chg = "";
       if (prevK) {
         const lm = lastK.slice(0, 7), pm = prevK.slice(0, 7), d = a.history[lastK] - a.history[prevK];
         const when = lm === pm ? "较上次" : monthsBetween(pm, lm) === 1 ? "较上月" : `较 ${ymLabel(pm)}`;
         const recv = SAV_RECV.includes(a.kind);
-        // 拆成两半：「较上月」「较 10 月」靠左排成一列，后面的数靠右（和上面的金额右边对齐），每行位置一样
-        const v = !d ? "没变" : debt ? `${d < 0 ? "多欠" : "还了"} <span class="money">${money(Math.abs(d), a.cur)}</span>`
-          : recv ? `${d < 0 ? "收回" : "多了"} <span class="money">${money(Math.abs(d), a.cur)}</span>` : `<span class="money">${signCur(d, a.cur)}</span>`;
-        chg = `<span class="sav-chg" data-dir="${!d || recv ? "flat" : d > 0 ? "up" : "down"}"><span class="sav-ck">${when}</span><span class="sav-cv">${v}</span></span>`;   // 欠款存的是负数：d > 0 是还了，也算往好的方向
+        // 金额下面只写变化本身（+¥4,600、没变、还了 ¥1,200），不写「较上月」；比的是哪次放在悬停提示里
+        const num = debt || recv ? money(Math.abs(d), a.cur) : signCur(d, a.cur);
+        const word = !d ? "没变" : debt ? (d < 0 ? "多欠" : "还了") : recv ? (d < 0 ? "收回" : "多了") : "";
+        const v = !d ? word : `${word ? word + " " : ""}<span class="money">${num}</span>`;
+        chg = `<span class="sav-chg" data-dir="${!d || recv ? "flat" : d > 0 ? "up" : "down"}" title="${esc(`${when}${word}${d ? " " + num : ""}`)}">${v}</span>`;   // 欠款存的是负数：d > 0 是还了，也算往好的方向
       }
-      // 右边金额下面一律是「较上月…」（人民币、外币账户同一个位置）；外币账户折合主货币多少写在左边名字下面
+      // 右边金额下面一律是变化（人民币、外币账户同一个位置）；外币账户折合主货币多少写在左边名字下面
       const fx = a.cur !== B ? `<span class="sav-fxv">≈ <span class="money">${money(b, B)}</span></span>` : "";
       const meta = [lastK && lastK.slice(0, 7) < cm ? `上次 ${dLabel(lastK)}` : "", fx]
         .filter(Boolean).map((x) => `<span>${x}</span>`).join("");
