@@ -347,11 +347,6 @@
     const hms = `${h}:${pad(m)}:${pad(s)}`;
     return d ? `${d} 天 ${hms}` : hms;
   }
-  function durWords(sec) {
-    sec = Math.max(0, Math.ceil(sec / 60) * 60);
-    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60;
-    return h ? `${h} 小时${m ? ` ${m} 分` : ""}` : `${Math.max(1, m)} 分钟`;
-  }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const setText = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
   const setHTML = (el, h) => { if (el && el.__h !== h) { el.innerHTML = h; el.__h = h; } };
@@ -907,37 +902,6 @@
     }
   }
 
-  // ─── 小确幸 ────────────────────────────────────────────────────────────────
-  const TREATS = [
-    ["🧋", "一杯奶茶", 18], ["☕️", "一杯咖啡", 30], ["🍱", "一顿午饭", 45], ["🎬", "一张电影票", 60],
-    ["👕", "一件 T 恤", 129], ["🍲", "一顿火锅", 300], ["👟", "一双跑鞋", 899], ["🎧", "一副降噪耳机", 1899],
-    ["✈️", "一张周末机票", 2600], ["🏠", "一个月房租", 6000], ["📱", "一部新手机", 7999], ["💻", "一台笔记本", 12999],
-  ];
-
-  function motivatorHTML(snap, mode) {
-    const E = snap.today(mode), rate = snap.perSec(mode), daily = snap.daily(mode);
-    if (!(daily > 0)) return "";
-    const done = TREATS.filter((x) => x[2] <= E).pop();
-    const next = TREATS.find((x) => x[2] > E);
-    const chip = done ? `<span class="chip">${done[0]} 已赚出${esc(done[1])}</span>` : "";
-    if (snap.st === "rest") return `<span>今天休息，钱包也在休息 💤</span>`;
-    if (snap.st === "off") {
-      return `${chip}<span>今天的 <b>${yuan(E)}</b> 已经落袋，下班！</span>`;
-    }
-    if (snap.st === "before") {
-      const first = TREATS.find((x) => x[2] <= daily) || TREATS[0];
-      return `<span>开工 <b>${durWords(first[2] / rate)}</b> 就能赚回${esc(first[1])} ${first[0]}</span>`;
-    }
-    if (!next) return `${chip}<span>今天的钱已经能买下这张清单上的所有东西了 🏆</span>`;
-    const need = (next[2] - E) / rate;
-    const left = snap.sch.total - snap.worked;
-    if (need <= left) {
-      return `${chip}<span>再过 <b>${durWords(need)}</b>，${esc(next[1])}就赚回来了 ${next[0]}</span>`;
-    }
-    const days = Math.ceil((next[2] - E) / daily);
-    return `${chip}<span>再上 <b>${days}</b> 个班，${esc(next[1])}就到手了 ${next[0]}</span>`;
-  }
-
   // ─── 渲染：每 100ms ────────────────────────────────────────────────────────
   let model = null;
   const odo = new Odometer($("odometer"));
@@ -1026,7 +990,6 @@
     const lw = lbox.clientWidth;
     if (lw && lbox.__fitW !== lw) { fitLabels(lbox); lbox.__fitW = lw; }
 
-    setHTML($("motivator"), motivatorHTML(snap, mode));
 
     // 圆环
     setRing(0, snap.frac);
@@ -3225,7 +3188,7 @@
       $("foot").innerHTML = `新加坡实习：不算个税、不交 CPF，月薪（新元）按每日汇率折成人民币。汇率：${esc(model.sg.source)}；` +
         `取不到时用上次的汇率。` + (state.holidays !== false
         ? `公共假期按新加坡人力部 ${SG_HOLIDAY_YEARS.join("、")} 年公布的日期（落在周日的次日补假），其他年份按「工作日」设置算。`
-        : `没有套用公共假期，按「工作日」设置算。`) + `结果仅供参考，以实际到账为准。`;
+        : `没有套用公共假期，按「工作日」设置算。`) + `结果仅供参考，以实际到账为准。` + `<br><a href="https://github.com/AaronCaoZJ/Lai-Cai" target="_blank" rel="noopener">GitHub 上的源代码</a>`;
       return;
     }
     const med = c.med_floor ? `，医疗基数 ${fmt0(c.med_floor)}–${fmt0(c.med_cap)}` : "";
@@ -3234,7 +3197,7 @@
       `${c.name_cn}社保基数 ${fmt0(c.si_floor)}–${fmt0(c.si_cap)}${med}，公积金基数 ${fmt0(c.housing_floor)}–${fmt0(c.housing_cap)}（${c.data_note}）。` +
       (state.holidays !== false
         ? `法定节假日按国务院 ${HOLIDAY_YEARS.join("、")} 年放假安排（含调休上班），其他年份按「工作日」设置算。`
-        : `没有套用法定节假日，按「工作日」设置算。`) + `结果仅供参考，以实际发放为准。`;
+        : `没有套用法定节假日，按「工作日」设置算。`) + `结果仅供参考，以实际发放为准。` + `<br><a href="https://github.com/AaronCaoZJ/Lai-Cai" target="_blank" rel="noopener">GitHub 上的源代码</a>`;
   }
 
   function renderAll() {
@@ -3249,6 +3212,41 @@
   }
 
   let lastSec = -1;
+  // ─── 桌面小组件（只在 Android app 里有）：把今天起三周每天的计薪时段和每秒金额交给 app，
+  // 小组件自己按「每秒金额 × 今天已工作的秒数」算今日已赚——和主卡片同一个算法（snapshot 的 perSec、workedSeconds）。
+  // app 只把 LaiCaiAndroid 放进来财自己的页面（androidx.webkit 的 addWebMessageListener 按来源限定），
+  // 市场页沙箱 iframe 里的第三方脚本拿不到它。数变了才发：每 15 秒看一次；换口径、改设置时马上发
+  const appBridge = () => (window.LaiCaiAndroid && typeof window.LaiCaiAndroid.postMessage === "function" ? window.LaiCaiAndroid : null);
+  let widgetLast = "", widgetAt = 0;
+  function widgetPayload(t) {
+    const mode = state.mode, sch = model.sch;
+    const segs = [];   // 上班到收工，扣掉午休、晚饭：[开始秒, 结束秒]（从当天 0 点算）
+    let a = sch.st;
+    for (const b of sch.breaks) { if (b.a > a) segs.push([a, b.a]); a = Math.max(a, b.b); }
+    if (sch.en > a) segs.push([a, sch.en]);
+    const days = [];
+    for (let k = 0; k < 21; k++) {
+      const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + k, 12);
+      const sn = snapshot(model, d);
+      const on = !model.preview && !(model.sg && model.sg.ended) && sn.wd && !!sn.pt;
+      const rest = on ? "" : model.preview ? (model.sg ? "实习还没开始" : "还没入职") : model.sg && model.sg.ended ? "实习已结束" : sn.wd ? "不在职" : sn.label;
+      days.push({ d: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, rate: on ? sn.perSec(mode) : 0, rest });
+    }
+    return { v: 1, label: $("heroLabel").textContent, private: !!state.privacy, segs, off: sch.off,
+      breaks: sch.breaks.map((b) => ({ a: b.a, b: b.b, name: b.name })), days };
+  }
+  function pushWidget(force) {
+    const app = appBridge();
+    if (!app || !model) return;
+    const t = now();
+    if (!force && t - widgetAt < 15000) return;
+    widgetAt = +t;
+    const json = JSON.stringify(widgetPayload(t));
+    if (json === widgetLast) return;
+    widgetLast = json;
+    try { app.postMessage(JSON.stringify({ type: "widget", data: json })); } catch (e) { /* 旧版 app */ }
+  }
+
   function tick(force) {
     applySky(false);   // 跨过时段（比如 16 点进入傍晚）就换天色，慢慢过渡
     if (!model) return;
@@ -3256,6 +3254,7 @@
     if (t.toDateString() !== model.dayKey) { recompute(); return; }
     const snap = snapshot(model, t);
     renderHero(snap);
+    pushWidget(force);
     const s = t.getSeconds();
     renderFamily(force || s !== lastSec);
     if (force) renderModePop();
@@ -3389,11 +3388,14 @@
   function exportProfiles() {
     saveState();
     const data = { app: "laicai", version: 2, exported_at: new Date().toISOString(), profiles: store.profiles, savings: store.savings };
+    const t = now(), name = `laicai-档案-${t.getFullYear()}${pad(t.getMonth() + 1)}${pad(t.getDate())}.json`;
+    // Android app 里 <a download> 存不了 blob，交给 app 弹「另存为」
+    const app = appBridge();
+    if (app) { app.postMessage(JSON.stringify({ type: "save", name, content: JSON.stringify(data, null, 2) })); return; }
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
-    const t = now();
     a.href = URL.createObjectURL(blob);
-    a.download = `laicai-档案-${t.getFullYear()}${pad(t.getMonth() + 1)}${pad(t.getDate())}.json`;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);

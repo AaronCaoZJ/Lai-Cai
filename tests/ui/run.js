@@ -2313,6 +2313,52 @@ test("手机上弹出的一层：后面的页面压暗，点开它的那块留�
   noErrors(p); await close(p);
 });
 
+test("Android 桌面小组件：网页把今天起三周的计薪时段和每秒金额交给 app，按它算出的今日已赚和主卡片一样；换口径、隐私模式跟着发；导出交给 app 另存", async () => {
+  const p = await open({ now: "2026-12-08T15:05:39" });
+  // app 里才有 LaiCaiAndroid；这里装一个假的，收下网页发来的消息
+  await p.evaluate(() => { window.__msgs = []; window.LaiCaiAndroid = { postMessage: (s) => window.__msgs.push(JSON.parse(s)) }; });
+  await p.click('#modeSeg [data-mode="gross"]'); await p.click('#modeSeg [data-mode="net"]'); await p.waitForTimeout(200);
+  const r = await p.evaluate(() => {
+    const ws = window.__msgs.filter((x) => x.type === "widget"), d = JSON.parse(ws[ws.length - 1].data);
+    const sn = LaiCai.snapshot(), t = sn.t, sec = t.getHours() * 3600 + t.getMinutes() * 60 + t.getSeconds() + t.getMilliseconds() / 1000;
+    // 小组件的算法：今天的每秒金额 × 今天落在计薪时段里的秒数
+    const worked = d.segs.reduce((a, [x, y]) => a + Math.max(0, Math.min(sec, y) - Math.max(x, 0)), 0);
+    return { got: d.days[0].rate * worked, want: sn.today("net"), d, n: ws.length };
+  });
+  assert.ok(Math.abs(r.got - r.want) < 0.01, `小组件算 ${r.got}，主卡片 ${r.want}`);
+  assert.equal(r.d.label, "今日已赚 · 到手");
+  assert.equal(r.d.days.length, 21);
+  assert.equal(r.d.days[0].d, "2026-12-08");
+  assert.deepEqual(r.d.segs, [[34200, 43200], [48600, 66600]], "09:30–12:00、13:30–18:30");
+  const sat = r.d.days.find((x) => x.d === "2026-12-12");
+  assert.equal(sat.rate, 0); assert.equal(sat.rest, "休息日");
+  assert.equal(r.d.private, false);
+  // 换口径：马上发，标签和每秒金额都变
+  await p.click('#modeSeg [data-mode="gross"]'); await p.waitForTimeout(200);
+  const g = await p.evaluate(() => { const ws = window.__msgs.filter((x) => x.type === "widget"); return JSON.parse(ws[ws.length - 1].data); });
+  assert.equal(g.label, "今日已赚 · 税前");
+  assert.ok(g.days[0].rate > r.d.days[0].rate, "税前的每秒比到手多");
+  await p.click("#privacyBtn"); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => { const ws = window.__msgs.filter((x) => x.type === "widget"); return JSON.parse(ws[ws.length - 1].data).private; }), true);
+  // 导出：不走 <a download>，交给 app
+  await p.click("#settingsBtn"); await p.click("#exportBtn");
+  const sv = await p.evaluate(() => window.__msgs.find((x) => x.type === "save"));
+  assert.match(sv.name, /^laicai-档案-\d{8}\.json$/);
+  assert.equal(JSON.parse(sv.content).app, "laicai");
+  noErrors(p); await close(p);
+});
+
+test("主卡片底下没有「已赚出一顿火锅」那行；手机上逐月到手宽高 3:2；设置最底下有 GitHub 链接", async () => {
+  let p = await open({ now: "2026-12-08T15:05:39", vp: { width: 390, height: 844 } });
+  assert.equal(await p.locator("#motivator").count(), 0);
+  assert.doesNotMatch(await p.locator("#hero").innerText(), /赚回来|已赚出/);
+  const box = await p.locator("#monthlyChart").boundingBox();
+  assert.ok(Math.abs(box.width / box.height - 1.5) < 0.02, `${box.width}×${box.height}`);
+  await p.click("#settingsBtn");
+  assert.equal(await p.locator('.sheet-foot a[href="https://github.com/AaronCaoZJ/Lai-Cai"]').count(), 1);
+  noErrors(p); await close(p);
+});
+
 // ─── 跑 ──────────────────────────────────────────────────────────────────────
 (async () => {
   const only = process.argv[2];

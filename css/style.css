@@ -557,16 +557,6 @@ body.private .mode-pop .mv, body.private .mode-pop .md b { filter: var(--pv); }
 .tl-labels span:first-child { transform: none; }
 .tl-labels span:last-child { transform: translateX(-100%); }
 
-.motivator {
-  margin-top: 16px; font-size: var(--t-body); color: var(--hero-text-2);
-  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
-}
-.motivator .chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px 10px; border-radius: 999px; background: var(--hero-fill); font-size: var(--t-body);
-}
-.motivator b { color: var(--hero-text); font-weight: 600; }
-.motivator:empty { display: none; }   /* 还没上班、休息的日子不写，也不留空行 */
 
 .hero-rings { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .rings { width: 176px; height: 176px; }
@@ -731,6 +721,7 @@ details > summary:hover .chev-btn { background: var(--fill); color: var(--text);
 .sheet-body { overflow-y: auto; padding: 8px 16px 8px; -webkit-overflow-scrolling: touch; }
 .sheet-foot { padding: 4px 16px 18px; text-align: center; }
 .sheet-foot p { margin: 6px 0 0; font-size: var(--t-small); color: var(--text-3); }
+.sheet-foot a { color: var(--accent); text-decoration: none; }
 .foot-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; }
 .login-sheet { width: min(440px, calc(100vw - 32px)); }
 .login-sheet .sheet-body { padding-bottom: 18px; }
@@ -826,7 +817,6 @@ body.private .tile-value,
 body.private .ev-sub b,
 body.private .tile-sub b,   /* 累计卡片下面一行的金额：12 月到手、预计累计、全年预计 */
 body.private .hero-meta b,
-body.private .motivator b,
 body.private .flow-list .v,
 body.private .flow-extra b,
 body.private .chart .label,
@@ -870,7 +860,7 @@ body.compact .top-actions .segmented { display: inline-flex; }
   .tiles { gap: 14px; }
   .tile, .event { padding: 16px; }
   .card { padding: 18px; }
-  .chart { height: 290px; }
+  .chart { height: auto; aspect-ratio: 3 / 2; }   /* 手机上逐月到手宽高 3:2（图按盒子的宽高画） */
   .brand-clock { font-size: var(--t-tiny); }
   .segmented button { padding: 0 9px; }
   #compactBtn { display: none; }
