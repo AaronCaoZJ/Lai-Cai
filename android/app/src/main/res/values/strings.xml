@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">来财</string>
+    <string name="widget_name">今日已赚</string>
+    <string name="widget_desc">按秒累计的今日已赚，上班时每分钟刷新</string>
+</resources>

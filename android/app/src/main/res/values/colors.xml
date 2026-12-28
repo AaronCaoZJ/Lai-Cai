@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 和网页一样：页面底色（bg），总览卡片白天的天色 -->
+    <color name="page_bg">#EFEBE6</color>
+    <color name="w_bg_top">#DDE6EF</color>
+    <color name="w_bg_bottom">#C6D4E2</color>
+    <color name="w_rim">#CCFFFFFF</color>
+    <color name="w_text">#1D1D1F</color>
+    <color name="w_text_2">#5D6D7E</color>
+</resources>

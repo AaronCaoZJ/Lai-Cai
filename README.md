@@ -80,6 +80,22 @@ python3 lai_cai.py
 python3 salary_calculator.py -h
 ```
 
+### Android 应用（含桌面小组件）
+
+`android/` 是一个 Android 外壳：全屏打开在线版本，网页更新不用重装；另带一个「今日已赚」桌面小组件。
+
+- 小组件按网页交来的数据计算（今天起 21 天每天的计薪时段和每秒金额），和主卡片同一个算法；上班时每分钟刷新，午休、下班、休息日显示对应状态。超过 21 天没打开 app，会提示打开更新。
+- 网页只在 app 里才向 `LaiCaiAndroid` 发数据。这个对象只放进来源为 `https://caozhijun.top` 的主页面，市场页沙箱 iframe 拿不到。
+- 浏览器里的档案不会自动进 app：在浏览器里「导出全部档案」，再到 app 里导入；或者登录同步。
+
+编译需要 JDK 17+、Android SDK（platform 35）和 Gradle 8.x：
+
+```bash
+cd android && gradle assembleRelease
+```
+
+设置环境变量 `LAICAI_KEYSTORE`（密钥库路径）、`LAICAI_KEYSTORE_PASSWORD`、`LAICAI_KEY_ALIAS`（默认 `laicai`）时用该密钥签名，否则用调试签名。覆盖安装需要每次使用同一个密钥库。
+
 ## 计算口径
 
 顶部切换的三个口径决定「今日已赚」「本月已赚」按什么金额累计：
@@ -132,6 +148,7 @@ js/icons.js           界面图标；js/accicons.js 为账户图标
 sw.js                 Service Worker
 salary_calculator.py  命令行 / Gradio 计算器
 lai_cai.py            桌面启动器（pywebview）
+android/              Android 外壳和「今日已赚」桌面小组件（Kotlin）
 tests/                对拍测试、浏览器测试、行情接口检查、同步测试
 docs/design.md        字号、颜色、排版、动效规范
 ```
@@ -149,6 +166,8 @@ npm test
 ```
 
 `npm test` 运行 Python 与 JS 计税对拍（`test:parity`）和 Playwright 浏览器测试（`test:ui`）。其他测试：
+
+- `cd android && gradle testDebugUnitTest`：小组件计算的单元测试。
 
 - `npm run test:market-live`：请求真实行情接口，检查返回格式。
 - `LAICAI_WORKER_DIR=<主站仓库>/worker npm run test:sync`：用 wrangler 在本地运行 Worker 和 D1，测试登录同步和家庭共享；未设置该变量时跳过。
