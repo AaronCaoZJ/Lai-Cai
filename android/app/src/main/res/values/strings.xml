@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">来财</string>
     <string name="widget_name">今日已赚</string>
-    <string name="widget_desc">按秒累计的今日已赚，上班时每分钟刷新</string>
+    <string name="widget_desc">今日已赚和今天的工时进度，倒计时按秒跳</string>
 </resources>

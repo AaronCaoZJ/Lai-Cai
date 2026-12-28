@@ -29,8 +29,24 @@ data class WidgetData(
     val days: List<Day>,
 )
 
-/** 小组件上的三行字，和下一次该刷新的时间（毫秒，null = 不用定时刷新） */
-data class WidgetView(val label: String, val amount: String, val status: String, val nextAt: Long?)
+/** 小组件现在处在哪一段：决定圆环的颜色 */
+enum class Phase { NONE, REST, BEFORE, WORK, BREAK, OFF }
+
+/**
+ * 小组件上要画的东西。
+ * status 是没有倒计时时显示的那行字；countdownTo 不为空时改显示按秒跳的倒计时（系统的 Chronometer 自己跳，不用 app 醒着），
+ * 格式是 countdownFmt（%s 换成剩下的时间）。nextAt 是下一次该重画的时间（毫秒，null = 不用定时刷新）。
+ */
+data class WidgetView(
+    val label: String,
+    val amount: String,
+    val status: String,
+    val nextAt: Long?,
+    val phase: Phase = Phase.NONE,
+    val progress: Float = 0f,          // 今天的计薪时段过了多少（0–1），画圆环
+    val countdownTo: Long? = null,
+    val countdownFmt: String = "%s",
+)
 
 object WidgetLogic {
     fun parse(json: String?): WidgetData? {
@@ -64,48 +80,50 @@ object WidgetLogic {
 
     private fun hm(sec: Int): String = String.format(Locale.US, "%d:%02d", sec / 3600, sec / 60 % 60)
 
-    /** 还剩多久：「3:24」（小时:分钟），不到一小时写「24 分钟」 */
-    private fun left(sec: Double): String {
-        val m = max(1, Math.ceil(sec / 60).toInt())
-        return if (m >= 60) String.format(Locale.US, "%d:%02d", m / 60, m % 60) else "$m 分钟"
-    }
-
-    /** now = 现在（按手机的时区）。返回要显示的字和下一次刷新的时间 */
+    /** now = 现在（按手机的时区）。返回要显示的字、圆环和下一次刷新的时间 */
     fun render(data: WidgetData?, now: Calendar): WidgetView {
         if (data == null) return WidgetView("今日已赚", "—", "打开来财同步一次", null)
         val day = data.days.find { it.d == dayKey(now) }
             ?: return WidgetView(data.label, "—", "打开来财更新数据", null)
         val sec = secOfDay(now)
+        val ms = now.timeInMillis
         val midnight = (now.clone() as Calendar).apply {
             add(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 1); set(Calendar.MILLISECOND, 0)
         }.timeInMillis
-        val at = { s: Int -> now.timeInMillis + ((s - sec) * 1000).toLong() + 1000 }   // 今天某个时刻（秒）对应的毫秒，晚一秒保证已经过了
-        val earned = day.rate * worked(data.segs, sec)
+        val at = { s: Int -> ms + ((s - sec) * 1000).toLong() }   // 今天某个时刻（秒）对应的毫秒
+        val total = data.segs.sumOf { (a, b) -> max(0, b - a) }.toDouble()
+        val w = worked(data.segs, sec)
+        val earned = day.rate * w
         val amount = if (data.private) "¥ ••••" else money(earned)
+        val progress = if (total > 0) (w / total).toFloat().coerceIn(0f, 1f) else 0f
 
         if (day.rate <= 0 || data.segs.isEmpty()) {
-            return WidgetView(data.label, amount, day.rest.ifBlank { "休息日" }, midnight)
+            return WidgetView(data.label, amount, day.rest.ifBlank { "休息日" }, midnight, Phase.REST, 0f)
         }
         val st = data.segs.first().first
         val en = data.segs.last().second
         val brk = data.breaks.find { sec >= it.a && sec < it.b }
-        // 下一分钟整（秒数对齐到 :00，再晚一秒）
-        val nextMinute = now.timeInMillis + ((60 - sec % 60) * 1000).toLong() + 1000
+        // 下一分钟整（秒数对齐到 :00，再晚一秒），金额和圆环每分钟重画
+        val nextMinute = ms + ((60 - sec % 60) * 1000).toLong() + 1000
+        // 午休、晚饭一开始就切过去（不等下一分钟）
+        val nextBreak = data.breaks.filter { it.a > sec }.minOfOrNull { it.a }?.let { at(it) + 1000 } ?: Long.MAX_VALUE
         return when {
-            sec < st -> WidgetView(data.label, amount, "还没上班 · ${hm(st)} 上班", at(st))
+            sec < st -> WidgetView(data.label, amount, "${hm(st)} 上班", at(st) + 1000, Phase.BEFORE, 0f, at(st), "距上班 %s")
             brk != null -> {
-                val name = if (brk.name.contains("午休")) "午休中" else if (brk.name.contains("晚饭")) "晚饭时间" else "休息中"
-                WidgetView(data.label, amount, "$name · ${hm(brk.b)} 继续", at(brk.b))
+                val name = if (brk.name.contains("午休")) "午休" else if (brk.name.contains("晚饭")) "晚饭" else "休息"
+                WidgetView(data.label, amount, "$name · ${hm(brk.b)} 继续", at(brk.b) + 1000, Phase.BREAK, progress, at(brk.b), "${name}还剩 %s")
             }
             sec < en -> {
-                val status = if (sec >= data.off) "加班中 · 还有 ${left(en - sec)}" else {
+                if (sec >= data.off) {
+                    WidgetView(data.label, amount, "加班中", minOf(nextMinute, nextBreak, at(en) + 1000), Phase.WORK, progress, at(en), "加班还剩 %s")
+                } else {
                     // 下班点落在晚饭里，就数到晚饭开始（和网页一样）
                     val b = if (en > data.off) data.breaks.find { it.a < data.off && data.off <= it.b } else null
-                    "上班中 · 距下班 ${left((b?.a ?: data.off) - sec)}"
+                    val target = b?.a ?: data.off
+                    WidgetView(data.label, amount, "上班中", minOf(nextMinute, nextBreak, at(target) + 1000), Phase.WORK, progress, at(target), "距下班 %s")
                 }
-                WidgetView(data.label, amount, status, min(nextMinute, at(en)))
             }
-            else -> WidgetView(data.label, amount, "已下班", midnight)
+            else -> WidgetView(data.label, amount, "已下班", midnight, Phase.OFF, 1f)
         }
     }
 }
