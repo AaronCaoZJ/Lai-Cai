@@ -1563,6 +1563,10 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 .sav-l2 { display: contents; font-size: var(--t-small); line-height: 1.35; color: var(--text-3); }
 .sav-l2 > .sav-meta { grid-area: l; }
 .sav-l2 > .sav-side { grid-area: s; justify-self: end; }
+/* 「较上月 +¥4,600」：「较上月」靠这一列的左边，数靠右（和金额右边对齐），每行位置一样 */
+.sav-l2 > .sav-side:has(> .sav-chg) { justify-self: stretch; margin-left: 0; }
+.sav-chg { display: inline-flex; gap: 0.35em; }
+.sav-side > .sav-chg { display: flex; justify-content: space-between; }
 .sav-meta, .sav-side { font-size: var(--t-small); line-height: 1.35; color: var(--text-3); }
 /* 近几个月的小走势：分类颜色，最后一点是个小圆点 */
 .sav-trend { grid-area: t; align-self: center; width: 60px; height: 22px; overflow: visible; }
@@ -1740,7 +1744,7 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
   .sav-row.new .sav-del { grid-area: del; }
   .sav-row.new .sav-in.big { grid-area: amt; }
   /* 手机上第二行「较上月」占走势和金额两列，不跟名字抢宽度；小走势只在第一行 */
-  .sav-acc-row { grid-template-columns: 36px minmax(0, 1fr) 30px auto 14px; grid-template-areas: "i n t a c" "i l s s c"; column-gap: 8px; }
+  .sav-acc-row { grid-template-columns: 36px minmax(0, 1fr) 30px minmax(4.6em, auto) 14px; grid-template-areas: "i n t a c" "i l s s c"; column-gap: 6px; }   /* 金额列有最小宽度：小走势、「较上月」每行同一个位置；列间距收一点，名字放得下 */
   .sav-trend { width: 30px; height: 16px; }
   .sav-accounts { margin-left: -6px; margin-right: -6px; margin-bottom: -6px; }   /* 分组往卡片边上靠一点，给名字多留地方；底下也靠 6，离卡片四边一样远 */
   .sav-grp { padding: 12px 12px 4px; }   /* 下边 4 + 每行自带的上下内边距，和上、左右看起来一样 */
