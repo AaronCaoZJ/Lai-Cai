@@ -1780,23 +1780,27 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
 }
 
 /* 手机上弹出的一层和页面拉开层次：
-   1. 后面的页面（连同顶栏、底部入口）压暗，点暗处收起；点开它的那块（总览卡片、顶栏、日历、逐月到手、市场那张卡片）留在亮处
+   1. 后面的页面压暗，点暗处收起；点开它的那块（总览卡片、顶栏、日历、逐月到手、市场那张卡片）留在亮处。
+      层次从下到上：页面 → 暗处（14）→ 点开它的那块（15）→ 顶栏（20）、底部入口（25）。点开它的那块不能高过顶栏和底部入口，
+      不然卡片滚到它们底下时会把它们盖住；顶栏和底部入口各自再盖一层同样的暗色（档案菜单打开时顶栏不盖）
    2. 弹窗用比卡片亮一档的底色（--pop-bg）、更深的阴影
    3. 底部的小窗从下面滑上来（js 的 fxPopIn），暗处淡入淡出
    设置面板是 <dialog>，本来就有压暗的背景，不用这里的 */
 @media (max-width: 720px) {
-  body::before {
-    content: ""; position: fixed; inset: 0; z-index: 27; background: var(--scrim);
+  body::before, .topbar::after, .tabs-bottom::after {
+    content: ""; position: fixed; inset: 0; z-index: 14; background: var(--scrim);
     opacity: 0; pointer-events: none; transition: opacity 0.22s var(--ease);
   }
-  body:has(#calPop:not([hidden]), #actPop:not([hidden]), #modePop:not([hidden]), #profileMenu:not([hidden]), .mk-pop:not([hidden]))::before {
+  .topbar::after, .tabs-bottom::after { position: absolute; z-index: auto; }
+  body:has(#calPop:not([hidden]), #actPop:not([hidden]), #modePop:not([hidden]), #profileMenu:not([hidden]), .mk-pop:not([hidden]))::before,
+  body:has(#calPop:not([hidden]), #actPop:not([hidden]), #modePop:not([hidden]), .mk-pop:not([hidden])) .topbar::after,
+  body:has(#calPop:not([hidden]), #actPop:not([hidden]), #modePop:not([hidden]), #profileMenu:not([hidden]), .mk-pop:not([hidden])) .tabs-bottom::after {
     opacity: 1; pointer-events: auto;
   }
   .hero:has(#modePop:not([hidden])),
-  .topbar:has(#profileMenu:not([hidden])),
   .cal-card:has(#calPop:not([hidden])),
   #monthlyCard:has(#actPop:not([hidden])),
-  .mk-card:has(.mk-pop:not([hidden])) { z-index: 28; }
+  .mk-card:has(.mk-pop:not([hidden])) { z-index: 15; }
   .cal-pop, .act-pop, .profile-menu, .mk-pop, .tooltip.pinned { background: var(--pop-bg); box-shadow: var(--pop-shadow); }
   .tooltip.pinned { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .mk-pop { color: var(--text); }
@@ -1804,7 +1808,7 @@ body.private .sav-flow .sf-m, body.private .sav-flow .sf-v, body.private .sav-gr
   .profile-menu, .mode-pop, .mk-pop { transform-origin: 50% 0; animation: popDown 0.26s var(--ease); }
 }
 @keyframes popDown { from { opacity: 0; transform: translateY(-10px) scale(0.96); } }
-@media (max-width: 720px) and (prefers-reduced-motion: reduce) { body::before { transition: none; } .profile-menu, .mode-pop, .mk-pop { animation: none; } }
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) { body::before, .topbar::after, .tabs-bottom::after { transition: none; } .profile-menu, .mode-pop, .mk-pop { animation: none; } }
 
 /* 数字字体放在最后再说一次：上面不少输入框、按钮写了 font: inherit，会把字体改回正文的 */
 :root input[type="number"], :root .act-cell { font-family: var(--font-num); }

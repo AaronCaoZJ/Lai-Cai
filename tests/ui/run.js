@@ -2275,6 +2275,15 @@ test("手机上弹出的一层：后面的页面压暗，点开它的那块留�
     });
     assert.notEqual(st.pop, st.card, `${scheme} 弹窗和卡片一个颜色`);
     assert.ok(st.cardZ > st.scrimZ, "日历卡片要在暗处上面");
+    // 底部入口不能被抬起来的日历卡片盖住（日历卡片一直延伸到屏幕底下）：入口那一条点得到的是入口自己，而且也压暗了
+    const tab = await p.evaluate(() => {
+      const nav = document.querySelector(".tabs-bottom"), r = nav.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { onTab: nav.contains(hit), visible: getComputedStyle(nav).display !== "none", dim: Number(getComputedStyle(nav, "::after").opacity) };
+    });
+    assert.ok(tab.visible && tab.onTab, `${scheme} 底部入口被盖住了`);
+    assert.equal(tab.dim, 1, "底部入口没压暗");
+    assert.equal(await p.evaluate(() => Number(getComputedStyle(document.querySelector(".topbar"), "::after").opacity)), 1, "顶栏没压暗");
     assert.match(st.shadow, /56px/, "弹窗阴影没加深");
     // 点暗处（顶上那一块，不在日历卡片里）收起，不会点到下面的东西
     const box = await p.locator("#calCard").boundingBox();
@@ -2284,13 +2293,13 @@ test("手机上弹出的一层：后面的页面压暗，点开它的那块留�
     // 档案菜单：顶栏留在亮处
     await p.click("#profileBtn"); await p.waitForTimeout(300);
     assert.equal(await scrim(p), 1);
-    assert.ok(await p.evaluate(() => Number(getComputedStyle(document.querySelector(".topbar")).zIndex) > 27));
+    assert.equal(await p.evaluate(() => Number(getComputedStyle(document.querySelector(".topbar"), "::after").opacity)), 0, "档案菜单打开时顶栏不压暗");
     await p.mouse.click(200, 600); await p.waitForTimeout(300);
     assert.equal(await p.locator("#profileMenu").isHidden(), true);
     // 口径说明：总览卡片留在亮处
     await p.click("#modeInfoBtn"); await p.waitForTimeout(300);
     assert.equal(await scrim(p), 1);
-    assert.ok(await p.evaluate(() => Number(getComputedStyle(document.getElementById("hero")).zIndex) > 27));
+    assert.ok(await p.evaluate(() => Number(getComputedStyle(document.getElementById("hero")).zIndex) > Number(getComputedStyle(document.body, "::before").zIndex)));
     noErrors(p); await close(p);
   }
   // 动效：底部小窗从下面往上滑（开始时在原位下面）
