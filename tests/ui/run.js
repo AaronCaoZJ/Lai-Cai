@@ -2333,6 +2333,38 @@ test("云图标全站一个样：顶栏的同步标记和档案菜单「登录�
   noErrors(p); await close(p);
 });
 
+test("间距：有底色的块内边距四边相同；账户分组离卡片左右下一样远，分组里最后一行到底边和左右一样远（手机、电脑）", async () => {
+  const savings = { base: "CNY", kv: 3, updated: "2026-12-10T10:00:00", accounts: [
+    { id: "a1", name: "招商银行", kind: "current", cur: "CNY", amount: 5000, history: { "2026-11-02": 4000, "2026-12-10": 5000 } },
+    { id: "a2", name: "工商银行", kind: "current", cur: "CNY", amount: 82, history: { "2026-11-02": 82, "2026-12-10": 82 } },
+    { id: "a3", name: "定期", kind: "fixed", cur: "CNY", amount: 100000, history: { "2026-12-10": 100000 } }] };
+  for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+    for (const hash of ["#income", "#savings", "#market"]) {
+      const p = await open({ savings, hash, vp, now: "2026-12-17T15:20:00", prefs: { modules: { flow: true } } });
+      if (hash === "#market") await marketReady(p);
+      const bad = await p.evaluate(() => [...document.querySelectorAll(".page:not([hidden]) :is(.card, .tile, .event, .mk-card, .mk-idx, .cal-tile, .hero, .sav-hero)")]
+        .filter((e) => e.checkVisibility() && !(e.classList.contains("event") && e.closest(".events") && getComputedStyle(e.closest(".events")).backgroundImage !== "none"))
+        .map((e) => { const cs = getComputedStyle(e); return [e.className.split(" ").slice(0, 2).join("."), cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft]; })
+        .filter(([, a, b, c, d]) => !(a === b && b === c && c === d)).map((x) => x.join(" ")));
+      assert.deepEqual(bad, [], `${vp.width} ${hash} 内边距四边不一样`);
+      if (hash === "#savings") {
+        const g = await p.evaluate(() => {
+          const card = document.getElementById("savAccTitle").closest("section").getBoundingClientRect();
+          const grps = [...document.querySelectorAll(".sav-grp")].map((x) => x.getBoundingClientRect());
+          const left = Math.min(...grps.map((r) => r.left)) - card.left, right = card.right - Math.max(...grps.map((r) => r.right)), bottom = card.bottom - Math.max(...grps.map((r) => r.bottom));
+          // 分组里：最后一行的图标到分组底边、到分组左边
+          const grp = document.querySelector(".sav-grp"), gr = grp.getBoundingClientRect(), ico = [...grp.querySelectorAll(".sav-acc-row")].pop().getBoundingClientRect();
+          const rowPad = parseFloat(getComputedStyle([...grp.querySelectorAll(".sav-acc-row")].pop()).paddingBottom);
+          return { left, right, bottom, inBottom: gr.bottom - (ico.bottom - rowPad), inLeft: parseFloat(getComputedStyle(grp).paddingLeft) };
+        });
+        assert.ok(Math.abs(g.left - g.right) <= 1 && Math.abs(g.left - g.bottom) <= 2, `${vp.width} 分组离卡片 左 ${g.left} 右 ${g.right} 下 ${g.bottom}`);
+        assert.ok(Math.abs(g.inBottom - g.inLeft) <= 4, `${vp.width} 分组里最后一行到底边 ${g.inBottom}，左边 ${g.inLeft}`);
+      }
+      noErrors(p); await close(p);
+    }
+  }
+});
+
 // ─── 跑 ──────────────────────────────────────────────────────────────────────
 (async () => {
   const only = process.argv[2];
